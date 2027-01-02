@@ -60,15 +60,43 @@ const SOCIAL_LINKS: SocialLink[] = [
 
 export function AuthFooter() {
   const currentYear = new Date().getFullYear();
-  const yearLabel = currentYear > 2026 ? `2026 - ${currentYear}` : '2026';
+  const yearLabel = currentYear > 2026 ? `2026-${currentYear}` : '2026';
 
   return (
-    <footer className="relative z-10 w-full mt-auto border-t border-indigo-300/15 bg-[#060a14]/72 backdrop-blur-md">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-10 py-4 flex flex-col md:flex-row items-center justify-between gap-4">
-        {/* Maintainer Identity & Copyleft */}
-        <div className="text-center md:text-left space-y-1 min-w-0">
-          <p className="text-xs text-slate-200/95 leading-snug break-words">
-            <span className="inline-flex items-center gap-1 align-middle" title="Copyleft">
+    <footer className="relative z-10 w-full mt-auto border-t border-indigo-300/15 bg-[#060a14]/75 backdrop-blur-md">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-10 py-4 flex flex-col lg:flex-row items-center justify-between gap-4">
+        {/* Two-line structured brand & copyleft notice */}
+        <div className="text-center lg:text-left space-y-1.5 min-w-0">
+          <div className="flex flex-wrap items-center justify-center lg:justify-start gap-2">
+            <p className="font-display text-[11px] sm:text-xs font-semibold uppercase tracking-[0.14em] text-slate-100 leading-snug">
+              SPARKVE-HYPERVISOR - ENTERPRISE VIRTUALIZATION CONTROL PLANE
+            </p>
+            <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold bg-indigo-500/15 border border-indigo-400/25 text-cyan-200 whitespace-nowrap">
+              {APP_VERSION_LABEL}
+            </span>
+          </div>
+
+          <p className="text-[10px] sm:text-[11px] font-mono uppercase tracking-[0.06em] text-slate-400 leading-relaxed flex flex-wrap items-center justify-center lg:justify-start gap-x-2 gap-y-0.5">
+            <a
+              href="https://github.com/alsyundawy"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-slate-200 hover:text-cyan-300 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60 rounded"
+            >
+              HARRY DERTIN SUTISNA ALSYUNDAWY
+            </a>
+            <span aria-hidden="true" className="text-slate-600">|</span>
+            <a
+              href="https://alsyundawy.com"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-cyan-300/90 hover:text-cyan-200 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60 rounded"
+            >
+              ALSYUNDAWY IT SOLUTION
+            </a>
+            <span aria-hidden="true" className="text-slate-600">|</span>
+            <span className="inline-flex items-center gap-1 text-slate-300">
+              <span>COPYLEFT</span>
               <svg
                 viewBox="0 0 16 16"
                 className="w-3.5 h-3.5 inline-block text-slate-300 shrink-0"
@@ -84,34 +112,13 @@ export function AuthFooter() {
                   strokeLinecap="round"
                 />
               </svg>
-              <span>Copyleft {yearLabel}</span>
-            </span>{' '}
-            <a
-              href="https://github.com/alsyundawy"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="font-semibold text-white hover:text-cyan-300 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60 rounded"
-            >
-              HARRY DERTIN SUTISNA ALSYUNDAWY
-            </a>{' '}
-            <span className="text-slate-400">(@alsyundawy)</span>
-            <span className="mx-1.5 text-slate-600" aria-hidden="true">&middot;</span>
-            <a
-              href="https://alsyundawy.com"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-cyan-300/90 hover:text-cyan-200 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60 rounded"
-            >
-              ALSYUNDAWY IT SOLUTION
-            </a>
-          </p>
-          <p className="text-[11px] font-mono text-slate-400">
-            SparkVE-HyperVisor {APP_VERSION_LABEL}
+              <span>{yearLabel}. ALL LEFTS RESERVED.</span>
+            </span>
           </p>
         </div>
 
         {/* Social Media Links (@alsyundawy) */}
-        <nav aria-label="Maintainer social links" className="flex flex-wrap items-center justify-center gap-1.5">
+        <nav aria-label="Maintainer social links" className="flex flex-wrap items-center justify-center gap-1.5 shrink-0">
           {SOCIAL_LINKS.map((item) => (
             <a
               key={item.href}
