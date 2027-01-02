@@ -34,7 +34,7 @@ sudo ./deploy/scripts/enable-ssh-keyonly.sh --help
 | `GET /api/audit/siem-export` | `cluster:read` | Stream RFC 5424 structured syslog (anti-CRLF) |
 | `POST /api/cluster/enroll`, `POST /api/cluster/ca/revoke` | `cluster:manage` | Signing CSR mTLS ECDSA P-256 & revokasi CRL persisten |
 | `POST /api/secrets/openbao/validate` | `cluster:manage` | Validasi konfigurasi & kebijakan SSRF OpenBao |
-| `POST /api/terminal/ticket`, `GET /api/terminal/ws` | `cluster:manage` / ticket | Sesi PTY WebSocket terautentikasi |
+| `POST /api/terminal/ticket`, `GET /api/terminal/ws` | `SuperAdmin` saja / ticket | Sesi PTY WebSocket terautentikasi |
 
 ## 5. Dampak Host / Cluster / DB
 

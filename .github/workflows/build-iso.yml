@@ -568,6 +568,33 @@ jobs:
           else
             cp iso-out/boot/grub/sparkve-profiles.cfg "${WORK_DIR}/boot/grub/grub.cfg"
           fi
+          if [ -d "${WORK_DIR}/isolinux" ]; then
+            bios_target="${WORK_DIR}/isolinux/txt.cfg"
+            if [ ! -f "${bios_target}" ]; then
+              bios_target="${WORK_DIR}/isolinux/sparkve.cfg"
+            fi
+            printf '\n%s\n' \
+              'label sparkve-standalone' \
+              '  menu label ^Install SparkVE - Standalone Mode' \
+              '  kernel /install.amd/vmlinuz' \
+              '  append vga=788 initrd=/install.amd/initrd.gz auto=true file=/cdrom/preseed.cfg sparkve.mode=standalone --- quiet' \
+              'label sparkve-arbiter' \
+              '  menu label Install SparkVE - ^Arbiter / QDevice Mode' \
+              '  kernel /install.amd/vmlinuz' \
+              '  append vga=788 initrd=/install.amd/initrd.gz auto=true file=/cdrom/preseed.cfg sparkve.mode=arbiter --- quiet' \
+              'label sparkve-cluster' \
+              '  menu label Install SparkVE - ^Cluster Node Mode (3+ Nodes)' \
+              '  kernel /install.amd/vmlinuz' \
+              '  append vga=788 initrd=/install.amd/initrd.gz auto=true file=/cdrom/preseed.cfg sparkve.mode=cluster --- quiet' \
+              'label sparkve-safe' \
+              '  menu label Install SparkVE - ^Safe Mode (Stock Debian Kernel)' \
+              '  kernel /install.amd/vmlinuz' \
+              '  append vga=788 initrd=/install.amd/initrd.gz auto=true file=/cdrom/preseed.cfg sparkve.mode=standalone sparkve.kernel=stock --- quiet' \
+              >> "${bios_target}"
+            if [ "${bios_target}" = "${WORK_DIR}/isolinux/sparkve.cfg" ] && [ -f "${WORK_DIR}/isolinux/menu.cfg" ]; then
+              printf '\ninclude sparkve.cfg\n' >> "${WORK_DIR}/isolinux/menu.cfg"
+            fi
+          fi
 
           (
             cd "${WORK_DIR}"

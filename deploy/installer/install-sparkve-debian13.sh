@@ -28,9 +28,20 @@ CORE_PACKAGES=(
   jq
   nginx
   certbot
+  python3-certbot-nginx
   zfsutils-linux
+  zfs-dkms
+  zfs-zed
+  lvm2
+  nfs-common
+  dnsmasq
+  wireguard-tools
   open-iscsi
   multipath-tools
+  nvme-cli
+  ipmitool
+  mokutil
+  sbsigntool
   nut
   fail2ban
   ifupdown2
@@ -50,6 +61,7 @@ CLUSTER_PACKAGES=(
   corosync
   corosync-qdevice
   etcd
+  ceph-common
   patroni
   keepalived
 )
@@ -217,9 +229,20 @@ SPARKVE_MODE=${MODE}
 SPARKVE_LISTEN_ADDR=127.0.0.1:8080
 SPARKVE_STATE_DIR=/var/lib/sparkve
 SPARKVE_LIBVIRT_SOCKET=/run/libvirt/libvirt-sock
-# Configure TLS + PostgreSQL + secrets externally (never commit credentials).
-# SPARKVE_TLS_ENABLED=true
-# SPARKVE_DATABASE_URL=
+SPARKVE_VMA_BACKUP_DIR=/var/lib/sparkve/backups/vma
+# Production cutover settings (never commit real secrets or hostnames):
+# SPARKVE_DATABASE_URL=postgres://sparkve:CHANGE_ME@127.0.0.1:5432/sparkve?sslmode=disable
+# SPARKVE_SECRETS_KEY=
+# SPARKVE_STATE_HMAC_KEY=
+# SPARKVE_TRUSTED_PROXIES=127.0.0.1/32
+# SPARKVE_CORS_ORIGIN=https://sparkve.example.com
+# SPARKVE_CLUSTER_PEERS=
+# SPARKVE_CONSOLE_TARGET=
+# SPARKVE_SERIAL_TARGET=
+# SPARKVE_VNC_TARGET=
+# SPARKVE_SPICE_TARGET=
+# SPARKVE_REDFISH_ALLOWED_HOSTS=
+# SPARKVE_BACKUP_DIR=/var/backups/sparkve
 # SPARKVE_DISABLE_VHOST_NET=true
 EOF
     )
@@ -231,6 +254,21 @@ EOF
 
   chmod 0600 "$env_file"
   chown root:root "$env_file"
+
+  local helper_env="/etc/sparkve/sparkved-helper.env"
+  if [[ ! -f "$helper_env" ]]; then
+    (
+      umask 077
+      cat > "$helper_env" << 'HENVEOF'
+# Optional privileged helper overrides (0600 root:root).
+# SPARKVE_HELPER_BACKUP_ROOTS=/var/lib/sparkve/backups,/var/backups/sparkve
+# VAGRANT_HOME=/var/lib/sparkve/vagrant
+# KUBECONFIG=/etc/sparkve/kubeconfig
+HENVEOF
+    )
+    chmod 0600 "$helper_env"
+    chown root:root "$helper_env"
+  fi
 
   if [[ "$upgraded" -eq 1 ]]; then
     log "Legacy upgrade detected; transitional symlink ${legacy_env} -> sparkved.env preserved."
@@ -404,7 +442,48 @@ run_cmd install -d -m 0750 -o sparkve -g sparkve \
   /var/lib/sparkve/cloudinit \
   /var/lib/sparkve/nvram \
   /var/lib/sparkve/staging \
+  /var/lib/sparkve/backups/vma \
   /var/log/sparkve
+
+# Bundle SQL migrations when running from a repository checkout.
+REPO_ROOT="$(cd -- "$DEPLOY_ROOT/.." && pwd)"
+if [[ -d "$REPO_ROOT/backend-go/migrations" ]]; then
+  run_cmd install -d -m 0755 /usr/share/sparkve-hypervisor/migrations
+  for sql_file in "$REPO_ROOT/backend-go/migrations"/*.sql; do
+    [[ -f "$sql_file" ]] || continue
+    run_cmd install -m 0644 "$sql_file" "/usr/share/sparkve-hypervisor/migrations/$(basename -- "$sql_file")"
+  done
+fi
+
+# Install optional operational helpers (etcd defrag, UPS shutdown, UEFI ESP sync).
+if [[ -f "$DEPLOY_ROOT/etcd/etcd-defrag.sh" ]]; then
+  run_cmd install -d -m 0755 /usr/local/sbin
+  run_cmd install -m 0755 "$DEPLOY_ROOT/etcd/etcd-defrag.sh" /usr/local/sbin/sparkve-etcd-defrag.sh
+fi
+if [[ -f "$DEPLOY_ROOT/ups/nut-shutdown.sh" ]]; then
+  run_cmd install -d -m 0755 /usr/local/sbin
+  run_cmd install -m 0755 "$DEPLOY_ROOT/ups/nut-shutdown.sh" /usr/local/sbin/sparkve-nut-shutdown.sh
+fi
+if [[ -f "$DEPLOY_ROOT/zfs/zz-sync-esp" ]]; then
+  run_cmd install -d -m 0755 /etc/kernel/postinst.d
+  run_cmd install -m 0755 "$DEPLOY_ROOT/zfs/zz-sync-esp" /etc/kernel/postinst.d/zz-sync-esp
+fi
+
+# Allow unprivileged sparkved to inspect Corosync quorum IPC when running in cluster mode.
+if [[ "$MODE" == "cluster" ]]; then
+  run_cmd install -d -m 0755 /etc/corosync/uidgid.d
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    log "DRY-RUN: write /etc/corosync/uidgid.d/sparkve"
+  else
+    cat > /etc/corosync/uidgid.d/sparkve << 'COROEOF'
+uidgid {
+  uid: sparkve
+  gid: sparkve
+}
+COROEOF
+    chmod 0644 /etc/corosync/uidgid.d/sparkve
+  fi
+fi
 
 if [[ -n "$SPARKVED_BIN" ]]; then
   run_cmd install -m 0755 "$SPARKVED_BIN" /usr/local/bin/sparkved
@@ -506,16 +585,43 @@ if [[ -f "$DEPLOY_ROOT/apparmor/usr.local.bin.sparkved" ]]; then
   run_cmd install -d -m 0755 /etc/apparmor.d
   run_cmd install -m 0644 "$DEPLOY_ROOT/apparmor/usr.local.bin.sparkved" /etc/apparmor.d/usr.local.bin.sparkved
   if [[ "$DRY_RUN" -eq 1 ]]; then
+    log "DRY-RUN: ensure /etc/apparmor.d/local/usr.sbin.libvirtd allows ptrace (read) peer=/usr/local/bin/sparkved"
     log "DRY-RUN: apparmor_parser -r /etc/apparmor.d/usr.local.bin.sparkved"
-  elif command -v apparmor_parser > /dev/null 2>&1 && [[ -d /sys/kernel/security/apparmor ]]; then
-    log "Reloading AppArmor profile /etc/apparmor.d/usr.local.bin.sparkved"
-    apparmor_parser -r /etc/apparmor.d/usr.local.bin.sparkved
   else
-    log "WARNING: AppArmor parser or kernel interface unavailable; profile copied but not loaded."
+    install -d -m 0755 /etc/apparmor.d/local
+    if [[ ! -f /etc/apparmor.d/local/usr.sbin.libvirtd ]] || ! grep -qF 'peer=/usr/local/bin/sparkved' /etc/apparmor.d/local/usr.sbin.libvirtd; then
+      printf '\nptrace (read) peer=/usr/local/bin/sparkved,\n' >> /etc/apparmor.d/local/usr.sbin.libvirtd
+    fi
+    if command -v apparmor_parser > /dev/null 2>&1 && [[ -d /sys/kernel/security/apparmor ]]; then
+      log "Reloading AppArmor profile /etc/apparmor.d/usr.local.bin.sparkved"
+      apparmor_parser -r /etc/apparmor.d/usr.local.bin.sparkved
+      if [[ -f /etc/apparmor.d/usr.sbin.libvirtd ]]; then
+        apparmor_parser -r /etc/apparmor.d/usr.sbin.libvirtd || true
+      fi
+    else
+      log "WARNING: AppArmor parser or kernel interface unavailable; profile copied but not loaded."
+    fi
   fi
 fi
 
 write_env_file
+
+# Keep unconfigured cluster daemons disabled until corosync.conf / etcd / patroni / keepalived are provisioned.
+if [[ "$MODE" == "cluster" ]]; then
+  for svc in corosync etcd patroni keepalived; do
+    if [[ "$DRY_RUN" -eq 1 ]]; then
+      log "DRY-RUN: disable unconfigured ${svc}.service if config missing"
+    elif systemctl list-unit-files "${svc}.service" > /dev/null 2>&1; then
+      case "$svc" in
+        corosync) [[ -f /etc/corosync/corosync.conf ]] || systemctl disable --now corosync.service || true ;;
+        etcd) [[ -f /etc/etcd/etcd.conf.yml || -f /etc/default/etcd ]] || systemctl disable --now etcd.service || true ;;
+        patroni) [[ -f /etc/patroni/patroni.yml ]] || systemctl disable --now patroni.service || true ;;
+        keepalived) [[ -f /etc/keepalived/keepalived.conf ]] || systemctl disable --now keepalived.service || true ;;
+      esac
+    fi
+  done
+  log "NOTE: ifupdown2 was installed; review /etc/network/interfaces before running ifreload to avoid dropping SSH."
+fi
 
 run_cmd systemctl daemon-reload
 if [[ -f /etc/systemd/journald.conf.d/sparkve.conf ]]; then

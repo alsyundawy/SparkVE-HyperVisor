@@ -15,7 +15,7 @@ Bab ini mencakup provisioning VM KVM/QEMU via `go-libvirt`, injeksi konfigurasi 
 
 1. Buka **MAIN MENU → Instances** (`#instances`) untuk melihat daftar VM, status daya, resource, dan aksi lifecycle.
 2. Klik deploy untuk membuka **Deploy VM Modal** (`27-deploy-vm-modal.png`) — dilengkapi pratinjau boot logo ASCII/SeaBIOS BMP (`GET /api/meta/boot-logo`), generator Cloud-Init, serta pratinjau argumen QEMU.
-3. Buka **GOVERNANCE → Windows Profiles** (`#windows`) untuk memilih profil standar (`internal/winprofile/guard.go`):
+3. Buka **GOVERNANCE → Windows Profiles** (`#windows`) untuk melihat **12 profil workload (`A`-`L`)** (`GET /api/windows/profiles`, selaras antara `api/windows_profiles.go` dan `src/data/windowsProfiles.ts`). Secara terpisah, validator **`POST /api/windows/profiles/validate`** (`internal/winprofile/guard.go`) menerapkan **8 guardrail keamanan OS (`A`-`H`)** berikut:
 
 | Profile | OS ID | UEFI | Secure Boot | vTPM 2.0 | Rekomendasi NIC / Disk | Catatan |
 | --- | --- | --- | --- | --- | --- | --- |

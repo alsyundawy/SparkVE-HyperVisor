@@ -187,6 +187,13 @@ func (store *Store) registerEnterpriseRoutes(mux *http.ServeMux) {
 					writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 					return
 				}
+				if os.Getenv("SPARKVE_DIRECT_RBD") != "1" {
+					writeJSON(w, http.StatusServiceUnavailable, map[string]string{
+						"error": "sparkved-helper unavailable for Ceph scrub (set SPARKVE_DIRECT_RBD=1 for legacy direct CLI)",
+						"code":  "CEPH_UNAVAILABLE",
+					})
+					return
+				}
 				if fallbackErr := agent.ScrubCephPool(r.Context(), pool); fallbackErr != nil {
 					if errors.Is(fallbackErr, agent.ErrCephUnavailable) {
 						writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "Ceph CLI or cluster unreachable", "code": "CEPH_UNAVAILABLE"})

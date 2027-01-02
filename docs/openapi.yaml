@@ -9,8 +9,8 @@ info:
     sparkved-helper and React 19 SPA parity). All non-public endpoints require server-side Authorization: Bearer
     authentication; client role headers are never trusted. Hypervisor, Ceph, CA, PostgreSQL, console, and
     orchestrator runtime endpoints fail closed with HTTP 503 when backend drivers are unavailable. v0.15.1
-    (building on v0.15.0) serves 6-character case-sensitive mixed-case/digit 560x112 2x Retina Go Mono Bold
-    raster PNG CAPTCHA challenges (with dev SVG fallback) and 10x/15m
+    (building on v0.15.0) serves 6-character case-sensitive mixed-case/digit 560x112 2x Retina Gobold
+    tilted raster PNG CAPTCHA challenges (with dev SVG fallback) and 10x/15m
     lockout (400 INVALID_CAPTCHA with attemptsRemaining, 429 CAPTCHA_LOCKED with Retry-After and retryAfterSeconds),
     adds Sec-WebSocket-Protocol binary negotiation and protocol-specific SPARKVE_{SERIAL,VNC,SPICE}_TARGET
     routing on console/ws, adds GET /api/instances/{id}/console/virt-viewer (.vv SPICE/VNC descriptor download),
@@ -35,6 +35,8 @@ tags:
     description: Live Linux host discovery, sysfs hardware inventory, IOMMU/VFIO, and SMART probes.
   - name: Observability
     description: Live telemetry, history TSDB, Prometheus metrics, SSE events, audit trail, and SIEM.
+  - name: Operations
+    description: Per-domain telemetry and analytics across all 9 OPERATIONS domains (cluster, cluster-ops, docker, podman, vagrant, kubernetes, migration, vmware, proxmox).
   - name: Cluster
     description: Overview, maintenance, DRS, HA, PKI, desired-state, reconciliation, fencing, SLO, and upgrades.
   - name: Instances
@@ -5348,6 +5350,559 @@ paths:
       responses:
         '101':
           description: 'Switching Protocols: WebSocket PTY terminal relay established'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/auth/rbac/scope/check:
+    post:
+      operationId: checkRbacScope
+      tags:
+        - Auth
+      summary: Evaluate RBAC scope and permission check for a target resource (cluster:read)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GenericObject'
+      responses:
+        '200':
+          description: RBAC scope evaluation result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/backups/prune/simulate:
+    post:
+      operationId: simulateBackupPrune
+      tags:
+        - Backups
+      summary: Dry-run retention pruning simulation without deleting archives (backup:manage)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GenericObject'
+      responses:
+        '200':
+          description: Simulated keep/prune archive plan
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/observability/http-latency:
+    get:
+      operationId: getObservabilityHttpLatency
+      tags:
+        - Observability
+      summary: Return live in-process HTTP request latency histogram quantiles (cluster:read)
+      responses:
+        '200':
+          description: HTTP latency percentiles and request counters
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/observability/sla/live:
+    get:
+      operationId: getObservabilitySlaLive
+      tags:
+        - Observability
+      summary: Return Dual-Plane live SLA availability and error-budget snapshot (cluster:read)
+      responses:
+        '200':
+          description: Live SLA availability and error-budget snapshot
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/observability/sla/reports:
+    get:
+      operationId: listObservabilitySlaReports
+      tags:
+        - Observability
+      summary: List persisted SLA compliance reports (cluster:read)
+      responses:
+        '200':
+          description: List of SLA compliance reports
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      operationId: createObservabilitySlaReport
+      tags:
+        - Observability
+      summary: Generate and persist an SLA compliance report (cluster:manage)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GenericObject'
+      responses:
+        '201':
+          description: Generated SLA report
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/storages/capabilities:
+    get:
+      operationId: getStorageCapabilities
+      tags:
+        - Storage
+      summary: Return host storage driver and backend capability probes (cluster:read)
+      responses:
+        '200':
+          description: Detected storage backend capabilities
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/storages/validate:
+    post:
+      operationId: validateStorageConfig
+      tags:
+        - Storage
+      summary: Validate a storage pool definition without mutating host state (storage:manage)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GenericObject'
+      responses:
+        '200':
+          description: Validation outcome for storage configuration
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/storages/{id}/probe:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: probeStoragePool
+      tags:
+        - Storage
+      summary: Run a live non-destructive reachability/capacity probe against a storage pool (storage:manage)
+      responses:
+        '200':
+          description: Live probe result for the storage pool
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/ops/summary:
+    get:
+      operationId: getOpsSummary
+      tags:
+        - Operations
+      summary: Return availability summary for all 9 OPERATIONS telemetry/analytics domains (cluster:read)
+      responses:
+        '200':
+          description: Per-domain OPERATIONS summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/ops/cluster/telemetry:
+    get:
+      operationId: getOpsClusterTelemetry
+      tags:
+        - Operations
+      summary: Return cluster domain telemetry snapshot (cluster:read)
+      responses:
+        '200':
+          description: Cluster telemetry snapshot
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/ops/cluster/analytics:
+    get:
+      operationId: getOpsClusterAnalytics
+      tags:
+        - Operations
+      summary: Return cluster domain analytics snapshot (cluster:read)
+      responses:
+        '200':
+          description: Cluster analytics snapshot
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/ops/cluster-ops/telemetry:
+    get:
+      operationId: getOpsClusterOpsTelemetry
+      tags:
+        - Operations
+      summary: Return cluster-ops domain telemetry snapshot (cluster:read)
+      responses:
+        '200':
+          description: Cluster operations telemetry snapshot
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/ops/cluster-ops/analytics:
+    get:
+      operationId: getOpsClusterOpsAnalytics
+      tags:
+        - Operations
+      summary: Return cluster-ops domain analytics snapshot (cluster:read)
+      responses:
+        '200':
+          description: Cluster operations analytics snapshot
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/ops/docker/telemetry:
+    get:
+      operationId: getOpsDockerTelemetry
+      tags:
+        - Operations
+      summary: Return Docker runtime telemetry snapshot (cluster:read)
+      responses:
+        '200':
+          description: Docker telemetry snapshot
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/ops/docker/analytics:
+    get:
+      operationId: getOpsDockerAnalytics
+      tags:
+        - Operations
+      summary: Return Docker runtime analytics snapshot (cluster:read)
+      responses:
+        '200':
+          description: Docker analytics snapshot
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/ops/podman/telemetry:
+    get:
+      operationId: getOpsPodmanTelemetry
+      tags:
+        - Operations
+      summary: Return Podman runtime telemetry snapshot (cluster:read)
+      responses:
+        '200':
+          description: Podman telemetry snapshot
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/ops/podman/analytics:
+    get:
+      operationId: getOpsPodmanAnalytics
+      tags:
+        - Operations
+      summary: Return Podman runtime analytics snapshot (cluster:read)
+      responses:
+        '200':
+          description: Podman analytics snapshot
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/ops/vagrant/telemetry:
+    get:
+      operationId: getOpsVagrantTelemetry
+      tags:
+        - Operations
+      summary: Return Vagrant telemetry snapshot (cluster:read)
+      responses:
+        '200':
+          description: Vagrant telemetry snapshot
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/ops/vagrant/analytics:
+    get:
+      operationId: getOpsVagrantAnalytics
+      tags:
+        - Operations
+      summary: Return Vagrant analytics snapshot (cluster:read)
+      responses:
+        '200':
+          description: Vagrant analytics snapshot
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/ops/kubernetes/telemetry:
+    get:
+      operationId: getOpsKubernetesTelemetry
+      tags:
+        - Operations
+      summary: Return Kubernetes/k3s telemetry snapshot (503 NOT_CONFIGURED until kubeconfig wired)
+      responses:
+        '200':
+          description: Kubernetes telemetry snapshot
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/ops/kubernetes/analytics:
+    get:
+      operationId: getOpsKubernetesAnalytics
+      tags:
+        - Operations
+      summary: Return Kubernetes/k3s analytics snapshot (503 NOT_CONFIGURED until kubeconfig wired)
+      responses:
+        '200':
+          description: Kubernetes analytics snapshot
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/ops/migration/telemetry:
+    get:
+      operationId: getOpsMigrationTelemetry
+      tags:
+        - Operations
+      summary: Return VM migration telemetry snapshot (503 when collector sources unwired)
+      responses:
+        '200':
+          description: Migration telemetry snapshot
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/ops/migration/analytics:
+    get:
+      operationId: getOpsMigrationAnalytics
+      tags:
+        - Operations
+      summary: Return VM migration analytics snapshot (503 when collector sources unwired)
+      responses:
+        '200':
+          description: Migration analytics snapshot
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/ops/vmware/telemetry:
+    get:
+      operationId: getOpsVmwareTelemetry
+      tags:
+        - Operations
+      summary: Return VMware vSphere telemetry snapshot (503 until vCenter source wired)
+      responses:
+        '200':
+          description: VMware telemetry snapshot
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/ops/vmware/analytics:
+    get:
+      operationId: getOpsVmwareAnalytics
+      tags:
+        - Operations
+      summary: Return VMware vSphere analytics snapshot (503 until vCenter source wired)
+      responses:
+        '200':
+          description: VMware analytics snapshot
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/ops/proxmox/telemetry:
+    get:
+      operationId: getOpsProxmoxTelemetry
+      tags:
+        - Operations
+      summary: Return Proxmox VE telemetry snapshot (503 until PVE source wired)
+      responses:
+        '200':
+          description: Proxmox telemetry snapshot
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/ops/proxmox/analytics:
+    get:
+      operationId: getOpsProxmoxAnalytics
+      tags:
+        - Operations
+      summary: Return Proxmox VE analytics snapshot (503 until PVE source wired)
+      responses:
+        '200':
+          description: Proxmox analytics snapshot
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':

@@ -126,9 +126,17 @@ export function Sidebar({
                 src="/sparkve-emblem.png"
                 alt=""
                 width={512}
-                height={212}
+                height={220}
                 draggable={false}
-                className="h-7 w-auto shrink-0 object-contain select-none"
+                className="h-7 w-auto shrink-0 object-contain select-none dark:hidden"
+              />
+              <img
+                src="/sparkve-emblem-dark.png"
+                alt=""
+                width={512}
+                height={220}
+                draggable={false}
+                className="hidden h-7 w-auto shrink-0 object-contain select-none dark:block"
               />
               <span className="font-display font-bold text-[14px] leading-tight tracking-tight bg-linear-to-r from-indigo-700 via-blue-700 to-cyan-600 dark:from-indigo-200 dark:via-sky-200 dark:to-cyan-300 bg-clip-text text-transparent truncate">
                 SparkVE-HyperVisor

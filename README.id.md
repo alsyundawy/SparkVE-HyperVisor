@@ -1,23 +1,17 @@
-<!-- markdownlint-disable-file MD041 -->
-
-<p align="center">
-  <a href="https://sparkve.example.com">
-    <img src="docs/screenshots/01-overview.png" width="100%" alt="SparkVE-HyperVisor v0.15.1 — Overview Dashboard (Tema Gelap)" />
-  </a>
-</p>
+<!-- markdownlint-disable-file MD041 MD033 -->
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="public/sparkve-logo-dark.png" />
-    <img src="public/sparkve-logo.png" width="260" alt="Logo SparkVE-HyperVisor" />
+    <img src="public/sparkve-logo.png" width="290" alt="Logo SparkVE-HyperVisor" />
   </picture>
 </p>
 
 <h1 align="center">SparkVE-HyperVisor</h1>
 
 <p align="center">
-  <b>Platform manajemen hypervisor bare-metal enterprise untuk Debian 13 / 14 berbasis Go 1.27, React 19, QEMU/KVM &amp; libvirt.</b><br>
-  <i>Dirancang sebagai alternatif open-source tanpa simulasi terhadap VMware vSphere/ESXi, Proxmox VE, dan Citrix XenServer</i>
+  <b>Platform manajemen hypervisor bare-metal enterprise untuk Debian 13 / 14 berbasis Go 1.27, React 19, QEMU/KVM &amp; libvirt.</b><br />
+  <i>Alternatif open-source tanpa simulasi terhadap VMware vSphere/ESXi, Proxmox VE, dan Citrix XenServer</i>
 </p>
 
 <p align="center">
@@ -25,36 +19,81 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/alsyundawy/SparkVE-HyperVisor/releases/latest"><img src="https://img.shields.io/badge/Release-v0.15.1-2ea44f?style=for-the-badge&logo=github&logoColor=white" alt="Rilis v0.15.1"></a>
-  <a href="https://www.debian.org"><img src="https://img.shields.io/badge/Host_OS-Debian_13.8_Trixie-A81D33?style=for-the-badge&logo=debian&logoColor=white" alt="Debian 13.8"></a>
-  <a href="https://go.dev"><img src="https://img.shields.io/badge/Backend-Go_1.27.5_(Zero--CGO)-00ADD8?style=for-the-badge&logo=go&logoColor=white" alt="Go 1.27.5"></a>
-  <a href="https://react.dev"><img src="https://img.shields.io/badge/UI-React_19_%2B_TypeScript-61DAFB?style=for-the-badge&logo=react&logoColor=black" alt="React 19"></a>
-  <a href="https://www.qemu.org"><img src="https://img.shields.io/badge/Hypervisor-QEMU_11.1_%2B_KVM_%2B_libvirt_12.9-FF6600?style=for-the-badge&logo=linux&logoColor=white" alt="QEMU KVM libvirt"></a>
-  <a href="https://ceph.io"><img src="https://img.shields.io/badge/Storage-Ceph_18.2_%2B_OpenZFS_2.4-EF5C55?style=for-the-badge" alt="Ceph dan OpenZFS"></a>
-  <a href="https://github.com/alsyundawy/SparkVE-HyperVisor/actions/workflows/ci.yml"><img src="https://github.com/alsyundawy/SparkVE-HyperVisor/actions/workflows/ci.yml/badge.svg?branch=main" alt="SparkVE CI, Security & Build"></a>
-  <a href="https://github.com/alsyundawy/SparkVE-HyperVisor/actions/workflows/mega-linter.yml"><img src="https://github.com/alsyundawy/SparkVE-HyperVisor/actions/workflows/mega-linter.yml/badge.svg?branch=main" alt="MegaLinter v10"></a>
-  <a href="https://github.com/alsyundawy/SparkVE-HyperVisor/actions/workflows/codeql.yml"><img src="https://github.com/alsyundawy/SparkVE-HyperVisor/actions/workflows/codeql.yml/badge.svg?branch=main" alt="CodeQL Advanced"></a>
+  <a href="https://github.com/alsyundawy/SparkVE-HyperVisor/releases/latest"><img src="https://img.shields.io/badge/Release-v0.15.1-2ea44f?style=for-the-badge&logo=github&logoColor=white" alt="Rilis v0.15.1" /></a>
+  <a href="https://www.debian.org"><img src="https://img.shields.io/badge/Host_OS-Debian_13_%2F_14-A81D33?style=for-the-badge&logo=debian&logoColor=white" alt="Debian 13/14" /></a>
+  <a href="https://go.dev"><img src="https://img.shields.io/badge/Backend-Go_1.27.5_(Zero--CGO)-00ADD8?style=for-the-badge&logo=go&logoColor=white" alt="Go 1.27.5" /></a>
+  <a href="https://react.dev"><img src="https://img.shields.io/badge/UI-React_19_%2B_TypeScript-61DAFB?style=for-the-badge&logo=react&logoColor=black" alt="React 19" /></a>
+  <a href="https://www.qemu.org"><img src="https://img.shields.io/badge/Hypervisor-QEMU_11.1_%2B_libvirt_12.9-FF6600?style=for-the-badge&logo=linux&logoColor=white" alt="QEMU dan libvirt" /></a>
+  <a href="https://ceph.io"><img src="https://img.shields.io/badge/Storage-Ceph_18.2_%2B_OpenZFS_2.4-EF5C55?style=for-the-badge" alt="Ceph dan OpenZFS" /></a>
+  <a href="https://github.com/alsyundawy/SparkVE-HyperVisor/actions/workflows/ci.yml"><img src="https://github.com/alsyundawy/SparkVE-HyperVisor/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI" /></a>
+  <a href="https://github.com/alsyundawy/SparkVE-HyperVisor/actions/workflows/mega-linter.yml"><img src="https://github.com/alsyundawy/SparkVE-HyperVisor/actions/workflows/mega-linter.yml/badge.svg?branch=main" alt="MegaLinter v10" /></a>
+  <a href="https://github.com/alsyundawy/SparkVE-HyperVisor/actions/workflows/codeql.yml"><img src="https://github.com/alsyundawy/SparkVE-HyperVisor/actions/workflows/codeql.yml/badge.svg?branch=main" alt="CodeQL" /></a>
 </p>
 
 <p align="center">
-  <b>SparkVE-HyperVisor</b> menghadirkan daemon control-plane Go single-binary (<code>sparkved</code>) dengan antarmuka React 19 tertanam (tanpa runtime Node.js di produksi), federasi cluster 3-node live, driver pure-Go <code>go-libvirt</code>, provisioning disk nyata <code>qemu-img</code> / Ceph-RBD &amp; Cloud-Init, mode maintenance berpenjaga kuorum, upload ISO streaming <code>os.OpenRoot</code>, autentikasi berstandar OWASP, serta pelaporan jujur HTTP <code>503</code> bila backend belum tersedia.
+  <a href="https://sparkve.example.com">
+    <img src="docs/screenshots/01-overview.png" width="100%" alt="SparkVE-HyperVisor v0.15.1 Overview Dashboard (Tema Gelap)" />
+  </a>
 </p>
 
 <p align="center">
-  <a href="https://sparkve.example.com"><img src="https://img.shields.io/badge/🌐_Lab_Live-sparkve.example.com-0284c7?style=for-the-badge" alt="Lab Live"></a>
-  <a href="docs/DEPLOYMENT_GUIDE.md"><img src="https://img.shields.io/badge/🚀_Panduan_Deploy-Cluster_3--Node-238636?style=for-the-badge" alt="Panduan Deploy"></a>
-  <a href="docs/openapi.yaml"><img src="https://img.shields.io/badge/📘_Kontrak_API-OpenAPI_3.1.0-8957e5?style=for-the-badge" alt="OpenAPI 3.1.0"></a>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/📜_Changelog-v0.15.1-f59e0b?style=for-the-badge" alt="Changelog"></a>
-  <a href="docs/manual/README.md"><img src="https://img.shields.io/badge/📚_Manual_Admin-16_Bab-0ea5e9?style=for-the-badge" alt="Manual Admin"></a>
-  <a href="docs/dev/PRR_SCORECARD_v0.15.1.md"><img src="https://img.shields.io/badge/🛡️_SRE_PRR-Scorecard_v0.15.1-64748b?style=for-the-badge" alt="SRE PRR Scorecard"></a>
-  <a href="WIKI.md"><img src="https://img.shields.io/badge/📖_Wiki_Operasional-Runbook-475569?style=for-the-badge" alt="Wiki Operasional"></a>
+  <a href="docs/DEPLOYMENT_GUIDE.md"><img src="https://img.shields.io/badge/Deploy-Panduan_4_Mode-238636?style=for-the-badge" alt="Panduan Deploy 4 Mode" /></a>
+  <a href="docs/openapi.yaml"><img src="https://img.shields.io/badge/API-OpenAPI_3.1.0_(196_ops)-8957e5?style=for-the-badge" alt="OpenAPI 3.1.0" /></a>
+  <a href="docs/manual/README.md"><img src="https://img.shields.io/badge/Manual-16_Bab-0ea5e9?style=for-the-badge" alt="Manual Admin" /></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Changelog-v0.15.1-f59e0b?style=for-the-badge" alt="Changelog" /></a>
+  <a href="docs/dev/PRR_SCORECARD_v0.15.1.md"><img src="https://img.shields.io/badge/SRE_PRR-BELUM_SIAP_GA-dc2626?style=for-the-badge" alt="Status SRE PRR" /></a>
 </p>
 
 ---
 
-## Galeri Screenshot UI Web (`v0.15.1` Baseline)
+> [!WARNING]
+> **Status Kesiapan Produksi Jujur (`v0.15.1`):** SparkVE-HyperVisor `v0.15.1` cocok untuk **lab, evaluasi, dan pengujian cluster 3-node internal**. Versi ini **BELUM** disetujui untuk produksi enterprise GA `v1.0.0`. Gerbang eksternal dan celah runtime yang masih terbuka meliputi uji fisik BMC/Redfish/mati-listrik/ISO Windows berlisensi, migrasi bertahap Ceph `18.2.7 -> 20.2.6 -> 21.2.2`, endpoint migrasi TLS & backup dirty-bitmap (`503`), `4` domain `opsanalytics` yang belum terhubung (`proxmox`, `vmware`, `migration`, `kubernetes`), serta `3` paket library Go yang belum di-wire ke runtime. Rincian penuh ada di [`docs/dev/PRR_SCORECARD_v0.15.1.md`](docs/dev/PRR_SCORECARD_v0.15.1.md).
 
-> Seluruh 30 screenshot berikut diambil dari `sparkved v0.15.1` (single binary dengan wrapper Gin `v1.13.0` + React 19 UI tertanam + Font Awesome `7.3.1` + `@xterm/xterm 6.0.0`, **`INDEX_CACHE_CONTROL=no-store`**, **`ROTATE_45_COUNT_OVERVIEW=0`**, **`HARDWARE_NA_BADGE_COUNT=4`**, **`BUILTIN_BADGE_COUNT=2`**, **`SNIPPETS_DRAWER_OPEN=true`**, **`OVERFLOW_FAILURES=0`** di 15 viewport `360×800` sampai `4K` + Terminal horizontal `852×393`, **`LOGIN_DESKTOP_Y_OVERFLOW=0`** di 7 tinggi desktop, **`AUTH_LCP_MS=492`**, **`BROWSER_ERRORS=0`**) di Debian `13` (`trixie`) dengan IP/MAC/hostname host disamarkan ke rentang dokumentasi RFC 5737 / RFC 3849 (`203.0.113.10`, `2001:db8::10`, `sve-node-01`, `52:54:00:12:34:56`).
+---
+
+## Navigasi
+
+- [Ringkasan & Nilai Utama](#ringkasan--nilai-utama)
+- [Pusat Dokumentasi & Manual Admin](#pusat-dokumentasi--manual-admin)
+- [Galeri Screenshot UI Web (`v0.15.1`)](#galeri-screenshot-ui-web-v0151)
+- [Fitur Utama & Matriks Kemampuan](#fitur-utama--matriks-kemampuan)
+- [Arsitektur Sistem & Topologi Komponen](#arsitektur-sistem--topologi-komponen)
+- [Matriks Instalasi (4 Mode)](#matriks-instalasi-4-mode)
+- [Unduhan & Katalog Artefak](#unduhan--katalog-artefak)
+- [Setup Developer, Offload VM & Verifikasi CI](#setup-developer-offload-vm--verifikasi-ci)
+- [Sorotan Changelog](#sorotan-changelog)
+- [Tanya Jawab (FAQ)](#tanya-jawab-faq)
+- [Maintainer & Kontak](#maintainer--kontak)
+- [Lisensi](#lisensi)
+
+---
+
+## Pusat Dokumentasi & Manual Admin
+
+| Dokumen | Cakupan |
+| --- | --- |
+| [`docs/DEPLOYMENT_GUIDE.md`](docs/DEPLOYMENT_GUIDE.md) | Panduan copy-paste lengkap: Standalone ISO, Standalone Debian Baru, Cluster 3-Node ISO, Cluster 3-Node Debian Baru, PG `0001`-`0004`, Corosync, `etcd`, Ceph, Nginx TLS, `ufw`, backup |
+| [`docs/manual/README.md`](docs/manual/README.md) | Manual administrator 16 bab dengan glosarium vSphere/Proxmox/SparkVE |
+| [`docs/openapi.yaml`](docs/openapi.yaml) | Kontrak OpenAPI `3.1.0` (`170` path, `196` operasi HTTP, `0` duplikat `operationId`) |
+| [`docs/dev/PRR_SCORECARD_v0.15.1.md`](docs/dev/PRR_SCORECARD_v0.15.1.md) | Scorecard Google SRE PRR & daftar jujur gate `NO-GO` GA |
+| [`DOCNOTE.md`](DOCNOTE.md) · [`ROADMAP.md`](ROADMAP.md) · [`TODO.md`](TODO.md) | Catatan arsitektur, roadmap, dan daftar tugas |
+| [`CHANGELOG.md`](CHANGELOG.md) · [`WIKI.md`](WIKI.md) | Riwayat rilis lengkap & runbook operasional |
+
+---
+
+## Ringkasan & Nilai Utama
+
+SparkVE-HyperVisor menggabungkan daemon control-plane Go statis zero-CGO (`sparkved`) dengan UI React 19 + Tailwind CSS v4 tertanam (tanpa runtime Node.js di produksi), didampingi helper RPC berhak terbatas (`sparkved-helper`, `16` metode allowlist terverifikasi `SO_PEERCRED`) serta CLI stdlib (`sparkve-cli`, `29` perintah).
+
+- **Kontrak Tanpa Simulasi:** Perangkat keras yang tidak tersedia, kredensial belum diset, atau backend nonaktif mengembalikan `HTTP 503 Service Unavailable` (RFC 9457 Problem Details), bukan data atau progres palsu.
+- **Pemisahan Mode Jelas:** Jalankan sebagai `SPARKVE_MODE=standalone` (tanpa Corosync, `etcd`, maupun Ceph) atau `SPARKVE_MODE=cluster` (3-node Corosync `knet` + `etcd` `3.7.5` + Ceph `18.2.7` + PostgreSQL `17.12`).
+- **Branding Transparan Ganda (Terang & Gelap):** Aset PNG transparan khusus tema terang (`public/sparkve-logo.png`, `sparkve-emblem.png`) dan tema gelap (`public/sparkve-logo-dark.png`, `sparkve-emblem-dark.png`) dipakai konsisten di UI, boot splash SeaBIOS BMP, dan README GitHub.
+
+---
+
+## Galeri Screenshot UI Web (`v0.15.1`)
+
+> Seluruh screenshot diambil dari `sparkved v0.15.1` di Debian `13` (`trixie`) dengan IP/MAC/hostname disamarkan ke rentang dokumentasi RFC 5737 / RFC 3849 (`203.0.113.10`, `2001:db8::10`, `sve-node-01`, `52:54:00:12:34:56`). Termasuk logo dark-mode kontras tinggi, **CAPTCHA PNG 6 karakter Gobold Bold miring posisi acak** (`29-auth-login.png`), **terminal PTY xterm.js 6.0.0 dengan drawer 42 snippet** (`14-terminal.png`), serta **tab konsol guest Serial/VNC/SPICE** (`03-instances.png`).
 
 <p align="center">
   <img src="docs/screenshots/02-overview-light.png" width="49%" alt="Overview Dashboard (Tema Terang)" />
@@ -63,14 +102,14 @@
 
 <p align="center">
   <img src="docs/screenshots/00-auth-setup.png" width="40%" alt="Setup Awal SuperAdmin Satu Kali" />
-  <img src="docs/screenshots/29-auth-login.png" width="40%" alt="Halaman Sign In dengan CAPTCHA PNG Go Mono Bold 6 Karakter Case-Sensitive dan Bearer Auth" />
+  <img src="docs/screenshots/29-auth-login.png" width="40%" alt="Halaman Sign In dengan CAPTCHA PNG Gobold Bold Miring 6 Karakter" />
   <img src="docs/screenshots/28-mobile-overview.png" width="16%" alt="Tampilan Mobile Responsif (390x844)" />
 </p>
 
 <details>
 <summary><b>Lihat Seluruh 25 Screenshot Modul Control Plane</b></summary>
 
-<br>
+<br />
 
 ### Modul Menu Utama
 
@@ -130,118 +169,101 @@
 
 ---
 
-> Arsitek Utama &amp; Maintainer:<br>
-> **[`HARRY DERTIN SUTISNA ALSYUNDAWY (@alsyundawy)`](https://github.com/alsyundawy)** — [`ALSYUNDAWY IT SOLUTION`](https://alsyundawy.com)<br>
->
-> 🌐 **[`Lab Live (sparkve.example.com)`](https://sparkve.example.com)** &nbsp;|&nbsp;
-> 📘 **[`Spesifikasi OpenAPI 3.1`](docs/openapi.yaml)** &nbsp;|&nbsp;
-> 🚀 **[`Panduan Deploy 3-Node`](docs/DEPLOYMENT_GUIDE.md)** &nbsp;|&nbsp;
-> 📜 **[`Changelog`](CHANGELOG.md)** &nbsp;|&nbsp;
-> 🧠 **[`DOCNOTE`](DOCNOTE.md)** &nbsp;|&nbsp;
-> 📖 **[`WIKI Runbook`](WIKI.md)** &nbsp;|&nbsp;
-> 🗺️ **[`ROADMAP`](ROADMAP.md)** &nbsp;|&nbsp;
-> ✅ **[`TODO`](TODO.md)** &nbsp;|&nbsp;
-> 📋 **[`Master Task List`](SPARKVE-HYPERVISOR-2027-MASTER_TASK_LIST_PLAN.md)**
+## Fitur Utama & Matriks Kemampuan
+
+| Area | Aktif Hari Ini (`v0.15.1`) | Catatan / Celah Jujur |
+| --- | --- | --- |
+| **Compute & Guest** | RPC pure-Go `go-libvirt`, lifecycle QEMU/KVM, Cloud-Init NoCloud, boot splash BMP SeaBIOS, guard Windows (`A`-`H`) & profil workload (`A`-`L`), cek XML VFIO/IOMMU | Migrasi TLS live & `migrate-rbd` mengembalikan `503`; uji ISO Windows berlisensi + DiskSpd belum selesai |
+| **Konsol & Terminal** | WebSocket PTY `@xterm/xterm 6.0.0` (`creack/pty`, `SuperAdmin`), `42` snippet bawaan (CRUD `localStorage` + impor/ekspor JSON), tab Serial/VNC/SPICE, unduh `.vv` | Relay guest mengembalikan `503 CONSOLE_UNAVAILABLE` sebelum `SPARKVE_{SERIAL,VNC,SPICE}_TARGET` diset |
+| **Storage** | Direktori lokal, OpenZFS `2.4.5`, Ceph-RBD (`ceph.stats` & `ceph.rbd` lewat `sparkved-helper`), probe SMART lewat `sparkved-helper`, validasi NFS/iSCSI/NVMe-oF | Bug upstream Debian 13 `ceph-mgr 18.2.7` PyO3 `HEALTH_WARN`; upgrade bertahap `18.2 -> 20.2 -> 21.2` belum dijalankan |
+| **Auth & Keamanan** | Login default instalasi baru `admin@sparkve.local` / `sparkve-admin`, PBKDF2-SHA256 `600k`, **CAPTCHA PNG Gobold Bold miring 6 karakter** (`18` karakter, kunci `10x/15m`), MFA TOTP RFC 6238 (`SPARKVE_SECRETS_KEY`), RBAC/ScopeRule/ABAC, AppArmor `enforce`, mTLS ECDSA P-256, audit hash-chain + SIEM RFC 5424 | MFA mengembalikan `503 MFA_UNAVAILABLE` sebelum `SPARKVE_SECRETS_KEY` diset; pen-test pihak ketiga belum selesai |
+| **Observability** | `110` metrik non-meta + `2` meta = `112` metrik Prometheus `sparkve_*`, `29` alert rule, `42` entri Grafana, Dual-Plane SLA v2, Linux PSI, telemetri `/proc` | `opsanalytics` mengembalikan `503` untuk `kubernetes`, `proxmox`, `vmware`, dan `migration` sebelum sumber eksternal disambungkan |
+| **Paket & ISO** | `.deb` reproduktif (memuat `migrations/*.sql`, drop-in socket, AppArmor `ptrace`), ISO hybrid BIOS/UEFI + `.iso.tar.xz` + `.img` + `.img.xz`, profil firmware `server-slim`, kernel `7.3.11-sparkve-alsyundawy` | `v0.15.1-iso` belum dipublikasikan (`v0.14.3-iso` adalah rilis ISO terbaru) |
 
 ---
 
-> [!IMPORTANT]
->
-> ### Prinsip Rekayasa Jujur &amp; Tanpa Simulasi
->
-> - **Nol Data Palsu:** Backend/perangkat keras yang tidak tersedia selalu mengembalikan **`HTTP 503 Service Unavailable`** dengan kode galat eksplisit — tidak ada progres palsu, IOPS fiktif, atau status kesehatan buatan.
-> - **Paritas Jujur:** `HA Restart != vSphere FT`. Engine software, API, dan harness sudah tersedia untuk XML Windows KVM (`OVMF` Secure Boot + `swtpm` `tpm-crb` + Hyper-V + QGA + harness DiskSpd), fencing IPMI/Redfish, relay PTY &amp; konsol guest Serial/VNC/SPICE (`creack/pty v1.1.25`, subprotocol `binary`, unduh `.vv` LF-only, drawer `42` snippet terminal), CAPTCHA PNG Go Mono Bold `560×112` 6 karakter case-sensitive disjoin (`120/min` budget, `10x/15m` lock; fallback SVG di dev harness), inspektor VMDK/OVA/CT, boot splash SeaBIOS BMP + SMBIOS, Deep Kernel Telemetry &amp; SRE SLA Observatory, kepatuhan RFC 9457 / RFC 6585, OIDC/SAML/LDAP/TOTP, probe LXC, dan pembaca `.vma` native Go; Bootstrap &amp; jQuery sengaja tidak ditambahkan ke SPA React 19 + Tailwind v4 (`ADR-010`). Eksekusi eksternal (boot ISO Windows berlisensi &amp; skor DiskSpd riil, BMC bare-metal fisik, sertifikasi vendor HCL, pen-test pihak ketiga, serta integrasi runtime backup dirty-bitmap / TLS live migration multi-node) tetap dilacak jujur di [`ROADMAP.md`](./ROADMAP.md).
-> - **Catatan Upstream Lab:** `ceph-mgr 18.2.7` pada Debian 13 melaporkan `HEALTH_WARN` karena bug upstream PyO3 subinterpreter; SparkVE menampilkan status tersebut apa adanya.
-
----
-
-## Arsitektur Cluster (`v0.15.1`)
+## Arsitektur Sistem & Topologi Komponen
 
 ```mermaid
-flowchart TB
-  UI["React 19 + Strict TS + Tailwind v4 SPA (Embedded //go:embed)"] -->|"HTTPS · HTTP/2 · Gzip · Bearer Auth"| NGX["Nginx Reverse Proxy (TLS IPv4-Only, 512m /api/images/upload)"]
-  NGX --> SV1["node1 · sparkved v0.15.1 + helper (AppArmor enforce, Go 1.27.5)"]
-  SV1 <-->|"SPARKVE_CLUSTER_PEERS (Privat 10.200.0.96/28)"| SV2["node2 · sparkved v0.15.1 + helper"]
-  SV1 <-->|"SPARKVE_CLUSTER_PEERS (Privat 10.200.0.96/28)"| SV3["node3 · sparkved v0.15.1 + helper"]
-  SV1 --> PG["PostgreSQL 17.12 (pgx/v5 v5.14.1, Migrasi 0001-0004)"]
-  SV1 --> LV["libvirt 12.9 (0660 root:libvirt) · QEMU 11.1.4 · KVM"]
-  SV1 --> ZFS["OpenZFS 2.4.5 (sparkve-zfs: vms, isos, backups)"]
-  SV1 --> CEPH["Ceph 18.2.7 Reef (3 MON · 2 MGR · 3 OSD · sparkve-rbd)"]
-  SV1 --> CORO["Corosync 3.1.9 (knet AES-256/SHA-256, 3/3 Quorate)"]
-  SV1 --> ETCD["etcd 3.7.5 (3/3 Healthy Raft Consensus)"]
+flowchart LR
+  UI["React 19 SPA (Embedded dist)"] -->|HTTPS / Bearer / SSE / WS| NGX["Nginx Reverse Proxy (TLS, Rate Limit)"]
+  NGX --> SPV["sparkved (Go 1.27.5, non-root, AppArmor enforce)"]
+  SPV -->|Unix SO_PEERCRED /run/sparkve-helper/helper.sock| HLP["sparkved-helper (16 RPC allowlist)"]
+  SPV -->|Unix /run/libvirt/libvirt-sock 0660| LIB["libvirtd / QEMU / KVM"]
+  SPV -->|PG17 0001-0004 Primary saja| PG["PostgreSQL 17.12"]
+  HLP --> SYS["Ceph / SMART / LXC / nftables / ifreload / apt / mount"]
+  SPV -->|Mode cluster jaringan privat| CL["Corosync 3.1.9 + etcd 3.7.5 + Peers"]
 ```
 
-## Baseline Cluster 3-Node Terverifikasi (`v0.15.1`)
+- **Ukuran Codebase:** `294` file `.go` (`121` `*_test.go`, `70` direktori paket), `server.ts` (`2,491` baris, dev harness saja), `src/App.tsx` (`1,268` baris), `docs/openapi.yaml` (`170` path / `196` operasi), `8` file migrasi SQL (`0001`-`0004` + `.down.sql`).
 
-| Komponen | Versi / Konfigurasi Terverifikasi | Status |
+---
+
+## Matriks Instalasi (4 Mode)
+
+Langkah copy-paste lengkap tersedia di [`docs/DEPLOYMENT_GUIDE.md`](docs/DEPLOYMENT_GUIDE.md):
+
+| Mode | Media Awal | Perintah / Profil Boot |
 | --- | --- | --- |
-| **Node (`node1`–`node3`)** | Debian `13.8` (Trixie), kernel **`7.3.11-sparkve-alsyundawy`** (`LSM=lockdown,capability,yama,apparmor`), `8 vCPU`, `31 GiB RAM`/node | Live (`ufw` + AppArmor `enforce`) |
-| **Control Plane** | `sparkved v0.15.1` + `sparkved-helper` (`18/18` RPC live) + `sparkve-cli` (`Go 1.27.5`, Gin `v1.13.0`, `CGO_ENABLED=0`, `292` `.go` / `121` test / `70` pkg dir, PG `17.12` `0001`–`0004`) | Target `v0.15.1` (baseline `v0.15.0` live `3/3`) |
-| **API &amp; CLI** | `168` operasi HTTP di `143` path OpenAPI `3.1.0` (RFC 9457 / RFC 6585) · `29` perintah `sparkve-cli` (`28` excl. `version`) | Terverifikasi (`pkg/sparkveclient`) |
-| **Web Frontend** | React `19.3.1`, Vite `8.4.6`, Tailwind CSS `4.3.5`, Font Awesome `7.3.1`, `@xterm/xterm 6.0.0`, `23` lazy route | Terverifikasi (`HTTP/2` + Gzip) |
-| **Virtualisasi** | `QEMU 11.1.4`, `libvirt 12.9.0` (socket `0660`), `OVMF`, `swtpm` | Live (`hv=True`) |
-| **Storage** | `OpenZFS 2.4.5` (`sparkve-zfs`) + `Ceph 18.2.7` (`3× OSD`, `sparkve-rbd`) | Live (RBD CRUD teruji) |
-| **Cluster &amp; DB** | `Corosync 3.1.9` (`3/3`), `etcd 3.7.5` (`3/3`), `PostgreSQL 17.12` (write-through 9/9) | Live (`UP/DOWN` teruji) |
+| **Standalone lewat ISO** | Boot `sparkve-debian-{trixie,forky}-*-amd64.iso` / `.img` | Pilih `Install SparkVE - Standalone Mode` |
+| **Standalone lewat Debian 13/14 Baru** | `.deb` atau skrip installer | `sudo dpkg -i sparkve-hypervisor_*.deb` atau `install-sparkve-debian13.sh --mode=standalone` |
+| **Cluster 3-Node lewat ISO** | Boot 3 node dari ISO/IMG | Pilih `Install SparkVE - Cluster Node Mode (3+ Nodes)`, lanjut bootstrap Corosync/`etcd`/Ceph/PG |
+| **Cluster 3-Node lewat Debian 13/14 Baru** | Debian 13/14 baru di 3 node | `install-sparkve-debian13.sh --mode=cluster`, terapkan PG `0001`-`0004`, atur `SPARKVE_CLUSTER_PEERS` |
 
-## Ringkasan Fitur
+**Login Default Instalasi Baru:** `admin@sparkve.local` / `sparkve-admin` (segera ganti setelah login pertama; override lewat `SPARKVE_ADMIN_PASSWORD` atau isi `SPARKVE_DEV_DEFAULT_LOGIN=0` untuk membuka Setup Awal Satu Kali).
 
-- **Auth CAPTCHA, PTY Interaktif, Konsol &amp; RFC (`v0.15.1`):** CAPTCHA **PNG Go Mono Bold `560×112` 2× Retina** 6 karakter case-sensitive disjoin non-ambigu (`GET /api/auth/captcha`, single-use TTL `5m`, budget `120/min`, auto-regenerate saat salah, **`10x/15m` lock `429 CAPTCHA_LOCKED`**, fallback SVG di dev harness), prompt MFA TOTP dua langkah, login default instalasi baru `admin@sparkve.local` / `sparkve-admin`, wrapper **Gin `v1.13.0`**, **RFC 9457** + **RFC 6585**, **terminal PTY WebSocket `@xterm/xterm 6.0.0` dengan drawer `42` snippet**, serta tab konsol guest **Serial/VNC/SPICE + unduh `.vv` LF-only** (`GET /api/instances/{id}/console/virt-viewer`).
-- **VMDK/OVA/CT, Boot Splash &amp; SRE Observatory (`v0.13.0`):** Inspektor/konverter aman `os.OpenRoot` anti-XXE/zip-slip untuk `.vmdk`, `.ova`, dan **Proxmox VE CT (`vzdump-lxc-*.tar.*`)**; boot logo **`SparkVE-HyperVisor` 24-bit `640×480` BMP + ASCII art** via SeaBIOS `fw_cfg` &amp; SMBIOS untuk semua VM non-LXC; **Deep Kernel Telemetry &amp; SRE SLA Observatory** (`per-core /proc/stat`, slab/dirty/pageTables, Linux PSI, error budget, burn rate `1h`/`6h`, MTTD/MTTR, `p50`/`p95`/`p99`, heatmap `log1p`).
-- **Siklus Hidup &amp; Provisioning VM Nyata:** Driver pure-Go `go-libvirt` (`Active|Inactive`), alokasi disk `qemu-img` (`qcow2`/`raw`) &amp; Ceph-RBD dengan rollback atomik, generator seed ISO NoCloud (`cloud-localds`/`genisoimage`) via `POST /api/instances/cloudinit`, resize vCPU/RAM XML (`PUT /api/instances/{id}`), snapshot policy runner (`POST /api/snapshots/run`), serta rollback snapshot.
-- **Storage, RBD Browser &amp; Upload ISO:** Verifikasi live pool OpenZFS/Ceph-RBD (`secretRef` wajib `env:`/`vault:`), UI tambah/hapus volume Ceph-RBD (melindungi volume terkunci/aktif), upload ISO streaming `512 MiB` (`os.OpenRoot`, validasi `Content-Disposition` mentah, deadline `15m`, SHA-256).
-- **Ceph &amp; Operasi Cluster:** Probe live `ceph status -f json`, aksi aman `refresh` &amp; `scrub-pool` (`export-keyring` ditolak), toggle mode maintenance berpenjaga kuorum Corosync (`409 QUORUM_REQUIRED`), federasi 3-node, dan stream event SSE `/api/events`.
-- **Jaringan, Firewall &amp; Keamanan:** Panel NIC kernel live, CRUD bridge/bond/VLAN + pratinjau `/etc/network/interfaces` aman CRLF (`inet`/`inet6`), IPAM CIDR/kapasitas, firewall + `/etc/nftables.conf` ter-scope, autentikasi OWASP `pbkdf2-sha256` (`600k` iter), fail-closed `state.json`, guard SSRF DNS-resolving, audit trail SHA-256 hash-chain, `CSP`/`HSTS`/`X-Frame-Options: DENY`.
-- **Katalog, Windows, Fencing &amp; Otomasi:** Profil Windows A–L + Generator Domain XML (`OVMF` SB + `swtpm` `tpm-crb` + Hyper-V + QGA) + `virtio-win 0.1.302`, 80+ preset Guest OS, probe live Docker/Podman/Vagrant/K8s/LXC, planner fencing IPMI/Redfish (allowlist prefix `env:`), evaluator SLO, inspektor `.vma` native Go, cek kuota/showback tenant, ekspor SIEM RFC 5424, API drift `desired-state`, serta ekspor CSV aman formula &amp; PDF lazy.
+---
 
-## Menjalankan Proyek
+## Unduhan & Katalog Artefak
+
+- **Rilis Control Plane:** [`v0.15.1` di GitHub Releases](https://github.com/alsyundawy/SparkVE-HyperVisor/releases)
+- **ISO Hybrid & Kernel Kustom Terbaru (`22` aset):** [`v0.14.3-iso`](https://github.com/alsyundawy/SparkVE-HyperVisor/releases/tag/v0.14.3-iso) (Debian 13 `trixie` & Debian 14 `forky` `.iso`, `.iso.tar.xz`, `.img`, `.img.xz`, `7.3.11-sparkve-alsyundawy`, OpenZFS `2.4.5`, `SHA256SUMS.txt` + bundle Cosign)
+
+Verifikasi sebelum instalasi:
 
 ```bash
-bun install --frozen-lockfile
-npm run lint
-npm test
-npm run build
-npm run dev
+sha256sum -c SHA256SUMS.txt
+./deploy/packaging/verify-release.sh <ARTIFACT_DIR>
 ```
 
-### Build Binary Tunggal Produksi (`sparkved` + Embedded UI)
+---
+
+## Setup Developer, Offload VM & Verifikasi CI
+
+Seluruh build, test, linter, dan tangkapan layar Playwright dijalankan di VM build Debian 13/14 (`.env.vm` + `vm-exec.sh`) serta GitHub Actions ter-pin SHA (`ci.yml`, `mega-linter.yml`, `codeql.yml`, `build-kernel.yml`, `build-iso.yml`, `publish-iso-release.yml`).
 
 ```bash
-npm run build
-cp -r dist backend-go/cmd/sparkved/dist
-cd backend-go
-gofmt -l . && go vet ./... && go test -race -count=1 ./...
-CGO_ENABLED=0 go build -tags embedui -trimpath -ldflags="-s -w" -o /usr/local/bin/sparkved ./cmd/sparkved
-rm -rf cmd/sparkved/dist
+/usr/local/bin/bash ~/.gemini/config/scripts/vm-exec.sh lint --all
+/usr/local/bin/bash ~/.gemini/config/scripts/vm-exec.sh run -- 'bun install --frozen-lockfile && bun audit && npm test && npm run build'
+/usr/local/bin/bash ~/.gemini/config/scripts/vm-exec.sh run -- 'cd backend-go && gofmt -l . && go vet ./... && go test -race -count=1 ./... && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o sparkved ./cmd/sparkved'
 ```
 
-## GitHub Actions CI/CD (Otomatis — MegaLinter v10, CodeQL v4, Security &amp; Build)
+---
 
-Seluruh `6` workflow di [`.github/workflows/`](.github/workflows/) memakai action ter-pin SHA dan izin least-privilege (`permissions: {}`, `persist-credentials: false`), dengan `ci`, `mega-linter`, dan `codeql` berjalan **otomatis** pada `push` dan `pull_request`:
+## Sorotan Changelog
 
-| Workflow | Trigger | Cakupan |
-| --- | --- | --- |
-| [`ci.yml`](.github/workflows/ci.yml) | `push` (`main`, `release/**`, `v*`), `pull_request`, `workflow_dispatch` | Lint/test/build TypeScript, build single-binary Go `1.27.5` `sparkved` + `sparkved-helper` + `sparkve-cli` + `.deb` (`SHA256SUMS.txt` + keyless Cosign `SHA256SUMS.txt.bundle`), dan security OSS (`bun audit`, `govulncheck`, `gosec`, `trivy`) |
-| [`mega-linter.yml`](.github/workflows/mega-linter.yml) | `push` (`main`, `release/**`), `pull_request`, `workflow_dispatch` | Satu runner khusus `oxsecurity/megalinter@v10.2.0` untuk Go, TS/JS, Bash, Markdown, YAML, JSON, SQL, HTML, CSS, OpenAPI, Actions, Trivy, Checkov &amp; Secretlint |
-| [`codeql.yml`](.github/workflows/codeql.yml) | `push` (`main`, `release/**`), `pull_request`, jadwal mingguan, `workflow_dispatch` | Analisis keamanan statis CodeQL v4 Advanced (`actions`, `go`, `javascript-typescript`) dengan unggahan SARIF ke GitHub Code Scanning |
-| [`build-kernel.yml`](.github/workflows/build-kernel.yml) / [`build-iso.yml`](.github/workflows/build-iso.yml) / [`publish-iso-release.yml`](.github/workflows/publish-iso-release.yml) | `workflow_call` / `workflow_dispatch` | Kernel Debian `13`/`14` `7.3.x` LTS `-sparkve-alsyundawy` + OpenZFS `.deb` + `sparkve-nic-firmware`, remaster ISO hybrid BIOS/UEFI, dan publisher release immutable draft-first |
+- **Perbaikan Audit `v0.15.1`:** Logo transparan tema gelap/terang (`sparkve-logo-dark.png`, `sparkve-emblem-dark.png`), **CAPTCHA PNG 6 karakter Gobold Bold miring posisi acak**, rute baca Ceph & SMART lewat `sparkved-helper` (mematuhi isolasi AppArmor `/etc/ceph`), perbaikan `build-deb.sh` / `install-sparkve-debian13.sh` / `playbook.yml` / preseed / menu BIOS `isolinux`, penyertaan `migrations/*.sql` dalam `.deb`, penyelarasan profil Windows `A`-`L` Go & TypeScript, pelengkapan OpenAPI `3.1.0` ke `170` path / `196` operasi, dan panduan `docs/DEPLOYMENT_GUIDE.md` 4 mode.
+- **`v0.15.0`:** CAPTCHA disjoin 6 karakter dengan kunci `10x/15m`, redesain login & footer tanpa scroll, drawer `42` snippet `@xterm/xterm 6.0.0`, tab Serial/VNC/SPICE & `.vv`, `setup-official-repos.sh`, dan audit ISO `server-slim`.
+- Riwayat lengkap: [`CHANGELOG.md`](CHANGELOG.md).
 
-## Login Awal SuperAdmin &amp; Mode Instalasi
+---
 
-- **Login Default Instalasi Baru (ISO, `.deb`, Standalone, atau Cluster):** Saat belum ada user di database dan `SPARKVE_ADMIN_PASSWORD` kosong, `sparkved` otomatis membuat akun **`admin@sparkve.local`** / **`sparkve-admin`** (`RoleSuperAdmin`, tersimpan persisten di PostgreSQL/`state.json`). Segera ganti password setelah login pertama melalui menu **RBAC &amp; Audit**.
-  1. **Nonaktifkan Default Seed (One-Time First-Run Setup):** Isi `SPARKVE_DEV_DEFAULT_LOGIN=0` di `/etc/sparkve/sparkved.env` (`0600 root:root`), restart `sparkved`, buka `https://<HOST>/`, lalu buat akun `SuperAdmin` pertama (password minimal `10` karakter; otomatis terkunci setelah dibuat).
-  2. **Override Environment (headless / otomasi):** Isi `SPARKVE_ADMIN_PASSWORD=<password-kuat>` di `/etc/sparkve/sparkved.env` (`0600 root:root`), restart `sparkved`, lalu login dengan email **`admin@sparkve.local`**.
-- **Panduan Instalasi:** [Standalone Single-Node (Debian 13/14)](./docs/DEPLOYMENT_GUIDE.md#0-standalone-single-node-installation-debian-13--14--no-cluster-required) · [Cluster 3-Node](./docs/DEPLOYMENT_GUIDE.md#1-3-node-cluster-topology--dns-plan-greenfield-from-scratch)
+## Tanya Jawab (FAQ)
 
-## Dokumentasi Terkait
+- **Apakah `v0.15.1` sudah siap produksi GA enterprise?** Belum. Gunakan untuk lab dan evaluasi internal hingga gate hardware eksternal, upgrade Ceph bertahap, serta endpoint `503` selesai (`PRR_SCORECARD_v0.15.1.md`).
+- **Apakah mode standalone butuh Corosync, `etcd`, atau Ceph?** Tidak. Cukup set `SPARKVE_MODE=standalone` dan kosongkan `SPARKVE_CLUSTER_PEERS`, `SPARKVE_CLUSTER_TOKEN`, serta `SPARKVE_ETCD_ENDPOINTS`.
+- **Mengapa `sparkved` berhenti saat `SPARKVE_DATABASE_URL` diisi?** Terapkan `0001_initial_schema.sql` sampai `0004_enterprise_iam_and_tasks.sql` dari `/usr/share/sparkve-hypervisor/migrations/` terlebih dulu; `sparkved` memverifikasi versi skema dan tidak mengubah database produksi secara otomatis.
+- **Mengapa ukuran ISO melebihi `1 GiB`?** Base Debian `netinst` upstream sendiri sudah `758 MiB` (`trixie`) / `940 MiB` (`forky`) dalam kondisi terkompresi XZ; rincian lengkap ada di Bagian 7 [`docs/DEPLOYMENT_GUIDE.md`](docs/DEPLOYMENT_GUIDE.md).
 
-- [README.md](./README.md) — Dokumentasi Bahasa Inggris (`v0.15.1`)
-- [docs/dev/PRR_SCORECARD_v0.15.1.md](./docs/dev/PRR_SCORECARD_v0.15.1.md) — Google SRE PRR Scorecard (`v0.15.1`)
-- [docs/dev/ONCALL_ESCALATION_MATRIX.md](./docs/dev/ONCALL_ESCALATION_MATRIX.md) &amp; [docs/dev/POSTMORTEM_TEMPLATE.md](./docs/dev/POSTMORTEM_TEMPLATE.md) — Template on-call &amp; postmortem
-- [docs/SPARKVE_RFC_COMPLIANCE.md](./docs/SPARKVE_RFC_COMPLIANCE.md) — Matriks kepatuhan RFC (`RFC 9457`, `RFC 6585`, `RFC 6455`, `RFC 9110`, dll.)
-- [docs/DEPLOYMENT_GUIDE.md](./docs/DEPLOYMENT_GUIDE.md) — Panduan instalasi Standalone Single-Node &amp; Cluster 3-Node Debian `13`/`14` tanpa secret
-- [docs/openapi.yaml](./docs/openapi.yaml) — Spesifikasi API OpenAPI `3.1.0`
-- [CHANGELOG.md](./CHANGELOG.md) — Riwayat rilis lengkap
-- [DOCNOTE.md](./DOCNOTE.md) — Catatan arsitektur &amp; kepemilikan state
-- [WIKI.md](./WIKI.md) — Runbook operasional, kuorum &amp; RBAC
-- [ROADMAP.md](./ROADMAP.md) &amp; [TODO.md](./TODO.md) — Peta jalan berbasis bukti &amp; tugas terbuka
-- [walkthrough.md](./walkthrough.md) — Ringkasan audit keamanan &amp; verifikasi
+---
+
+## Maintainer & Kontak
+
+**Harry Dertin Sutisna Alsyundawy (`@alsyundawy`)**
+ALSYUNDAWY IT SOLUTION · [https://alsyundawy.com](https://alsyundawy.com) · [GitHub](https://github.com/alsyundawy) · [WhatsApp](https://wa.me/alsyundawy)
+
+---
+
+## Lisensi
+
+Saat ini belum ada file `LICENSE` di root repositori. Hingga pemilik repositori menambahkan file lisensi resmi, hak cipta default berlaku untuk kode asli, sedangkan komponen upstream (kernel Linux GPL-2.0, OpenZFS CDDL, Go/React/Tailwind MIT/BSD/Apache-2.0) mengikuti lisensi masing-masing.

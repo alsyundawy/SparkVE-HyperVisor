@@ -10,7 +10,7 @@ SparkVE-HyperVisor memisahkan control plane tanpa hak root (`sparkved`) dari eks
 | Komponen | Lokasi Binary / Unit | Akun & Batas | Tanggung Jawab |
 | --- | --- | --- | --- |
 | `sparkved` | `/usr/local/bin/sparkved`, `sparkved.service` | `sparkve:sparkve` (`kvm`, `libvirt`), `CapabilityBoundingSet=` kosong | REST API, SSE `/api/events`, WebSocket, RBAC, embedded React 19 UI |
-| `sparkved-helper` | `/usr/local/bin/sparkved-helper`, `sparkved-helper.service` | `root:sparkve`, socket `/run/sparkve-helper/helper.sock` (`0750`) | `smart.probe`, `ceph.stats`, `ceph.rbd`, `systemd.failed_units`, `backup.file_browse`, `ksm.set` |
+| `sparkved-helper` | `/usr/local/bin/sparkved-helper`, `sparkved-helper.service` | `root:sparkve`, socket `/run/sparkve-helper/helper.sock` (`0750`) | `16` metode allowlist: `network.apply`, `firewall.apply`, `sdn.apply`, `lxc.exec`, `lxc.usernsexec`, `virtv2v.run`, `vma.extract`, `storage.mount`, `backup.file_browse`, `smart.probe`, `systemd.failed_units`, `ceph.stats`, `ceph.rbd`, `orch.probe`, `ksm.set`, `apt.apply` |
 | `sparkve-cli` | `/usr/local/bin/sparkve-cli` | User operator | Klien HTTP stdlib-only, `support-bundle`, `cluster promote --dry-run` |
 
 ## 2. Prasyarat & RBAC
@@ -52,7 +52,7 @@ sparkve-cli cluster promote --mode=2node-arbiter --cluster-name=sparkve-prod --n
 - `sparkved-helper` hanya menerima metode allowlist tanpa shell:
   - **Aktif read-only / pure-Go**: `smart.probe`, `ceph.stats`, `ceph.rbd`, `systemd.failed_units`, `backup.file_browse`, `orch.probe`, `ksm.set`, dan **`vma.extract`** (parser pure-Go `internal/vma.InspectArchive` terbatas `os.OpenRoot`, menolak symlink dan `/tmp`).
   - **Dry-run & apply ber-gate `SPARKVE_HELPER_ENABLE_APPLY=1`**: `network.apply` (`ifreload -a -n` / `ifreload -a` dengan `systemd-run` dead-man rollback) dan `firewall.apply` (`nft -c -f` / `nft -f` dengan `backupPath` + `systemd-run` dead-man rollback).
-  - **Eksekutor ber-gate `SPARKVE_HELPER_ENABLE_APPLY=1` (live `v0.15.1`)**: `sdn.apply`, `lxc.exec`, `lxc.usernsexec`, `virtv2v.run`, `storage.mount`, dan `apt.apply` telah diimplementasikan penuh tanpa shell (validasi ketat, `os.OpenRoot`, blocklist shell/interpreter, menolak saat gate nonaktif `APPLY_DISABLED` atau binary absen `BINARY_MISSING`) dan terverifikasi `18/18` RPC di bawah AppArmor `enforce`.
+  - **Eksekutor ber-gate `SPARKVE_HELPER_ENABLE_APPLY=1` (live `v0.15.1`)**: `sdn.apply`, `lxc.exec`, `lxc.usernsexec`, `virtv2v.run`, `storage.mount`, dan `apt.apply` telah diimplementasikan penuh tanpa shell (validasi ketat, `os.OpenRoot`, blocklist shell/interpreter, menolak saat gate nonaktif `APPLY_DISABLED` atau binary absen `BINARY_MISSING`) dan terverifikasi (`16` metode allowlist / `18` smoke check) di bawah AppArmor `enforce`.
 - Mode `sparkve-cli cluster promote` **selalu dry-run** (`--dry-run=true`); flag `--dry-run=false` ditolak untuk mencegah mutasi host tanpa runbook operator.
 
 ## 6. Troubleshooting & Rollback

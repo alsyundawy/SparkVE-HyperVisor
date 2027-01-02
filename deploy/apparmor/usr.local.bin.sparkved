@@ -68,6 +68,7 @@ include <tunables/global>
   # Durable state, VM disk/ISO paths, systemd notify & helper RPC socket
   /var/lib/sparkve/ r,
   /var/lib/sparkve/** rwk,
+  /var/lib/libvirt/swtpm/** r,
   /sparkve-zfs/ r,
   /sparkve-zfs/** rwk,
   /var/log/ceph/** rw,
@@ -93,6 +94,7 @@ include <tunables/global>
   /usr/bin/apt ix,
   /usr/bin/apt-cache ix,
   /usr/bin/apt-get ix,
+  /usr/bin/debsecan ix,
   /usr/bin/dpkg ix,
   /usr/bin/docker ix,
   /usr/bin/podman ix,

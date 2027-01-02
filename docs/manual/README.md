@@ -10,7 +10,7 @@ Panduan operasional ringkas dan berbasis kode aktual (`v0.15.1`, rilis bersih `8
 | 02 | [02-installation-and-iso.md](02-installation-and-iso.md) | Installer Debian 13/14, `--official-repos`, `.deb`, `build-iso.yml` (`firmware_profile: server-slim`, `iso-size-report.txt`), `build-kernel.yml` (`7.3.11-sparkve-alsyundawy`, `v0.14.3-iso`), ZFS mirror dual-ESP |
 | 03 | [03-first-login-iam-and-mfa.md](03-first-login-iam-and-mfa.md) | First-run setup, CAPTCHA, TOTP, WebAuthn, OIDC/SAML/LDAP, RBAC/ABAC & scope pool |
 | 04 | [04-datacenter-and-cluster-ha.md](04-datacenter-and-cluster-ha.md) | Corosync `knet`/`qnetd`, etcd v3.7, Patroni v4.0, Keepalived, watchdog & `G.6` |
-| 05 | [05-vms-kvm-qemu-and-windows.md](05-vms-kvm-qemu-and-windows.md) | KVM/QEMU/libvirt, Cloud-Init, hotplug QMP, Windows Profiles (`A`–`H`), VFIO/IOMMU |
+| 05 | [05-vms-kvm-qemu-and-windows.md](05-vms-kvm-qemu-and-windows.md) | KVM/QEMU/libvirt, Cloud-Init, hotplug QMP, 8 guard OS Windows (`A`-`H`) & 12 profil workload (`A`-`L`), VFIO/IOMMU |
 | 06 | [06-lxc-containers.md](06-lxc-containers.md) | LXC unprivileged, confinement `os.OpenRoot`, validasi `subuid`/`subgid` |
 | 07 | [07-storage-zfs-ceph-san.md](07-storage-zfs-ceph-san.md) | Local/ZFS/Ceph-RBD/NFS/SMB/iSCSI/FC/NVMe-oF/S3/PBS & `zz-sync-esp` |
 | 08 | [08-networking-sdn-and-firewall.md](08-networking-sdn-and-firewall.md) | Linux bridge, VLAN, OVS/VXLAN/FRR, IPAM, `nftables`, WireGuard, Nginx proxy |

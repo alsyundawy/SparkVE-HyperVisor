@@ -28,14 +28,20 @@ Bab ini dipakai saat provisioning host bare-metal baru Debian 13 (`trixie`, defa
 # 1. Validasi checksum dan optional Cosign signature release
 ./deploy/packaging/verify-release.sh <ARTIFACT_DIR>
 
-# 2. Simulasi lalu instal host Debian 13 (standalone atau cluster; opsional --official-repos)
+# 2. Simulasi lalu instal host Debian 13/14 (--mode=standalone atau --mode=cluster; opsional --official-repos)
 sudo ./deploy/installer/install-sparkve-debian13.sh --mode=standalone --dry-run
 sudo ./deploy/installer/setup-official-repos.sh --dry-run --codename trixie
 sudo ./deploy/installer/install-sparkve-debian13.sh \
   --mode=standalone \
   --official-repos \
   --sparkved <PATH_TO_SPARKVED> \
+  --helper <PATH_TO_SPARKVED_HELPER> \
   --cli <PATH_TO_SPARKVE_CLI>
+
+# Alternatif paket .deb (memuat migrasi SQL di /usr/share/sparkve-hypervisor/migrations/):
+sudo dpkg -i sparkve-hypervisor_0.15.1_amd64.deb || sudo apt-get -f install -y
+
+# Untuk node cluster 3-node, ganti --mode=standalone menjadi --mode=cluster (lihat docs/DEPLOYMENT_GUIDE.md)
 
 # 3. Konfigurasi dual ESP mirror (deploy/zfs/README.md)
 sudo install -m 0755 deploy/zfs/zz-sync-esp /etc/kernel/postinst.d/zz-sync-esp

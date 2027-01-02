@@ -389,7 +389,7 @@ func (store *Store) registerV070Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/host/smart", store.withPerm(rbac.ActionReadCluster, func(w http.ResponseWriter, r *http.Request, _ tokenPrincipal) {
 		ctx, cancel := context.WithTimeout(r.Context(), 12*time.Second)
 		defer cancel()
-		disks, err := smart.ProbeHostDevices(ctx)
+		disks, err := smart.ProbeHostDevicesViaHelper(ctx)
 		if err != nil {
 			code := "SMART_PROBE_FAILED"
 			if errors.Is(err, smart.ErrSmartUnavailable) {

@@ -1,4 +1,5 @@
-// Package winprofile enforces Windows hardware profiles (A-L), Secure Boot/vTPM guards, and EOL VLAN isolation.
+// Package winprofile enforces Windows OS firmware guardrails (A-H), Secure Boot/vTPM guards, and EOL VLAN isolation.
+// These 8 OS-compatibility guard codes (A-H) are distinct from the 12 workload tuning profiles (A-L) returned by /api/windows/profiles.
 package winprofile
 
 import (

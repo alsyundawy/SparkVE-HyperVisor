@@ -18,6 +18,8 @@ Group=sparkve
 # Ceph RPC moved to sparkved-helper; sparkved retains only kvm and libvirt.
 SupplementaryGroups=kvm libvirt
 Environment=SPARKVE_ENV=production
+Environment=SPARKVE_VMA_BACKUP_DIR=/var/lib/sparkve/backups/vma
+WorkingDirectory=/var/lib/sparkve
 # Loaded by PID 1 (root) before privilege drop; keep file mode 0600 root:root.
 EnvironmentFile=/etc/sparkve/sparkved.env
 ExecStart=/usr/local/bin/sparkved

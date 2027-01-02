@@ -114,7 +114,26 @@ func resolveVerifiedCephPool(ctx context.Context, pool string) (string, error) {
 }
 
 // ListRBDImages queries real Ceph-RBD volumes in a validated pool (zero shell).
+// When the sparkved-helper Unix socket exists, the query runs through helper RPC
+// so unprivileged sparkved never needs direct access to /etc/ceph.
 func ListRBDImages(ctx context.Context, pool string) ([]RBDImageInfo, error) {
+	if err := validateRBDTarget(pool, ""); err != nil {
+		return nil, err
+	}
+	if helperSocketExists() {
+		var raw json.RawMessage
+		err := helperclient.New("", 0).Call(ctx, helperproto.MethodCephRBD, helperproto.CephRBDParams{
+			Action: "ls",
+			Pool:   pool,
+		}, &raw)
+		if err != nil {
+			if errors.Is(err, helperclient.ErrHelperUnavailable) || strings.Contains(err.Error(), "CEPH_UNAVAILABLE") || strings.Contains(err.Error(), "NOT_CONFIGURED") {
+				return nil, fmt.Errorf("%w: %v", ErrCephUnavailable, err)
+			}
+			return nil, err
+		}
+		return ParseRBDListJSON(pool, raw)
+	}
 	verifiedPool, err := resolveVerifiedCephPool(ctx, pool)
 	if err != nil {
 		return nil, err

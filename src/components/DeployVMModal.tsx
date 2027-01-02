@@ -813,7 +813,8 @@ export function DeployVMModal({
                 className="w-full px-3.5 py-2 bg-gradient-to-r from-indigo-50/80 via-blue-50/60 to-cyan-50/60 dark:from-indigo-950/40 dark:via-[#0B1016] dark:to-cyan-950/30 flex flex-wrap items-center justify-between gap-2 text-left text-xs font-semibold text-indigo-800 dark:text-indigo-200 cursor-pointer"
               >
                 <span className="flex items-center gap-2 min-w-0">
-                  <img src="/sparkve-emblem.png" alt="" width={512} height={212} draggable={false} className="h-4 w-auto shrink-0 object-contain select-none" />
+                  <img src="/sparkve-emblem.png" alt="" width={512} height={220} draggable={false} className="h-4 w-auto shrink-0 object-contain select-none dark:hidden" />
+                  <img src="/sparkve-emblem-dark.png" alt="" width={512} height={220} draggable={false} className="hidden h-4 w-auto shrink-0 object-contain select-none dark:block" />
                   <span className="break-words">SparkVE-HyperVisor QEMU/KVM Boot Logo (ASCII + SeaBIOS fw_cfg BMP)</span>
                 </span>
                 <span className="flex items-center gap-2 shrink-0">

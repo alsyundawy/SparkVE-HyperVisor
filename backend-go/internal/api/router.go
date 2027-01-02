@@ -69,7 +69,7 @@ var (
 
 var endpointCapabilities = []models.EndpointCapability{
 	{Method: "GET", Path: "/api/health", Permission: "public", Mode: "live-host", Note: "Real host & HypervisorDriver health"},
-	{Method: "GET", Path: "/api/metrics", Permission: "cluster:read", Mode: "live-host", Note: "Prometheus 0.0.4 exposition of live host, VM, quorum, etcd, Ceph & SSE metrics"},
+	{Method: "GET", Path: "/api/metrics", Permission: "metrics:scrape", Mode: "live-host", Note: "Prometheus 0.0.4 exposition of live host, VM, quorum, etcd, Ceph & SSE metrics"},
 	{Method: "GET", Path: "/api/host/hardware", Permission: "cluster:read", Mode: "live-host", Note: "Extended Linux sysfs inventory (NUMA, IOMMU, hugepages, TPM, PCI/GPU)"},
 	{Method: "GET", Path: "/api/cluster/drs/recommendations", Permission: "cluster:read", Mode: "live-host", Note: "Advisory-first DRS placement recommendations (read-only)"},
 	{Method: "GET", Path: "/api/cluster/ha/admission", Permission: "cluster:read", Mode: "live-host", Note: "N+1 HA memory failover admission control check"},
@@ -86,7 +86,7 @@ var endpointCapabilities = []models.EndpointCapability{
 	{Method: "POST", Path: "/api/auth/mfa/totp/setup, /verify", Permission: "cluster:read", Mode: "live-host", Note: "RFC 6238 TOTP secret/URI generator & constant-time verifier"},
 	{Method: "POST", Path: "/api/auth/oidc/pkce", Permission: "cluster:read", Mode: "live-host", Note: "SSRF-guarded OIDC issuer validator & RFC 7636 PKCE S256 pair"},
 	{Method: "POST", Path: "/api/orchestrators/{kind}/inspect-command", Permission: "cluster:read", Mode: "durable-config", Note: "Shell-free argv-only orchestrator inspect command builder"},
-	{Method: "POST", Path: "/api/windows/profiles/validate", Permission: "cluster:read", Mode: "durable-config", Note: "Windows A-L Secure Boot/vTPM 2.0 downgrade guard & EOL VLAN isolation checker"},
+	{Method: "POST", Path: "/api/windows/profiles/validate", Permission: "cluster:read", Mode: "durable-config", Note: "Windows OS compatibility guardrails (A-H) Secure Boot/vTPM 2.0 downgrade guard & EOL VLAN isolation checker"},
 	{Method: "POST", Path: "/api/instances/hotplug/validate", Permission: "vm:operate", Mode: "durable-config", Note: "vCPU/RAM hotplug bounds & no-live-shrink validator"},
 	{Method: "POST", Path: "/api/instances/snapshots/validate-chain", Permission: "vm:read", Mode: "durable-config", Note: "Snapshot volume-chain cycle & child-dependency checker"},
 	{Method: "POST", Path: "/api/lxc/command-preview", Permission: "cluster:manage", Mode: "durable-config", Note: "Shell-free argv-only LXC clone/lifecycle/cgroups v2 builder"},

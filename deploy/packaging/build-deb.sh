@@ -68,7 +68,33 @@ install -d -m 0755 "$OUT_DIR" \
   "$STAGE/etc/logrotate.d" \
   "$STAGE/etc/nginx/sites-available" \
   "$STAGE/etc/apparmor.d" \
+  "$STAGE/etc/apparmor.d/local" \
+  "$STAGE/etc/systemd/system/libvirtd.socket.d" \
+  "$STAGE/etc/systemd/system/libvirtd-ro.socket.d" \
+  "$STAGE/usr/share/sparkve-hypervisor/migrations" \
   "$STAGE/usr/share/doc/sparkve-hypervisor/examples"
+
+# Bundle SQL migrations so fresh PostgreSQL setups do not depend on a git checkout.
+REPO_ROOT="$(cd -- "$DEPLOY_ROOT/.." && pwd)"
+if [[ -d "$REPO_ROOT/backend-go/migrations" ]]; then
+  for sql_file in "$REPO_ROOT/backend-go/migrations"/*.sql; do
+    [[ -f "$sql_file" ]] || continue
+    install -m 0644 "$sql_file" "$STAGE/usr/share/sparkve-hypervisor/migrations/$(basename -- "$sql_file")"
+  done
+fi
+
+for sock_unit in libvirtd.socket libvirtd-ro.socket; do
+  cat > "$STAGE/etc/systemd/system/${sock_unit}.d/10-sparkve-perms.conf" << 'SOCKEOF'
+[Socket]
+SocketGroup=libvirt
+SocketMode=0660
+SOCKEOF
+done
+
+cat > "$STAGE/etc/apparmor.d/local/usr.sbin.libvirtd" << 'AAEOF'
+# Required so sparkved can query /run/libvirt/libvirt-sock under AppArmor enforce.
+ptrace (read) peer=/usr/local/bin/sparkved,
+AAEOF
 
 install -m 0755 "$SPARKVED_BIN" "$STAGE/usr/local/bin/sparkved"
 install -m 0755 "$CLI_BIN" "$STAGE/usr/local/bin/sparkve-cli"
@@ -116,6 +142,9 @@ cat > "$STAGE/DEBIAN/conffiles" << 'EOF'
 /etc/logrotate.d/sparkve
 /etc/nginx/sites-available/sparkve.conf.template
 /etc/apparmor.d/usr.local.bin.sparkved
+/etc/apparmor.d/local/usr.sbin.libvirtd
+/etc/systemd/system/libvirtd.socket.d/10-sparkve-perms.conf
+/etc/systemd/system/libvirtd-ro.socket.d/10-sparkve-perms.conf
 EOF
 if [[ -f "$STAGE/etc/apparmor.d/usr.local.bin.sparkved-helper" ]]; then
   printf '%s\n' '/etc/apparmor.d/usr.local.bin.sparkved-helper' >> "$STAGE/DEBIAN/conffiles"
@@ -130,7 +159,7 @@ Architecture: amd64
 Maintainer: SparkVE-HyperVisor Maintainers <noreply@alsyundawy.com>
 Homepage: https://github.com/alsyundawy/SparkVE-HyperVisor
 Depends: adduser, ca-certificates, apparmor-utils, libvirt-daemon-system, qemu-system-x86, qemu-utils, ovmf, swtpm
-Recommends: nginx, logrotate, zfsutils-linux, smartmontools, chrony, nftables
+Recommends: nginx, python3-certbot-nginx, logrotate, postgresql-17 | postgresql, zfsutils-linux, zfs-zed, smartmontools, nvme-cli, ipmitool, lvm2, bridge-utils, vlan, jq, nfs-common, dnsmasq, wireguard-tools, chrony, nftables, corosync, etcd, ceph-common
 Description: SparkVE-HyperVisor single-binary Go control plane and CLI
  Enterprise bare-metal virtualization control plane (sparkved) and
  stdlib-only command-line client (sparkve-cli) for Debian 13 (trixie) and Debian 14 (forky).
@@ -159,6 +188,7 @@ if [ "${1:-}" = "configure" ]; then
     /var/lib/sparkve/cloudinit \
     /var/lib/sparkve/nvram \
     /var/lib/sparkve/staging \
+    /var/lib/sparkve/backups/vma \
     /var/log/sparkve
 
   # Migrate legacy /etc/sparkve/sparkve.env only when upgrading an older install.
@@ -179,15 +209,40 @@ SPARKVE_MODE=standalone
 SPARKVE_LISTEN_ADDR=127.0.0.1:8080
 SPARKVE_STATE_DIR=/var/lib/sparkve
 SPARKVE_LIBVIRT_SOCKET=/run/libvirt/libvirt-sock
-# Configure TLS + PostgreSQL + secrets externally (never commit credentials).
-# SPARKVE_TLS_ENABLED=true
-# SPARKVE_DATABASE_URL=
+SPARKVE_VMA_BACKUP_DIR=/var/lib/sparkve/backups/vma
+# Production cutover settings (never commit real secrets or hostnames):
+# SPARKVE_DATABASE_URL=postgres://sparkve:CHANGE_ME@127.0.0.1:5432/sparkve?sslmode=disable
+# SPARKVE_SECRETS_KEY=
+# SPARKVE_STATE_HMAC_KEY=
+# SPARKVE_TRUSTED_PROXIES=127.0.0.1/32
+# SPARKVE_CORS_ORIGIN=https://sparkve.example.com
+# SPARKVE_CLUSTER_PEERS=
+# SPARKVE_CONSOLE_TARGET=
+# SPARKVE_SERIAL_TARGET=
+# SPARKVE_VNC_TARGET=
+# SPARKVE_SPICE_TARGET=
+# SPARKVE_REDFISH_ALLOWED_HOSTS=
+# SPARKVE_BACKUP_DIR=/var/backups/sparkve
 # SPARKVE_DISABLE_VHOST_NET=true
 ENVEOF
     )
   fi
   chmod 0600 /etc/sparkve/sparkved.env
   chown root:root /etc/sparkve/sparkved.env
+
+  if [ ! -f /etc/sparkve/sparkved-helper.env ]; then
+    (
+      umask 077
+      cat > /etc/sparkve/sparkved-helper.env << 'HENVEOF'
+# Optional privileged helper overrides (0600 root:root).
+# SPARKVE_HELPER_BACKUP_ROOTS=/var/lib/sparkve/backups,/var/backups/sparkve
+# VAGRANT_HOME=/var/lib/sparkve/vagrant
+# KUBECONFIG=/etc/sparkve/kubeconfig
+HENVEOF
+    )
+  fi
+  chmod 0600 /etc/sparkve/sparkved-helper.env
+  chown root:root /etc/sparkve/sparkved-helper.env
 
   if command -v apparmor_parser > /dev/null 2>&1 \
     && [ -d /sys/kernel/security/apparmor ]; then
@@ -197,6 +252,9 @@ ENVEOF
     if [ -f /etc/apparmor.d/usr.local.bin.sparkved-helper ]; then
       apparmor_parser -r /etc/apparmor.d/usr.local.bin.sparkved-helper
     fi
+    if [ -f /etc/apparmor.d/usr.sbin.libvirtd ]; then
+      apparmor_parser -r /etc/apparmor.d/usr.sbin.libvirtd || true
+    fi
   fi
 
   if [ -d /run/systemd/system ] && command -v systemctl > /dev/null 2>&1; then
@@ -204,11 +262,20 @@ ENVEOF
       echo "sparkve-hypervisor: WARNING: /etc/systemd/system/sparkved.service shadows /lib/systemd/system/sparkved.service." >&2
     fi
     systemctl daemon-reload
-    if systemctl is-active --quiet sparkved-helper.service; then
-      systemctl try-restart sparkved-helper.service || true
+    systemctl restart libvirtd.socket libvirtd-ro.socket libvirtd.service || true
+    if [ -f /lib/systemd/system/sparkved-helper.service ]; then
+      systemctl enable sparkved-helper.service || true
+      if systemctl is-active --quiet sparkved-helper.service; then
+        systemctl try-restart sparkved-helper.service || true
+      else
+        systemctl start sparkved-helper.service || true
+      fi
     fi
+    systemctl enable sparkved.service || true
     if systemctl is-active --quiet sparkved.service; then
       systemctl try-restart sparkved.service || true
+    else
+      systemctl start sparkved.service || true
     fi
   fi
 fi

@@ -11,7 +11,7 @@ Group=sparkve
 # Optional operator config (BACKUP_DIR, AGE_RECIPIENTS_FILE, OFFNODE_HOOK_SCRIPT, PGHOST, PGPASSFILE).
 # Keep mode 0600 root:root; never commit credentials to the repository.
 EnvironmentFile=-/etc/sparkve/pg-backup.env
-ExecStart=/usr/local/bin/sparkve-pg-backup.sh --backup
+ExecStart=/usr/local/sbin/sparkve-pg-backup.sh --backup
 UMask=0077
 TimeoutStartSec=30min
 Nice=10

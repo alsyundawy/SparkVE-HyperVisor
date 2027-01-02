@@ -90,10 +90,10 @@ export function SparkVEBrandMark({ compact = false }: { compact?: boolean }) {
   return (
     <div className={`inline-flex items-center ${compact ? 'gap-2.5' : 'gap-3'} min-w-0`}>
       <img
-        src="/sparkve-emblem.png"
+        src="/sparkve-emblem-dark.png"
         alt=""
         width={512}
-        height={212}
+        height={220}
         draggable={false}
         className={`${compact ? 'h-9' : 'h-11 xl:h-12'} w-auto shrink-0 object-contain select-none drop-shadow-[0_0_16px_rgba(34,211,238,0.35)]`}
       />

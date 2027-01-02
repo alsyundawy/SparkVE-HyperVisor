@@ -23,6 +23,8 @@ import (
 	"time"
 
 	"github.com/sparkve/sparkved/internal/cluster"
+	"github.com/sparkve/sparkved/internal/helperclient"
+	"github.com/sparkve/sparkved/internal/helperproto"
 )
 
 // CorosyncQuorum describes real observed Corosync votequorum state.
@@ -533,7 +535,9 @@ func ProbeCephStatusFresh() CephLiveStatus {
 	return ProbeCephStatus()
 }
 
-// ProbeCephStatus runs constant-argv `ceph status -f json` with a 15s TTL cache.
+// ProbeCephStatus queries Ceph cluster status via sparkved-helper when the helper socket
+// is present (preserving AppArmor /etc/ceph separation), otherwise via constant-argv
+// `ceph status -f json`, with a 15s TTL cache.
 func ProbeCephStatus() CephLiveStatus {
 	clusterCacheMu.Lock()
 	defer clusterCacheMu.Unlock()
@@ -542,6 +546,17 @@ func ProbeCephStatus() CephLiveStatus {
 	}
 	cephAt = time.Now()
 	now := time.Now().UTC().Format(time.RFC3339)
+	if helperSocketExists() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		var raw json.RawMessage
+		if err := helperclient.New("", 0).Call(ctx, helperproto.MethodCephStats, struct{}{}, &raw); err != nil {
+			cephVal = CephLiveStatus{Available: false, CheckedAt: now, Reason: "ceph helper RPC failed: " + err.Error()}
+			return cephVal
+		}
+		cephVal = ParseCephStatusJSON(raw, now)
+		return cephVal
+	}
 	if _, err := exec.LookPath("ceph"); err != nil {
 		cephVal = CephLiveStatus{Available: false, CheckedAt: now, Reason: "ceph CLI not installed"}
 		return cephVal

@@ -122,7 +122,8 @@ export function OverviewView({ data, widgets, onChangeWidgets, onNavigate, dark 
               <div className="flex flex-wrap items-baseline justify-between gap-2 mb-4">
                 <div className="min-w-0">
                   <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                    <img src="/sparkve-emblem.png" alt="" width={512} height={212} draggable={false} className="h-4 w-auto shrink-0 object-contain select-none" />
+                    <img src="/sparkve-emblem.png" alt="" width={512} height={220} draggable={false} className="h-4 w-auto shrink-0 object-contain select-none dark:hidden" />
+                    <img src="/sparkve-emblem-dark.png" alt="" width={512} height={220} draggable={false} className="hidden h-4 w-auto shrink-0 object-contain select-none dark:block" />
                     CPU & Memory Usage
                   </h2>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 break-words">
@@ -440,7 +441,8 @@ export function OverviewView({ data, widgets, onChangeWidgets, onNavigate, dark 
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-xl font-bold text-slate-900 dark:text-white flex items-center gap-2 break-words">
-              <img src="/sparkve-emblem.png" alt="" width={512} height={212} draggable={false} className="h-6 w-auto shrink-0 object-contain select-none" />
+              <img src="/sparkve-emblem.png" alt="" width={512} height={220} draggable={false} className="h-6 w-auto shrink-0 object-contain select-none dark:hidden" />
+              <img src="/sparkve-emblem-dark.png" alt="" width={512} height={220} draggable={false} className="hidden h-6 w-auto shrink-0 object-contain select-none dark:block" />
               Overview Dashboard
             </h1>
             <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-gradient-to-r from-indigo-600 to-cyan-600 text-white">
