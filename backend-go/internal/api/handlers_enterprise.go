@@ -21,7 +21,6 @@ import (
 	"github.com/sparkve/sparkved/internal/helperclient"
 	"github.com/sparkve/sparkved/internal/helperproto"
 	"github.com/sparkve/sparkved/internal/models"
-	"github.com/sparkve/sparkved/internal/orchestrator"
 	"github.com/sparkve/sparkved/internal/rbac"
 	"github.com/sparkve/sparkved/internal/upgrade"
 	"github.com/sparkve/sparkved/internal/vma"
@@ -43,22 +42,16 @@ func (store *Store) registerEnterpriseRoutes(mux *http.ServeMux) {
 			}
 		}
 		store.mu.RUnlock()
-		rtCtx, cancel := context.WithTimeout(r.Context(), 4*time.Second)
-		probe, pErr := orchestrator.ProbeRuntime(rtCtx, kind)
+		rtCtx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+		runtimeAvailable, runtimeReason, runtimeSource := probeOrchestratorSummary(rtCtx, kind)
 		cancel()
-		runtimeAvailable := pErr == nil && probe.Available
-		runtimeReason := ""
-		if pErr != nil {
-			runtimeReason = pErr.Error()
-		} else if !probe.Available {
-			runtimeReason = fmt.Sprintf("%s CLI not found in host PATH", probe.Binary)
-		}
 		writeJSON(w, http.StatusOK, map[string]any{
 			"kind":             kind,
 			"metadataOnly":     true,
 			"appliedToHost":    false,
 			"runtimeAvailable": runtimeAvailable,
 			"runtimeReason":    runtimeReason,
+			"runtimeSource":    runtimeSource,
 			"plans":            plans,
 		})
 	}))

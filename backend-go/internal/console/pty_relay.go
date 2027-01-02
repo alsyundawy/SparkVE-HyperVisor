@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log"
 	"net/http"
 	"os"
 	"os/exec"
@@ -62,15 +63,19 @@ func resolveAllowedShell() (string, error) {
 	return "", errors.New("allowed bash shell (/bin/bash or /usr/bin/bash) not found")
 }
 
-func buildMinimalPTYEnv() []string {
+func ptyHomeDir() string {
 	home := strings.TrimSpace(os.Getenv("HOME"))
 	if home == "" || !filepath.IsAbs(home) || strings.ContainsAny(home, "\r\n\x00") {
 		if os.Geteuid() == 0 {
-			home = "/root"
-		} else {
-			home = "/var/lib/sparkve"
+			return "/root"
 		}
+		return "/var/lib/sparkve"
 	}
+	return home
+}
+
+func buildMinimalPTYEnv() []string {
+	home := ptyHomeDir()
 	user := strings.TrimSpace(os.Getenv("USER"))
 	if user == "" || strings.ContainsAny(user, "\r\n\x00=") {
 		user = "sparkve"
@@ -157,12 +162,14 @@ func ServePTYWebSocket(ctx context.Context, w http.ResponseWriter, r *http.Reque
 	defer cancelIdle()
 
 	cmd := exec.CommandContext(idleCtx, shell) // #nosec G204 -- shell is strictly allowlisted to /bin/bash or /usr/bin/bash.
+	cmd.Dir = ptyHomeDir()
 	cmd.Env = buildMinimalPTYEnv()
 	ptmx, err := pty.StartWithSize(cmd, &pty.Winsize{
 		Rows: ptyDefaultRows,
 		Cols: ptyDefaultCols,
 	})
 	if err != nil {
+		log.Printf("console: pty start failed: %v", err)
 		_, _ = clientRW.WriteString("HTTP/1.1 503 Service Unavailable\r\nContent-Type: text/plain\r\nConnection: close\r\n\r\nfailed to start PTY\n")
 		_ = clientRW.Flush()
 		return ErrPTYStartFailed

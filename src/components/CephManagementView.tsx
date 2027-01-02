@@ -1,5 +1,6 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
+  CheckCircle2,
   ChevronDown,
   ChevronRight,
   Database,
@@ -37,6 +38,47 @@ export function CephManagementView({
   const [scrubPool, setScrubPool] = useState('sparkve-rbd');
   const [liveActionOut, setLiveActionOut] = useState('');
   const [runningAction, setRunningAction] = useState(false);
+  const [liveCeph, setLiveCeph] = useState<{
+    available: boolean;
+    health?: string;
+    mons?: number;
+    osdsUp?: number;
+    osdsTotal?: number;
+    pgs?: number;
+    reason?: string;
+  } | null>(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    const ctrl = new AbortController();
+    void apiFetch<{ available?: boolean; health?: string; mons?: number; osdsUp?: number; osdsTotal?: number; pgs?: number }>(
+      '/api/ceph/status',
+      { signal: ctrl.signal },
+    )
+      .then((res) => {
+        if (!mountedRef.current) return;
+        setLiveCeph({
+          available: Boolean(res.available ?? true),
+          health: res.health,
+          mons: res.mons,
+          osdsUp: res.osdsUp,
+          osdsTotal: res.osdsTotal,
+          pgs: res.pgs,
+        });
+      })
+      .catch((err) => {
+        if (!mountedRef.current || ctrl.signal.aborted) return;
+        setLiveCeph({
+          available: false,
+          reason: err instanceof Error ? err.message : 'Ceph status unavailable (HTTP 503).',
+        });
+      });
+    return () => {
+      mountedRef.current = false;
+      ctrl.abort();
+    };
+  }, [apiFetch]);
 
   const [name, setName] = useState('');
   const [adminNodeIp, setAdminNodeIp] = useState('');
@@ -115,6 +157,16 @@ export function CephManagementView({
         method: 'POST',
         body: JSON.stringify(pool ? { action, pool } : { action }),
       });
+      if (res.ceph) {
+        setLiveCeph({
+          available: true,
+          health: res.ceph.health,
+          mons: res.ceph.mons,
+          osdsUp: res.ceph.osdsUp,
+          osdsTotal: res.ceph.osdsTotal,
+          pgs: res.ceph.pgs,
+        });
+      }
       const detail = res.ceph
         ? `Live status: ${res.ceph.health ?? 'unknown'} · ${res.ceph.mons ?? 0} MONs · ${res.ceph.osdsUp ?? 0}/${res.ceph.osdsTotal ?? 0} OSDs up · ${res.ceph.pgs ?? 0} PGs`
         : res.pool
@@ -145,12 +197,26 @@ export function CephManagementView({
         icon={<Database className="w-5 h-5" />}
       />
 
-      <div className="flex items-start gap-3 px-4 py-3 rounded-xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/80 dark:bg-amber-950/30 text-xs text-amber-800 dark:text-amber-200">
-        <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
-        <div>
-          Plans are saved as durable metadata (<span className="font-mono">appliedToHost: false</span>). Executing bootstrap, OSD creation, or pool commands requires <span className="font-mono">ceph</span>/<span className="font-mono">cephadm</span> CLI and root cluster keyring on a real host (HTTP 503 otherwise).
+      {liveCeph?.available ? (
+        <div className="flex items-start gap-3 px-4 py-3 rounded-xl border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/80 dark:bg-emerald-950/30 text-xs text-emerald-900 dark:text-emerald-200">
+          <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+          <div>
+            <span className="font-semibold">Live Ceph cluster connected via sparkved-helper:</span>{' '}
+            <span className="font-mono">
+              {liveCeph.health ?? 'UNKNOWN'} · {liveCeph.mons ?? 0} MON · {liveCeph.osdsUp ?? 0}/{liveCeph.osdsTotal ?? 0} OSD up · {liveCeph.pgs ?? 0} PG
+            </span>
+            . Safe operations (<span className="font-mono">refresh</span>, <span className="font-mono">scrub-pool</span>) execute live. Topology plans remain durable metadata (<span className="font-mono">appliedToHost: false</span>); <span className="font-mono">bootstrap</span>, OSD creation, and pool creation remain SSH-only.
+          </div>
         </div>
-      </div>
+      ) : (
+        <div className="flex items-start gap-3 px-4 py-3 rounded-xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/80 dark:bg-amber-950/30 text-xs text-amber-800 dark:text-amber-200">
+          <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+          <div>
+            Plans are saved as durable metadata (<span className="font-mono">appliedToHost: false</span>). Executing bootstrap, OSD creation, or pool commands requires <span className="font-mono">ceph</span> CLI and cluster keyring via <span className="font-mono">sparkved-helper</span> (HTTP 503 otherwise).
+            {liveCeph?.reason ? <span className="block mt-1 font-mono text-[11px] opacity-90">{liveCeph.reason}</span> : null}
+          </div>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <RibbonKpiCard

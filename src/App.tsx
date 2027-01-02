@@ -16,6 +16,7 @@ import { AuthGate } from './components/AuthGate';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { LiveClock } from './components/LiveClock';
 import { Sidebar } from './components/Sidebar';
+import { DashboardFooter } from './components/DashboardFooter';
 import { useEventStream } from './hooks/useEventStream';
 import { parseHashSection, writeHashSection } from './utils/hashRoute';
 import type { DeployVMPayload } from './components/DeployVMModal';
@@ -997,7 +998,7 @@ export default function App() {
           </div>
         </header>
 
-        <main id="main-content" className="flex-1 py-4 sm:py-6 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] sm:pl-[max(1.5rem,env(safe-area-inset-left))] sm:pr-[max(1.5rem,env(safe-area-inset-right))] max-w-[1920px] w-full mx-auto">
+        <main id="main-content" className="flex-1 flex flex-col py-4 sm:py-6 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] sm:pl-[max(1.5rem,env(safe-area-inset-left))] sm:pr-[max(1.5rem,env(safe-area-inset-right))] max-w-[1920px] w-full mx-auto">
           {loading && !data ? (
             <div className="space-y-4 animate-pulse">
               <div className="h-8 w-56 rounded bg-slate-200 dark:bg-slate-800" />
@@ -1160,6 +1161,9 @@ export default function App() {
             </Suspense>
             </ErrorBoundary>
           ) : null}
+          <div className="mt-auto">
+            <DashboardFooter />
+          </div>
         </main>
       </div>
 

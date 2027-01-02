@@ -461,9 +461,9 @@ export function OrchestratorView({
         <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
         <div className="min-w-0">
           <span className="font-semibold">
-            {runtimeAvailable ? 'Runtime binary detected' : 'Runtime unavailable — Metadata planning mode:'}
+            {runtimeAvailable ? 'Runtime detected:' : 'Runtime unavailable — Metadata planning mode:'}
           </span>{' '}
-          <span>{runtimeReason}.</span> Saved plans persist durably in SparkVE-HyperVisor control-plane state and are not applied to host workloads until the native daemon and hypervisor runtime are active.
+          <span>{runtimeReason ? `${runtimeReason.replace(/\.+$/, '')}.` : 'Probe pending.'}</span> Saved plans persist durably in SparkVE-HyperVisor control-plane state. Plan deploy/build/restart actions remain HTTP 503 until automated daemon runners are enabled.
         </div>
       </div>
 
@@ -495,7 +495,7 @@ export function OrchestratorView({
         <RibbonKpiCard
           label="RUNTIME STATUS"
           value={runtimeAvailable ? 'Ready' : 'Offline'}
-          subtext={runtimeAvailable ? 'Host binary verified' : 'Actions return HTTP 503'}
+          subtext={runtimeAvailable ? 'Host runtime verified' : 'Actions return HTTP 503'}
           ribbon={runtimeAvailable ? 'ONLINE' : '503'}
           tone={runtimeAvailable ? 'emerald' : 'amber'}
           icon={<Wrench className="w-4 h-4" />}
@@ -785,7 +785,9 @@ export function OrchestratorView({
               </pre>
             ) : (
               <p className="text-xs text-slate-600 dark:text-slate-400">
-                {cliProbe.available ? `Binary "${cliProbe.binary}" responded with empty output (no running workloads).` : `Binary "${cliProbe.binary}" is not installed on this host.`}
+                {cliProbe.available
+                  ? `Binary "${cliProbe.binary}" responded with empty output (no running workloads).`
+                  : `Binary "${cliProbe.binary}" returned no output or could not run (verify daemon socket, kubeconfig, or AppArmor).`}
               </p>
             )
           ) : (

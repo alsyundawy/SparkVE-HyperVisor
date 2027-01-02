@@ -134,6 +134,12 @@ func (store *Store) registerV100Routes(mux *http.ServeMux) {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
 		}
+		if !res.Available && (kind == "docker" || kind == "podman") {
+			if out, ok := probeOrchContainersViaHelper(ctx, kind); ok {
+				res.Available = true
+				res.Output = out
+			}
+		}
 		w.Header().Set("Link", "</api/ops/"+kind+"/telemetry>; rel=\"successor-version\"")
 		writeJSON(w, http.StatusOK, res)
 	}))
