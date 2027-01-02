@@ -22,7 +22,7 @@
 MONITOR <UPS_NAME>@<UPS_HOST>:<UPS_PORT> 1 <UPS_MON_USER> <UPS_MON_PASS> primary
 
 MINSUPPLIES 1
-SHUTDOWNCMD "/usr/local/sbin/nut-shutdown.sh --apply --cluster-mode <SPARKVE_MODE> --max-shutdown-timeout <MAX_SHUTDOWN_TIMEOUT> --pg-stop-timeout <PG_STOP_TIMEOUT> --os-buffer <OS_BUFFER> --upsmon-conf /etc/nut/upsmon.conf"
+SHUTDOWNCMD "/usr/local/sbin/sparkve-nut-shutdown.sh --apply --cluster-mode <SPARKVE_MODE> --max-shutdown-timeout <MAX_SHUTDOWN_TIMEOUT> --pg-stop-timeout <PG_STOP_TIMEOUT> --os-buffer <OS_BUFFER> --upsmon-conf /etc/nut/upsmon.conf"
 NOTIFYCMD /usr/sbin/upssched
 
 POLLFREQ 5

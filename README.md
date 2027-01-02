@@ -53,8 +53,8 @@
 
 ## Navigation
 
-- [Overview & Value Proposition](#overview--value-proposition)
 - [Documentation & Admin Manual Hub](#documentation--admin-manual-hub)
+- [Overview & Value Proposition](#overview--value-proposition)
 - [Web UI Screenshots (`v0.15.1`)](#web-ui-screenshots-v0151)
 - [Key Features & Capabilities Matrix](#key-features--capabilities-matrix)
 - [System Architecture & Component Topology](#system-architecture--component-topology)
@@ -93,7 +93,7 @@ SparkVE-HyperVisor delivers a single static, zero-CGO Go control-plane daemon (`
 
 ## Web UI Screenshots (`v0.15.1`)
 
-> Captures reflect `sparkved v0.15.1` running on Debian `13` (`trixie`) with host IP/MAC/hostname values redacted to RFC 5737 / RFC 3849 placeholders (`203.0.113.10`, `2001:db8::10`, `sve-node-01`, `52:54:00:12:34:56`). Notice the high-contrast dark-mode logo, **Gobold Bold tilted random-position 6-char PNG CAPTCHA** (`29-auth-login.png`), **xterm.js 6.0.0 PTY terminal with 42-snippet drawer** (`14-terminal.png`), and **Serial/VNC/SPICE guest console tabs** (`03-instances.png`).
+> Captures reflect `sparkved v0.15.1` running on Debian `13` (`trixie`) with host IP/MAC/hostname values redacted to RFC 5737 / RFC 3849 placeholders (`203.0.113.10`, `2001:db8::10`, `sve-node-01`, `52:54:00:12:34:56`). Notice the high-contrast dark-mode logo, **Go Bold tilted random-position 6-char PNG CAPTCHA** (`29-auth-login.png`), **xterm.js 6.0.0 PTY terminal with 42-snippet drawer** (`14-terminal.png`), and **Serial/VNC/SPICE guest console tabs** (`03-instances.png`).
 
 <p align="center">
   <img src="docs/screenshots/02-overview-light.png" width="49%" alt="Overview Dashboard (Light Theme)" />
@@ -102,7 +102,7 @@ SparkVE-HyperVisor delivers a single static, zero-CGO Go control-plane daemon (`
 
 <p align="center">
   <img src="docs/screenshots/00-auth-setup.png" width="40%" alt="One-Time First-Run SuperAdmin Setup Gate" />
-  <img src="docs/screenshots/29-auth-login.png" width="40%" alt="Sign In Gate with 6-Char Gobold Bold Tilted PNG CAPTCHA" />
+  <img src="docs/screenshots/29-auth-login.png" width="40%" alt="Sign In Gate with 6-Char Go Bold Tilted PNG CAPTCHA" />
   <img src="docs/screenshots/28-mobile-overview.png" width="16%" alt="Mobile Responsive Overview (390x844)" />
 </p>
 
@@ -137,7 +137,7 @@ SparkVE-HyperVisor delivers a single static, zero-CGO Go control-plane daemon (`
 | :---: | :---: |
 | ![Ceph Management](docs/screenshots/13-ceph-management.png) | ![Terminal](docs/screenshots/14-terminal.png) |
 
-### Cluster, Orchestrators &amp; Migrations
+### Cluster, Orchestrators & Migrations
 
 | Cluster &amp; HA | Cluster Operations |
 | :---: | :---: |
@@ -159,7 +159,7 @@ SparkVE-HyperVisor delivers a single static, zero-CGO Go control-plane daemon (`
 | :---: | :---: |
 | ![Proxmox](docs/screenshots/23-proxmox.png) | ![Windows Profiles](docs/screenshots/24-windows-profiles.png) |
 
-### Governance &amp; System
+### Governance & System
 
 | RBAC &amp; Audit Trail | System &amp; Daemon |
 | :---: | :---: |
@@ -176,7 +176,7 @@ SparkVE-HyperVisor delivers a single static, zero-CGO Go control-plane daemon (`
 | **Compute & Guests** | Pure-Go `go-libvirt` RPC, QEMU/KVM lifecycle, Cloud-Init NoCloud, SeaBIOS BMP boot splash, Windows guardrails (`A`-`H`) & workload profiles (`A`-`L`), VFIO/IOMMU XML check | Live TLS migration & `migrate-rbd` return `503`; licensed Windows ISO + DiskSpd benchmarks pending |
 | **Consoles & Terminal** | `@xterm/xterm 6.0.0` PTY WebSocket (`creack/pty`, `SuperAdmin`), `42` built-in snippets (`localStorage` CRUD + JSON import/export), Serial/VNC/SPICE tabs, `.vv` descriptor download | Guest relay returns `503 CONSOLE_UNAVAILABLE` until `SPARKVE_{SERIAL,VNC,SPICE}_TARGET` is set |
 | **Storage** | Local dir, OpenZFS `2.4.5` pools, Ceph-RBD (`ceph.stats` & `ceph.rbd` routed via `sparkved-helper`), SMART probe via `sparkved-helper`, NFS/iSCSI/NVMe-oF validation | Upstream Debian 13 `ceph-mgr 18.2.7` PyO3 `HEALTH_WARN`; staged `18.2 -> 20.2 -> 21.2` pending |
-| **Auth & Security** | Fresh-install default `admin@sparkve.local` / `sparkve-admin`, PBKDF2-SHA256 `600k`, 6-char disjoint **Gobold Bold tilted PNG CAPTCHA** (`18` chars, `10x/15m` lock), RFC 6238 TOTP MFA (`SPARKVE_SECRETS_KEY`), RBAC/ScopeRule/ABAC, AppArmor `enforce`, ECDSA P-256 mTLS, hash-chained audit + SIEM RFC 5424 | MFA returns `503 MFA_UNAVAILABLE` until `SPARKVE_SECRETS_KEY` is configured; third-party pen-test open |
+| **Auth & Security** | Fresh-install default `admin@sparkve.local` / `sparkve-admin`, PBKDF2-SHA256 `600k`, 6-char disjoint **Go Bold tilted PNG CAPTCHA** (`18` chars, `10x/15m` lock), RFC 6238 TOTP MFA (`SPARKVE_SECRETS_KEY`), RBAC/ScopeRule/ABAC, AppArmor `enforce`, ECDSA P-256 mTLS, hash-chained audit + SIEM RFC 5424 | MFA returns `503 MFA_UNAVAILABLE` until `SPARKVE_SECRETS_KEY` is configured; third-party pen-test open |
 | **Observability** | `110` non-meta + `2` meta = `112` Prometheus `sparkve_*` metrics, `29` alert rules, `42` Grafana entries, Dual-Plane SLA v2, Linux PSI, deep `/proc` telemetry | `opsanalytics` returns `503` on `kubernetes`, `proxmox`, `vmware`, and `migration` until external sources are wired |
 | **Packaging & ISO** | Reproducible `.deb` (ships `migrations/*.sql`, socket drop-ins, AppArmor `ptrace`), hybrid BIOS/UEFI ISO + `.iso.tar.xz` + `.img` + `.img.xz`, `server-slim` firmware profile, custom `7.3.11-sparkve-alsyundawy` kernel | `v0.15.1-iso` not yet published (`v0.14.3-iso` is latest published ISO release) |
 
@@ -195,7 +195,7 @@ flowchart LR
   SPV -->|Cluster mode private net| CL["Corosync 3.1.9 + etcd 3.7.5 + Peers"]
 ```
 
-- **Codebase Footprint:** `294` `.go` files (`121` `*_test.go`, `70` package dirs), `server.ts` (`2,491`L dev harness only), `src/App.tsx` (`1,268`L), `docs/openapi.yaml` (`170` paths / `196` ops), `8` SQL migration files (`0001`-`0004` + `.down.sql`).
+- **Codebase Footprint:** `296` `.go` files (`122` `*_test.go`, `71` package dirs), `server.ts` (`2,492`L dev harness only), `src/App.tsx` (`1,268`L), `docs/openapi.yaml` (`170` paths / `196` ops), `8` SQL migration files (`0001`-`0004` + `.down.sql`).
 
 ---
 
@@ -247,7 +247,7 @@ All builds, tests, linters, and Playwright captures run strictly on a Debian 13/
 
 ## Changelog Highlights
 
-- **`v0.15.1` Audit & Polish:** Dark/light transparent brand logos (`sparkve-logo-dark.png`, `sparkve-emblem-dark.png`), **Gobold Bold tilted random-position PNG CAPTCHA**, Ceph & SMART reads routed through `sparkved-helper` (preserving AppArmor `/etc/ceph` isolation), `build-deb.sh` / `install-sparkve-debian13.sh` / `playbook.yml` / preseeds / BIOS `isolinux` boot profile fixes, `migrations/*.sql` shipped in `.deb`, Windows Profiles `A`-`L` synced across Go & TypeScript, OpenAPI `3.1.0` completed to `170` paths / `196` ops, and 4-mode `docs/DEPLOYMENT_GUIDE.md`.
+- **`v0.15.1` Audit & Polish:** Dark/light transparent brand logos (`sparkve-logo-dark.png`, `sparkve-emblem-dark.png`), **Go Bold tilted random-position PNG CAPTCHA**, Ceph & SMART reads routed through `sparkved-helper` (via dedicated `internal/smartclient` so `sparkved-helper` never imports `internal/helperclient`), per-probe cluster mutexes (`corosyncMu`/`etcdMu`/`cephMu`), helper backup-file & `uid/gid 0` / bind-prefix guards, `build-deb.sh` / `install-sparkve-debian13.sh` / `playbook.yml` / preseeds / BIOS `isolinux` boot profile fixes, `migrations/*.sql` shipped in `.deb`, Windows Profiles `A`-`L` synced across Go & TypeScript, OpenAPI `3.1.0` completed to `170` paths / `196` ops, and 4-mode `docs/DEPLOYMENT_GUIDE.md`.
 - **`v0.15.0`:** 6-char disjoint CAPTCHA with `10x/15m` lockout, redesigned zero-scroll login & footer, `@xterm/xterm 6.0.0` `42`-snippet drawer, Serial/VNC/SPICE tabs & `.vv` download, `setup-official-repos.sh`, and `server-slim` ISO audit.
 - Full history: [`CHANGELOG.md`](CHANGELOG.md).
 

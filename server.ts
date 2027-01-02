@@ -563,7 +563,7 @@ export function createApp(options?: { stateDir?: string; hmacKey?: string }): ex
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
     res.setHeader(
       'Content-Security-Policy',
-      "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+      "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
     );
     if (tlsEnabled) {
       res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
@@ -2418,6 +2418,7 @@ export function createApp(options?: { stateDir?: string; hmacKey?: string }): ex
 
 async function seedDevDefaultAdminIfNeeded(): Promise<void> {
   if (
+    (isProduction && process.env.SPARKVE_DEV_DEFAULT_LOGIN !== '1') ||
     process.env.SPARKVE_DEV_DEFAULT_LOGIN === '0' ||
     envAdminPassword() ||
     store.state.users.length > 0 ||

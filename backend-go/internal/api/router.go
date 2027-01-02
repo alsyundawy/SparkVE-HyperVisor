@@ -69,7 +69,7 @@ var (
 
 var endpointCapabilities = []models.EndpointCapability{
 	{Method: "GET", Path: "/api/health", Permission: "public", Mode: "live-host", Note: "Real host & HypervisorDriver health"},
-	{Method: "GET", Path: "/api/metrics", Permission: "metrics:scrape", Mode: "live-host", Note: "Prometheus 0.0.4 exposition of live host, VM, quorum, etcd, Ceph & SSE metrics"},
+	{Method: "GET", Path: "/api/metrics", Permission: "metrics:scrape or cluster:read", Mode: "live-host", Note: "Prometheus 0.0.4 exposition of live host, VM, quorum, etcd, Ceph & SSE metrics"},
 	{Method: "GET", Path: "/api/host/hardware", Permission: "cluster:read", Mode: "live-host", Note: "Extended Linux sysfs inventory (NUMA, IOMMU, hugepages, TPM, PCI/GPU)"},
 	{Method: "GET", Path: "/api/cluster/drs/recommendations", Permission: "cluster:read", Mode: "live-host", Note: "Advisory-first DRS placement recommendations (read-only)"},
 	{Method: "GET", Path: "/api/cluster/ha/admission", Permission: "cluster:read", Mode: "live-host", Note: "N+1 HA memory failover admission control check"},
@@ -157,7 +157,7 @@ var endpointCapabilities = []models.EndpointCapability{
 	{Method: "GET/POST/DELETE", Path: "/api/migrations", Permission: "vm:migrate", Mode: "durable-config", Note: "Migration/import plan queue"},
 	{Method: "GET", Path: "/api/system/updates", Permission: "cluster:read", Mode: "live-host", Note: "Read-only apt-get/dpkg availability check"},
 	{Method: "GET/POST", Path: "/api/terminal/status, /api/terminal/run-diagnostic", Permission: "cluster:read", Mode: "live-host", Note: "Allowlisted read-only host diagnostics & PTY availability"},
-	{Method: "GET", Path: "/api/auth/captcha", Permission: "public", Mode: "live-host", Note: "Rate-limited 6-char case-sensitive Go Mono Bold PNG CAPTCHA challenge (560x112, 120/min) for login"},
+	{Method: "GET", Path: "/api/auth/captcha", Permission: "public", Mode: "live-host", Note: "Rate-limited 6-char case-sensitive Go Bold tilted PNG CAPTCHA challenge (560x112, 120/min) for login"},
 	{Method: "GET", Path: "/api/meta/boot-logo", Permission: "cluster:read", Mode: "live-host", Note: "ASCII boot splash banner & interactive PTY availability"},
 	{Method: "POST", Path: "/api/images/inspect-vmdk", Permission: "storage:manage", Mode: "live-host", Note: "os.OpenRoot-confined VMDK header validation & qemu-img argv builder"},
 	{Method: "POST", Path: "/api/images/inspect-ova", Permission: "storage:manage", Mode: "live-host", Note: "os.OpenRoot-confined OVA archive inspector (anti-XXE, zip-slip guarded)"},

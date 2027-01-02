@@ -53,8 +53,8 @@
 
 ## Navigasi
 
-- [Ringkasan & Nilai Utama](#ringkasan--nilai-utama)
 - [Pusat Dokumentasi & Manual Admin](#pusat-dokumentasi--manual-admin)
+- [Ringkasan & Nilai Utama](#ringkasan--nilai-utama)
 - [Galeri Screenshot UI Web (`v0.15.1`)](#galeri-screenshot-ui-web-v0151)
 - [Fitur Utama & Matriks Kemampuan](#fitur-utama--matriks-kemampuan)
 - [Arsitektur Sistem & Topologi Komponen](#arsitektur-sistem--topologi-komponen)
@@ -93,7 +93,7 @@ SparkVE-HyperVisor menggabungkan daemon control-plane Go statis zero-CGO (`spark
 
 ## Galeri Screenshot UI Web (`v0.15.1`)
 
-> Seluruh screenshot diambil dari `sparkved v0.15.1` di Debian `13` (`trixie`) dengan IP/MAC/hostname disamarkan ke rentang dokumentasi RFC 5737 / RFC 3849 (`203.0.113.10`, `2001:db8::10`, `sve-node-01`, `52:54:00:12:34:56`). Termasuk logo dark-mode kontras tinggi, **CAPTCHA PNG 6 karakter Gobold Bold miring posisi acak** (`29-auth-login.png`), **terminal PTY xterm.js 6.0.0 dengan drawer 42 snippet** (`14-terminal.png`), serta **tab konsol guest Serial/VNC/SPICE** (`03-instances.png`).
+> Seluruh screenshot diambil dari `sparkved v0.15.1` di Debian `13` (`trixie`) dengan IP/MAC/hostname disamarkan ke rentang dokumentasi RFC 5737 / RFC 3849 (`203.0.113.10`, `2001:db8::10`, `sve-node-01`, `52:54:00:12:34:56`). Termasuk logo dark-mode kontras tinggi, **CAPTCHA PNG 6 karakter Go Bold miring posisi acak** (`29-auth-login.png`), **terminal PTY xterm.js 6.0.0 dengan drawer 42 snippet** (`14-terminal.png`), serta **tab konsol guest Serial/VNC/SPICE** (`03-instances.png`).
 
 <p align="center">
   <img src="docs/screenshots/02-overview-light.png" width="49%" alt="Overview Dashboard (Tema Terang)" />
@@ -102,7 +102,7 @@ SparkVE-HyperVisor menggabungkan daemon control-plane Go statis zero-CGO (`spark
 
 <p align="center">
   <img src="docs/screenshots/00-auth-setup.png" width="40%" alt="Setup Awal SuperAdmin Satu Kali" />
-  <img src="docs/screenshots/29-auth-login.png" width="40%" alt="Halaman Sign In dengan CAPTCHA PNG Gobold Bold Miring 6 Karakter" />
+  <img src="docs/screenshots/29-auth-login.png" width="40%" alt="Halaman Sign In dengan CAPTCHA PNG Go Bold Miring 6 Karakter" />
   <img src="docs/screenshots/28-mobile-overview.png" width="16%" alt="Tampilan Mobile Responsif (390x844)" />
 </p>
 
@@ -137,7 +137,7 @@ SparkVE-HyperVisor menggabungkan daemon control-plane Go statis zero-CGO (`spark
 | :---: | :---: |
 | ![Ceph Management](docs/screenshots/13-ceph-management.png) | ![Terminal](docs/screenshots/14-terminal.png) |
 
-### Cluster, Orchestrator &amp; Migrasi
+### Cluster, Orchestrator & Migrasi
 
 | Cluster &amp; HA | Cluster Ops |
 | :---: | :---: |
@@ -159,7 +159,7 @@ SparkVE-HyperVisor menggabungkan daemon control-plane Go statis zero-CGO (`spark
 | :---: | :---: |
 | ![Proxmox](docs/screenshots/23-proxmox.png) | ![Windows Profiles](docs/screenshots/24-windows-profiles.png) |
 
-### Governance &amp; Sistem
+### Governance & Sistem
 
 | RBAC &amp; Audit Trail | System &amp; Daemon |
 | :---: | :---: |
@@ -176,7 +176,7 @@ SparkVE-HyperVisor menggabungkan daemon control-plane Go statis zero-CGO (`spark
 | **Compute & Guest** | RPC pure-Go `go-libvirt`, lifecycle QEMU/KVM, Cloud-Init NoCloud, boot splash BMP SeaBIOS, guard Windows (`A`-`H`) & profil workload (`A`-`L`), cek XML VFIO/IOMMU | Migrasi TLS live & `migrate-rbd` mengembalikan `503`; uji ISO Windows berlisensi + DiskSpd belum selesai |
 | **Konsol & Terminal** | WebSocket PTY `@xterm/xterm 6.0.0` (`creack/pty`, `SuperAdmin`), `42` snippet bawaan (CRUD `localStorage` + impor/ekspor JSON), tab Serial/VNC/SPICE, unduh `.vv` | Relay guest mengembalikan `503 CONSOLE_UNAVAILABLE` sebelum `SPARKVE_{SERIAL,VNC,SPICE}_TARGET` diset |
 | **Storage** | Direktori lokal, OpenZFS `2.4.5`, Ceph-RBD (`ceph.stats` & `ceph.rbd` lewat `sparkved-helper`), probe SMART lewat `sparkved-helper`, validasi NFS/iSCSI/NVMe-oF | Bug upstream Debian 13 `ceph-mgr 18.2.7` PyO3 `HEALTH_WARN`; upgrade bertahap `18.2 -> 20.2 -> 21.2` belum dijalankan |
-| **Auth & Keamanan** | Login default instalasi baru `admin@sparkve.local` / `sparkve-admin`, PBKDF2-SHA256 `600k`, **CAPTCHA PNG Gobold Bold miring 6 karakter** (`18` karakter, kunci `10x/15m`), MFA TOTP RFC 6238 (`SPARKVE_SECRETS_KEY`), RBAC/ScopeRule/ABAC, AppArmor `enforce`, mTLS ECDSA P-256, audit hash-chain + SIEM RFC 5424 | MFA mengembalikan `503 MFA_UNAVAILABLE` sebelum `SPARKVE_SECRETS_KEY` diset; pen-test pihak ketiga belum selesai |
+| **Auth & Keamanan** | Login default instalasi baru `admin@sparkve.local` / `sparkve-admin`, PBKDF2-SHA256 `600k`, **CAPTCHA PNG Go Bold miring 6 karakter** (`18` karakter, kunci `10x/15m`), MFA TOTP RFC 6238 (`SPARKVE_SECRETS_KEY`), RBAC/ScopeRule/ABAC, AppArmor `enforce`, mTLS ECDSA P-256, audit hash-chain + SIEM RFC 5424 | MFA mengembalikan `503 MFA_UNAVAILABLE` sebelum `SPARKVE_SECRETS_KEY` diset; pen-test pihak ketiga belum selesai |
 | **Observability** | `110` metrik non-meta + `2` meta = `112` metrik Prometheus `sparkve_*`, `29` alert rule, `42` entri Grafana, Dual-Plane SLA v2, Linux PSI, telemetri `/proc` | `opsanalytics` mengembalikan `503` untuk `kubernetes`, `proxmox`, `vmware`, dan `migration` sebelum sumber eksternal disambungkan |
 | **Paket & ISO** | `.deb` reproduktif (memuat `migrations/*.sql`, drop-in socket, AppArmor `ptrace`), ISO hybrid BIOS/UEFI + `.iso.tar.xz` + `.img` + `.img.xz`, profil firmware `server-slim`, kernel `7.3.11-sparkve-alsyundawy` | `v0.15.1-iso` belum dipublikasikan (`v0.14.3-iso` adalah rilis ISO terbaru) |
 
@@ -195,7 +195,7 @@ flowchart LR
   SPV -->|Mode cluster jaringan privat| CL["Corosync 3.1.9 + etcd 3.7.5 + Peers"]
 ```
 
-- **Ukuran Codebase:** `294` file `.go` (`121` `*_test.go`, `70` direktori paket), `server.ts` (`2,491` baris, dev harness saja), `src/App.tsx` (`1,268` baris), `docs/openapi.yaml` (`170` path / `196` operasi), `8` file migrasi SQL (`0001`-`0004` + `.down.sql`).
+- **Ukuran Codebase:** `296` file `.go` (`122` `*_test.go`, `71` direktori paket), `server.ts` (`2,492` baris, dev harness saja), `src/App.tsx` (`1,268` baris), `docs/openapi.yaml` (`170` path / `196` operasi), `8` file migrasi SQL (`0001`-`0004` + `.down.sql`).
 
 ---
 
@@ -242,7 +242,7 @@ Seluruh build, test, linter, dan tangkapan layar Playwright dijalankan di VM bui
 
 ## Sorotan Changelog
 
-- **Perbaikan Audit `v0.15.1`:** Logo transparan tema gelap/terang (`sparkve-logo-dark.png`, `sparkve-emblem-dark.png`), **CAPTCHA PNG 6 karakter Gobold Bold miring posisi acak**, rute baca Ceph & SMART lewat `sparkved-helper` (mematuhi isolasi AppArmor `/etc/ceph`), perbaikan `build-deb.sh` / `install-sparkve-debian13.sh` / `playbook.yml` / preseed / menu BIOS `isolinux`, penyertaan `migrations/*.sql` dalam `.deb`, penyelarasan profil Windows `A`-`L` Go & TypeScript, pelengkapan OpenAPI `3.1.0` ke `170` path / `196` operasi, dan panduan `docs/DEPLOYMENT_GUIDE.md` 4 mode.
+- **Perbaikan Audit `v0.15.1`:** Logo transparan tema gelap/terang (`sparkve-logo-dark.png`, `sparkve-emblem-dark.png`), **CAPTCHA PNG 6 karakter Go Bold miring posisi acak**, rute baca Ceph & SMART lewat `sparkved-helper` (memisahkan `internal/smartclient` agar `sparkved-helper` tidak mengimpor `internal/helperclient`), mutex per-probe cluster (`corosyncMu`/`etcdMu`/`cephMu`), validasi backup/uid0/bind-prefix helper, perbaikan `build-deb.sh` / `install-sparkve-debian13.sh` / `playbook.yml` / preseed / menu BIOS `isolinux`, penyertaan `migrations/*.sql` dalam `.deb`, penyelarasan profil Windows `A`-`L` Go & TypeScript, pelengkapan OpenAPI `3.1.0` ke `170` path / `196` operasi, dan panduan `docs/DEPLOYMENT_GUIDE.md` 4 mode.
 - **`v0.15.0`:** CAPTCHA disjoin 6 karakter dengan kunci `10x/15m`, redesain login & footer tanpa scroll, drawer `42` snippet `@xterm/xterm 6.0.0`, tab Serial/VNC/SPICE & `.vv`, `setup-official-repos.sh`, dan audit ISO `server-slim`.
 - Riwayat lengkap: [`CHANGELOG.md`](CHANGELOG.md).
 

@@ -184,6 +184,13 @@ func (store *Store) registerEnterpriseRoutes(mux *http.ServeMux) {
 			hc := helperclient.New("", 0)
 			if err := hc.Call(r.Context(), helperproto.MethodCephRBD, helperproto.CephRBDParams{Action: "scrub", Pool: pool}, nil); err != nil {
 				if !errors.Is(err, helperclient.ErrHelperUnavailable) {
+					if strings.Contains(err.Error(), "CEPH_UNAVAILABLE") || strings.Contains(err.Error(), "NOT_CONFIGURED") {
+						writeJSON(w, http.StatusServiceUnavailable, map[string]string{
+							"error": err.Error(),
+							"code":  "CEPH_UNAVAILABLE",
+						})
+						return
+					}
 					writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 					return
 				}
@@ -759,7 +766,7 @@ func (store *Store) registerEnterpriseRoutes(mux *http.ServeMux) {
 			return
 		}
 		// Perform DNS SSRF checks outside store.mu so slow lookups never stall the control plane.
-		blocked, reason := checkProbeHostBlockedGo(parsed.Hostname())
+		blocked, reason := checkProbeHostBlockedGo(parsed.Hostname(), parsed.Port())
 		now := time.Now().UTC()
 		msg := provider + " connector daemon is not active on this host; metadata persisted safely"
 		errCode := "INTEGRATION_UNAVAILABLE"

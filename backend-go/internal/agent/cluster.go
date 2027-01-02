@@ -69,12 +69,14 @@ type CephLiveStatus struct {
 }
 
 var (
-	clusterCacheMu    sync.Mutex
+	corosyncMu        sync.Mutex
 	corosyncVal       CorosyncQuorum
 	corosyncAt        time.Time
+	etcdMu            sync.Mutex
 	etcdVal           EtcdHealth
 	etcdCacheKey      string
 	etcdAt            time.Time
+	cephMu            sync.Mutex
 	cephVal           CephLiveStatus
 	cephAt            time.Time
 	tlsConfigCacheMu  sync.Mutex
@@ -84,8 +86,8 @@ var (
 
 // ProbeCorosyncQuorum queries real Corosync votequorum status with a 15s TTL cache.
 func ProbeCorosyncQuorum() CorosyncQuorum {
-	clusterCacheMu.Lock()
-	defer clusterCacheMu.Unlock()
+	corosyncMu.Lock()
+	defer corosyncMu.Unlock()
 	if time.Since(corosyncAt) < 15*time.Second && !corosyncAt.IsZero() {
 		return corosyncVal
 	}
@@ -465,8 +467,8 @@ func ProbeEtcdHealth() EtcdHealth {
 	allowRaw := resolveAllowlistRaw("etcd")
 	cacheKey := rawCfg + "\x00" + allowRaw + "\x00" + tlsEnv.fingerprint
 
-	clusterCacheMu.Lock()
-	defer clusterCacheMu.Unlock()
+	etcdMu.Lock()
+	defer etcdMu.Unlock()
 	if etcdCacheKey == cacheKey && time.Since(etcdAt) < 15*time.Second && !etcdAt.IsZero() {
 		return etcdVal
 	}
@@ -529,9 +531,9 @@ func ProbeEtcdHealth() EtcdHealth {
 
 // ProbeCephStatusFresh bypasses the 15s TTL cache and queries `ceph status -f json` immediately.
 func ProbeCephStatusFresh() CephLiveStatus {
-	clusterCacheMu.Lock()
+	cephMu.Lock()
 	cephAt = time.Time{}
-	clusterCacheMu.Unlock()
+	cephMu.Unlock()
 	return ProbeCephStatus()
 }
 
@@ -539,8 +541,8 @@ func ProbeCephStatusFresh() CephLiveStatus {
 // is present (preserving AppArmor /etc/ceph separation), otherwise via constant-argv
 // `ceph status -f json`, with a 15s TTL cache.
 func ProbeCephStatus() CephLiveStatus {
-	clusterCacheMu.Lock()
-	defer clusterCacheMu.Unlock()
+	cephMu.Lock()
+	defer cephMu.Unlock()
 	if time.Since(cephAt) < 15*time.Second && !cephAt.IsZero() {
 		return cephVal
 	}

@@ -617,7 +617,7 @@ jobs:
             -no-emul-boot -isohybrid-gpt-basdat \
             "${WORK_DIR}"
 
-          sha256sum "${out_iso}" > "${out_iso}.sha256"
+          (cd iso-publish && sha256sum "$(basename "${out_iso}")" > "$(basename "${out_iso}").sha256")
           size_bytes="$(stat -c%s "${out_iso}")"
           echo "Built bootable hybrid ISO ${out_iso}: ${size_bytes} bytes"
           if [ "${size_bytes}" -gt 2040109465 ]; then
@@ -629,12 +629,12 @@ jobs:
           # xorriso -isohybrid-mbr + -isohybrid-gpt-basdat embeds both BIOS MBR and UEFI GPT/ESP.
           out_img="iso-publish/sparkve-debian-${SUITE}-v${VERSION}-amd64.img"
           cp --reflink=auto "${out_iso}" "${out_img}"
-          fdisk -l "${out_img}" | tee "iso-publish/img-partition-table.txt"
-          if ! grep -qiE 'EFI|FAT|Basic data|Hidden HPFS/NTFS|Linux' "iso-publish/img-partition-table.txt"; then
+          fdisk -l "${out_img}" | tee "iso-publish/${SUITE}-img-partition-table.txt"
+          if ! grep -qiE 'EFI|FAT|Basic data|Hidden HPFS/NTFS|Linux' "iso-publish/${SUITE}-img-partition-table.txt"; then
             echo "::error::Raw disk image ${out_img} failed partition table sanity check."
             exit 1
           fi
-          sha256sum "${out_img}" > "${out_img}.sha256"
+          (cd iso-publish && sha256sum "$(basename "${out_img}")" > "$(basename "${out_img}").sha256")
           img_bytes="$(stat -c%s "${out_img}")"
           echo "Built bootable raw IMG ${out_img}: ${img_bytes} bytes"
           base_iso_bytes="$(stat -c%s "${BASE_DIR}/${base_iso}")"
@@ -657,7 +657,7 @@ jobs:
             echo "::error::ISO archive exceeds 1.9 GiB single-asset GitHub limit (${arc_bytes} bytes)."
             exit 1
           fi
-          sha256sum "${out_iso_arc}" > "${out_iso_arc}.sha256"
+          (cd iso-publish && sha256sum "$(basename "${out_iso_arc}")" > "$(basename "${out_iso_arc}").sha256")
 
           # High-compression raw disk image (.img.xz) flashable directly by BalenaEtcher or xzcat | dd.
           out_img_xz="iso-publish/sparkve-debian-${SUITE}-v${VERSION}-amd64.img.xz"
@@ -669,7 +669,7 @@ jobs:
             echo "::error::IMG archive exceeds 1.9 GiB single-asset GitHub limit (${img_xz_bytes} bytes)."
             exit 1
           fi
-          sha256sum "${out_img_xz}" > "${out_img_xz}.sha256"
+          (cd iso-publish && sha256sum "$(basename "${out_img_xz}")" > "$(basename "${out_img_xz}").sha256")
 
           iso_red_pct="$(awk -v raw="${size_bytes}" -v comp="${arc_bytes}" 'BEGIN { if (raw > 0) printf "%.2f", (1 - (comp / raw)) * 100; else print "0.00" }')"
           img_red_pct="$(awk -v raw="${img_bytes}" -v comp="${img_xz_bytes}" 'BEGIN { if (raw > 0) printf "%.2f", (1 - (comp / raw)) * 100; else print "0.00" }')"

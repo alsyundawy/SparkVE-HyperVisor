@@ -387,10 +387,10 @@ func NewPinnedProbeHTTPClient(timeout time.Duration) *http.Client {
 	}
 }
 
-func checkProbeHostBlockedGo(hostname string) (bool, string) {
+func checkProbeHostBlockedGo(hostname, port string) (bool, string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	if _, err := ResolveAndValidateProbeHost(ctx, hostname, ""); err != nil {
+	if _, err := ResolveAndValidateProbeHost(ctx, hostname, port); err != nil {
 		return true, err.Error()
 	}
 	return false, ""

@@ -1077,7 +1077,7 @@ export function TerminalView({ apiFetch }: TerminalViewProps) {
                         key={cat}
                         type="button"
                         onClick={() => setSnippetCategory(cat)}
-                        className={`px-2 py-0.5 text-[10px] font-medium rounded-full border cursor-pointer whitespace-nowrap ${
+                        className={`min-h-6 px-2.5 py-1 text-[10px] font-medium rounded-full border cursor-pointer whitespace-nowrap ${
                           snippetCategory === cat
                             ? 'border-cyan-500 bg-cyan-500/15 text-cyan-700 dark:text-cyan-300'
                             : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -1113,7 +1113,7 @@ export function TerminalView({ apiFetch }: TerminalViewProps) {
                         type="button"
                         disabled={customSnippets.length === 0}
                         onClick={() => setConfirmReset(true)}
-                        className="text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 disabled:opacity-35 cursor-pointer"
+                        className="min-h-6 px-1.5 py-1 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 disabled:opacity-35 cursor-pointer"
                       >
                         Reset Defaults
                       </button>

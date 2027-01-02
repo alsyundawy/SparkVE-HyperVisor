@@ -718,6 +718,9 @@ func (s *helperServer) handleNetworkApply(ctx context.Context, req helperproto.R
 		})
 	}
 	backupPath := filepath.Join(netapply.DefaultBackupDir, filepath.Base(cleanConfig)+".bak")
+	if bInfo, bErr := os.Stat(backupPath); bErr != nil || !bInfo.Mode().IsRegular() || bInfo.Size() == 0 {
+		return errResponse(req.ID, "BACKUP_MISSING", "non-empty network backup file is required before arming dead-man rollback")
+	}
 	rbArgs, err := netapply.BuildDeadManRollbackArgs(backupPath, netapply.DefaultDeadManTimeoutSec)
 	if err != nil {
 		return errResponse(req.ID, "INVALID_ARGUMENT", err.Error())
@@ -768,6 +771,11 @@ func (s *helperServer) handleFirewallApply(ctx context.Context, req helperproto.
 	}
 	if !p.DryRun && cleanBackup == "" {
 		return errResponse(req.ID, "INVALID_ARGUMENT", "backupPath is required for live firewall.apply")
+	}
+	if !p.DryRun {
+		if bInfo, bErr := os.Stat(cleanBackup); bErr != nil || !bInfo.Mode().IsRegular() || bInfo.Size() == 0 {
+			return errResponse(req.ID, "BACKUP_MISSING", "non-empty firewall backup file is required before arming dead-man rollback")
+		}
 	}
 	nftBin, err := resolveFixedBinary("/usr/sbin/nft", "/sbin/nft")
 	if err != nil {
@@ -1182,6 +1190,13 @@ func (s *helperServer) handleLXCUsernsExec(ctx context.Context, req helperproto.
 	if !safeIDMapRe.MatchString(uidMap) || !safeIDMapRe.MatchString(gidMap) {
 		return errResponse(req.ID, "INVALID_ARGUMENT", "uidMap and gidMap must match ns:host:count")
 	}
+	// Refuse mapping host UID/GID 0 inside unprivileged user namespaces.
+	if uidParts := strings.Split(uidMap, ":"); len(uidParts) == 3 && uidParts[1] == "0" {
+		return errResponse(req.ID, "FORBIDDEN", "mapping host UID 0 in lxc.usernsexec is forbidden")
+	}
+	if gidParts := strings.Split(gidMap, ":"); len(gidParts) == 3 && gidParts[1] == "0" {
+		return errResponse(req.ID, "FORBIDDEN", "mapping host GID 0 in lxc.usernsexec is forbidden")
+	}
 	cleanCmd, err := validateStrictAbsPath(p.Command, "command")
 	if err != nil {
 		return errResponse(req.ID, "INVALID_ARGUMENT", err.Error())
@@ -1364,6 +1379,13 @@ func (s *helperServer) handleStorageMount(ctx context.Context, req helperproto.R
 	src := strings.TrimSpace(p.Source)
 	if src == "" || strings.HasPrefix(src, "-") || strings.ContainsAny(src, "\r\n\x00;") || strings.Contains(src, "..") || isTmpPath(src) {
 		return errResponse(req.ID, "INVALID_ARGUMENT", "invalid mount source")
+	}
+	if kind == "bind" {
+		cleanSrc := filepath.Clean(src)
+		if !isAllowedMountTarget(cleanSrc) && !strings.HasPrefix(cleanSrc, "/var/lib/lxc/") {
+			return errResponse(req.ID, "FORBIDDEN", "bind mount source must reside under /mnt/, /sparkve-zfs/, /var/lib/sparkve/, or /var/lib/lxc/")
+		}
+		src = cleanSrc
 	}
 	cleanTarget, err := validateStrictAbsPath(p.Target, "target")
 	if err != nil {

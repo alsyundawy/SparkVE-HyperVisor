@@ -304,7 +304,7 @@ export function DeployVMModal({
       aria-modal="true"
       aria-labelledby="deploy-vm-title"
     >
-      <div className="w-full max-w-4xl max-h-[92vh] overflow-y-auto rounded-lg bg-white dark:bg-[#121922] border border-slate-200 dark:border-slate-800 shadow-xl">
+      <div className="w-full max-w-4xl max-h-[92dvh] overflow-y-auto rounded-lg bg-white dark:bg-[#121922] border border-slate-200 dark:border-slate-800 shadow-xl">
         <div className="px-6 py-4 flex items-center justify-between border-b border-slate-200 dark:border-slate-800 sticky top-0 bg-white dark:bg-[#121922] z-10">
           <div>
             <h2 id="deploy-vm-title" className="text-lg font-semibold text-slate-900 dark:text-slate-100">

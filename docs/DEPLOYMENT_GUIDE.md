@@ -1,7 +1,7 @@
 # SparkVE-HyperVisor — Installation Guide (4 Paths: ISO & Fresh Debian, Standalone & 3-Node Cluster)
 
 **Release Version:** `v0.15.1` *(companion ISO & kernel release [`v0.14.3-iso`](https://github.com/alsyundawy/SparkVE-HyperVisor/releases/tag/v0.14.3-iso), `22` assets; `v0.15.1-iso` is not yet published)*
-**Verified Baseline:** Debian `13` (Trixie stable) & Debian `14` (Forky testing, preview) `x86_64` UEFI · Custom kernel `7.3.11-sparkve-alsyundawy` (`LSM=lockdown,capability,yama,apparmor`; `7.3.11-zabbly+` fallback) · QEMU `11.1.4` · libvirt `12.9.0` · OpenZFS `2.4.5` · Ceph `18.2.7` *(cluster only)* · Corosync `3.1.9` *(cluster only)* · PostgreSQL `17.12` (`0001`-`0004`) · `etcd` `3.7.5` *(cluster only)* · Go `1.27.5` · Bun `1.5.0` · Node `v26.15.1` LTS
+**Verified Baseline:** Debian `13` (Trixie stable) & Debian `14` (Forky testing, preview) `x86_64` UEFI · Custom kernel `7.3.11-sparkve-alsyundawy` (`LSM=lockdown,yama,integrity,apparmor`, `capability` implicit first; `7.3.11-zabbly+` fallback) · QEMU `11.1.4` · libvirt `12.9.0` · OpenZFS `2.4.5` · Ceph `18.2.7` *(cluster only)* · Corosync `3.1.9` *(cluster only)* · PostgreSQL `17.12` (`0001`-`0004`) · `etcd` `3.7.5` *(cluster only)* · Go `1.27.5` · Bun `1.5.0` · Node `v26.15.1` LTS
 **Reference Date:** `2027-01-03`
 
 > **Production Readiness Notice:** `v0.15.1` is suitable for lab, evaluation, and internal 3-node testing only. It is **not** approved for `v1.0.0` enterprise GA production yet. See [`docs/dev/PRR_SCORECARD_v0.15.1.md`](dev/PRR_SCORECARD_v0.15.1.md) for open code, live-runtime, and external hardware gates.
@@ -135,6 +135,12 @@ SPARKVE_PTY_ENABLED=1
 # SPARKVE_SERIAL_TARGET=
 # SPARKVE_VNC_TARGET=
 # SPARKVE_SPICE_TARGET=
+# For .vv virt-viewer descriptor downloads:
+# SPARKVE_SPICE_HOST=sparkve.example.com
+# SPARKVE_SPICE_PORT=5900
+# SPARKVE_SPICE_TLS_PORT=
+# SPARKVE_VNC_HOST=sparkve.example.com
+# SPARKVE_VNC_PORT=5900
 # Optional headless password override (unset seeds admin@sparkve.local / sparkve-admin; set 0 on DEV_DEFAULT_LOGIN to open Setup):
 # SPARKVE_ADMIN_PASSWORD=<STRONG_PASSWORD>
 # SPARKVE_DEV_DEFAULT_LOGIN=0
@@ -145,13 +151,20 @@ Omit `SPARKVE_CLUSTER_PEERS`, `SPARKVE_CLUSTER_TOKEN`, and `SPARKVE_ETCD_ENDPOIN
 ### 3.3 Nginx Reverse Proxy + TLS Certificate
 
 ```bash
-sudo cp deploy/nginx/sparkve.conf /etc/nginx/sites-available/sparkve.conf
+# 1. Issue TLS certificate FIRST (before enabling sparkve.conf with <TLS_CERT_PATH> placeholders):
 sudo rm -f /etc/nginx/sites-enabled/default
-# Replace <SERVER_NAME>, <TLS_CERT_PATH>, and <TLS_KEY_PATH> (comment out listen [::] lines if IPv4-only):
-sudo sed -i 's/<SERVER_NAME>/sparkve.example.com/g' /etc/nginx/sites-available/sparkve.conf
+sudo systemctl stop nginx
+sudo certbot certonly --standalone -d sparkve.example.com
+sudo systemctl start nginx
+
+# 2. Copy template and substitute placeholders (comment out listen [::] lines if IPv4-only):
+sudo cp deploy/nginx/sparkve.conf /etc/nginx/sites-available/sparkve.conf
+sudo sed -i \
+  -e 's/<SERVER_NAME>/sparkve.example.com/g' \
+  -e 's|<TLS_CERT_PATH>|/etc/letsencrypt/live/sparkve.example.com/fullchain.pem|g' \
+  -e 's|<TLS_KEY_PATH>|/etc/letsencrypt/live/sparkve.example.com/privkey.pem|g' \
+  /etc/nginx/sites-available/sparkve.conf
 sudo ln -sf /etc/nginx/sites-available/sparkve.conf /etc/nginx/sites-enabled/sparkve.conf
-# Issue Let's Encrypt cert first (or point to existing PEM cert/key):
-sudo certbot certonly --nginx -d sparkve.example.com
 sudo nginx -t && sudo systemctl reload nginx
 ```
 
@@ -427,12 +440,13 @@ Always add your custom SSH port **before** enabling `ufw` so you never lose acce
 
 ```bash
 SSH_PORT="<YOUR_CUSTOM_SSH_PORT>"
+PRIV_IF="<YOUR_PRIVATE_NIC>"   # e.g. ens34 / ens224 / eno2 (check with: ip -br -4 addr)
 # On IPv4-only hosts (ipv6.disable=1), set IPV6=no or ufw-init fails on ip6tables-restore:
 [ ! -d /proc/sys/net/ipv6 ] && sudo sed -i 's/^IPV6=yes/IPV6=no/' /etc/default/ufw
 sudo ufw default deny incoming
 sudo ufw default allow outgoing
 sudo ufw allow "${SSH_PORT}/tcp" comment 'SSH management'
-sudo ufw allow in on ens224 from 10.200.0.96/28 comment 'Private cluster/storage/PG/etcd/Corosync/Ceph'
+sudo ufw allow in on "${PRIV_IF}" from 10.200.0.96/28 comment 'Private cluster/storage/PG/etcd/Corosync/Ceph'
 # On node1 (Nginx HTTPS frontend):
 sudo ufw allow 80/tcp comment 'ACME HTTP challenge'
 sudo ufw allow 443/tcp comment 'SparkVE HTTPS UI'
@@ -440,9 +454,12 @@ sudo ufw --force enable
 sudo ufw status verbose
 ```
 
-Enable daily encrypted host configuration backups (check `ExecStart=/usr/local/sbin/sparkve-host-config-backup.sh --apply`):
+Enable daily encrypted host configuration backups (create `ReadWritePaths` directories first or systemd returns `status=226/NAMESPACE`):
 
 ```bash
+sudo install -d -m 0750 -o root -g sparkve /var/backups/sparkve
+sudo install -d -m 0700 -o root -g root /var/backups/sparkve/host-config
+sudo install -d -m 0700 -o sparkve -g sparkve /var/backups/sparkve/postgres
 sudo install -m 0755 deploy/backup/sparkve-host-config-backup.sh /usr/local/sbin/sparkve-host-config-backup.sh
 sudo install -m 0644 deploy/backup/sparkve-host-config-backup.service /etc/systemd/system/
 sudo install -m 0644 deploy/backup/sparkve-host-config-backup.timer /etc/systemd/system/
@@ -495,4 +512,4 @@ Empirical measurements from `v0.14.3-iso` (`build-iso.yml` run `53275632897`):
 | **Final `.iso` / `.img`** | **`1,128,595,456` B** | **`1,442,840,576` B** | Hybrid BIOS/UEFI ISO & raw `dd`/BalenaEtcher image |
 | **`.iso.tar.xz` / `.img.xz` (`xz -9 -T0`)** | **`1,078,815,092` B (`-4.4%`)** | **`1,408,392,696` B (`-2.4%`)** | Marginal gain because base netinst is pre-compressed |
 
-`build-iso.yml` defaults `firmware_profile` to `server-slim` (omits desktop `amd`/`amdgpu`/`radeon` blobs while retaining NIC/storage/HBA/microcode/`phanfw.bin`), excludes `linux-libc-dev` (and `linux-headers` unless `include_dkms=true`), emits `iso-size-report.txt` and `iso-overhead-breakdown.txt`, and writes SparkVE boot profiles to **both** UEFI `boot/grub/grub.cfg` and BIOS `isolinux/txt.cfg`.
+`build-iso.yml` defaults `firmware_profile` to `server-slim` (omits desktop `amd`/`amdgpu`/`radeon` blobs while retaining NIC/storage/HBA/microcode/`phanfw.bin`), excludes `linux-libc-dev` (and `linux-headers` unless `include_dkms=true`), emits `${SUITE}-iso-size-report.txt` and `${SUITE}-iso-overhead-breakdown.txt`, and writes SparkVE boot profiles to **both** UEFI `boot/grub/grub.cfg` and BIOS `isolinux/txt.cfg`.

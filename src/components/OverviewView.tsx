@@ -507,7 +507,7 @@ export function OverviewView({ data, widgets, onChangeWidgets, onNavigate, dark 
                     disabled={idx === 0}
                     aria-label={`Move ${w.label} up`}
                     onClick={() => onChangeWidgets(reorderWidgets(widgets, w.id, 'up'))}
-                    className="p-1 text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 disabled:opacity-30 cursor-pointer"
+                    className="min-w-6 min-h-6 inline-flex items-center justify-center p-1.5 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 disabled:opacity-30 cursor-pointer"
                   >
                     <ArrowUp className="w-3.5 h-3.5" />
                   </button>
@@ -516,7 +516,7 @@ export function OverviewView({ data, widgets, onChangeWidgets, onNavigate, dark 
                     disabled={idx === sortedWidgets.length - 1}
                     aria-label={`Move ${w.label} down`}
                     onClick={() => onChangeWidgets(reorderWidgets(widgets, w.id, 'down'))}
-                    className="p-1 text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 disabled:opacity-30 cursor-pointer"
+                    className="min-w-6 min-h-6 inline-flex items-center justify-center p-1.5 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 disabled:opacity-30 cursor-pointer"
                   >
                     <ArrowDown className="w-3.5 h-3.5" />
                   </button>

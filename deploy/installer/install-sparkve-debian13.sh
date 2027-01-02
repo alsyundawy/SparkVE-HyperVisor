@@ -444,6 +444,9 @@ run_cmd install -d -m 0750 -o sparkve -g sparkve \
   /var/lib/sparkve/staging \
   /var/lib/sparkve/backups/vma \
   /var/log/sparkve
+run_cmd install -d -m 0750 -o root -g sparkve /var/backups/sparkve
+run_cmd install -d -m 0700 -o sparkve -g sparkve /var/backups/sparkve/postgres
+run_cmd install -d -m 0700 -o root -g root /var/backups/sparkve/host-config
 
 # Bundle SQL migrations when running from a repository checkout.
 REPO_ROOT="$(cd -- "$DEPLOY_ROOT/.." && pwd)"

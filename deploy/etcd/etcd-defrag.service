@@ -19,7 +19,7 @@ Type=oneshot
 User=etcd
 Group=etcd
 EnvironmentFile=/etc/sparkve/etcd-defrag.env
-ExecStart=/usr/local/sbin/etcd-defrag.sh --apply --endpoints "${ETCD_ENDPOINTS}" --cacert "${ETCD_CACERT}" --cert "${ETCD_CERT}" --key "${ETCD_KEY}" --data-dir "${ETCD_DATA_DIR}" --command-timeout=60s
+ExecStart=/usr/local/sbin/sparkve-etcd-defrag.sh --apply --endpoints "${ETCD_ENDPOINTS}" --cacert "${ETCD_CACERT}" --cert "${ETCD_CERT}" --key "${ETCD_KEY}" --data-dir "${ETCD_DATA_DIR}" --command-timeout=60s
 TimeoutStartSec=15m
 NoNewPrivileges=true
 PrivateTmp=true

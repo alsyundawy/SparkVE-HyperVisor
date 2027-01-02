@@ -4,16 +4,10 @@ package smart
 import (
 	"context"
 	"errors"
-	"fmt"
-	"os"
-	"strings"
 	"sync"
 	"time"
 
 	"golang.org/x/sync/singleflight"
-
-	"github.com/sparkve/sparkved/internal/helperclient"
-	"github.com/sparkve/sparkved/internal/helperproto"
 )
 
 // DefaultProbeCacheTTL is the default cache lifetime for host smartctl probes.
@@ -150,24 +144,4 @@ var defaultProbeCache = NewProbeCache(DefaultProbeCacheTTL, ProbeHostDevices)
 // ProbeHostDevicesCached runs local smartctl probing backed by a 5-minute TTL + singleflight cache.
 func ProbeHostDevicesCached(ctx context.Context) ([]DiskHealth, error) {
 	return defaultProbeCache.Probe(ctx)
-}
-
-// ProbeHostDevicesViaHelper calls sparkved-helper's cached smart.probe RPC.
-// Direct local probing is used only if the helper socket is unavailable and SPARKVE_DIRECT_SMART=1.
-func ProbeHostDevicesViaHelper(ctx context.Context) ([]DiskHealth, error) {
-	if ctx == nil {
-		ctx = context.Background()
-	}
-	var disks []DiskHealth
-	err := helperclient.New("", 0).Call(ctx, helperproto.MethodSmartProbe, struct{}{}, &disks)
-	if err == nil {
-		return disks, nil
-	}
-	if errors.Is(err, helperclient.ErrHelperUnavailable) && os.Getenv("SPARKVE_DIRECT_SMART") == "1" {
-		return ProbeHostDevicesCached(ctx)
-	}
-	if strings.Contains(err.Error(), "NOT_CONFIGURED") || strings.Contains(err.Error(), "SMART_UNAVAILABLE") {
-		return nil, fmt.Errorf("%w: %v", ErrSmartUnavailable, err)
-	}
-	return nil, err
 }

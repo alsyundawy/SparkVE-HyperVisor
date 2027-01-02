@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   ResponsiveContainer,
   AreaChart,
@@ -275,22 +275,34 @@ export function ReportsView({ data, dark, apiFetch }: ReportsViewProps) {
     };
   }, [windowKey, apiFetch]);
 
+  const deepSeqRef = useRef(0);
+  const deepAbortRef = useRef<AbortController | null>(null);
+  const liveSlaSeqRef = useRef(0);
+  const liveSlaAbortRef = useRef<AbortController | null>(null);
+
   const loadDeepTelemetry = useCallback(async () => {
+    const seq = ++deepSeqRef.current;
+    deepAbortRef.current?.abort();
+    const controller = new AbortController();
+    deepAbortRef.current = controller;
     setDeepLoading(true);
     setDeepErr('');
     try {
-      const res = await apiFetch<DeepTelemetry>('/api/telemetry/deep');
+      const res = await apiFetch<DeepTelemetry>('/api/telemetry/deep', { signal: controller.signal });
+      if (deepSeqRef.current !== seq || controller.signal.aborted) return;
       setDeep(res);
     } catch (err) {
+      if (deepSeqRef.current !== seq || controller.signal.aborted || (err instanceof DOMException && err.name === 'AbortError')) return;
       setDeep(null);
       setDeepErr(err instanceof Error ? err.message : 'Deep kernel telemetry unavailable on this host.');
     } finally {
-      setDeepLoading(false);
+      if (deepSeqRef.current === seq && !controller.signal.aborted) setDeepLoading(false);
     }
   }, [apiFetch]);
 
   useEffect(() => {
     void loadDeepTelemetry();
+    return () => deepAbortRef.current?.abort();
   }, [loadDeepTelemetry]);
 
   const rawSeries = useMemo<ChartPoint[]>(
@@ -344,6 +356,10 @@ export function ReportsView({ data, dark, apiFetch }: ReportsViewProps) {
   // Avoid unnecessary SLA refetches when live samples have not changed; track target SLO & sample buckets.
   const heatmapBucketKey = realHeatmapCounts.join(',');
   const loadLiveSla = useCallback(async () => {
+    const seq = ++liveSlaSeqRef.current;
+    liveSlaAbortRef.current?.abort();
+    const controller = new AbortController();
+    liveSlaAbortRef.current = controller;
     setLiveSlaLoading(true);
     setLiveSlaErr('');
     try {
@@ -351,22 +367,26 @@ export function ReportsView({ data, dark, apiFetch }: ReportsViewProps) {
       const counts = heatmapBucketKey.length > 0 ? heatmapBucketKey.split(',').map(Number) : undefined;
       const res = await apiFetch<SLAResummary>('/api/observability/sla/summary', {
         method: 'POST',
+        signal: controller.signal,
         body: JSON.stringify({
           targetSloPct,
           heatmapCounts: counts,
         }),
       });
+      if (liveSlaSeqRef.current !== seq || controller.signal.aborted) return;
       setLiveSla(res);
     } catch (err) {
+      if (liveSlaSeqRef.current !== seq || controller.signal.aborted || (err instanceof DOMException && err.name === 'AbortError')) return;
       setLiveSla(null);
       setLiveSlaErr(err instanceof Error ? err.message : 'Live SLA endpoint unavailable.');
     } finally {
-      setLiveSlaLoading(false);
+      if (liveSlaSeqRef.current === seq && !controller.signal.aborted) setLiveSlaLoading(false);
     }
   }, [apiFetch, targetSloPct, heatmapBucketKey]);
 
   useEffect(() => {
     void loadLiveSla();
+    return () => liveSlaAbortRef.current?.abort();
   }, [loadLiveSla]);
 
   const runSimulation = useCallback(async () => {

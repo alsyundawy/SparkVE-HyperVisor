@@ -261,6 +261,9 @@ HENVEOF
     if [ -f /etc/systemd/system/sparkved.service ]; then
       echo "sparkve-hypervisor: WARNING: /etc/systemd/system/sparkved.service shadows /lib/systemd/system/sparkved.service." >&2
     fi
+    if [ -f /etc/systemd/system/sparkved-helper.service ]; then
+      echo "sparkve-hypervisor: WARNING: /etc/systemd/system/sparkved-helper.service shadows /lib/systemd/system/sparkved-helper.service." >&2
+    fi
     systemctl daemon-reload
     systemctl restart libvirtd.socket libvirtd-ro.socket libvirtd.service || true
     if [ -f /lib/systemd/system/sparkved-helper.service ]; then

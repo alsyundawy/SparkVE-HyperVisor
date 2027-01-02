@@ -48,6 +48,9 @@ build_pg_args() {
 	local -n _out="$1"
 	_out=()
 	if [[ -n "${SPARKVE_PG_DSN:-}" ]]; then
+		if [[ "${SPARKVE_PG_DSN}" =~ ://[^/@]+:[^/@]+@ || "${SPARKVE_PG_DSN}" == *password=* ]]; then
+			die "SPARKVE_PG_DSN must not embed passwords on argv; use PGPASSFILE or PGHOST/PGPORT/PGUSER/PG_DB env vars"
+		fi
 		_out+=("--dbname=${SPARKVE_PG_DSN}")
 		return 0
 	fi

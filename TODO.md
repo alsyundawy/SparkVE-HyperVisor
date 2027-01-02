@@ -99,7 +99,7 @@
 
 - [ ] **Open External & Runtime Gates (`PRR_SCORECARD_v0.15.1.md`)** — Staged Ceph `18.2.7 → 20.2.6 → 21.2.2` `cephadm` migration, `5` physical/independent GA gates, DR rebuild, `pprof` soak, `UPS`/degraded-boot, `MTU 9000` PMTUD + dead-man rollback live tests, and `swtpm` live archive/restore drill.
 
-- [~] **`ARCH-01`** — Optional split of dev-only `server.ts` (`2,358`L) and `App.tsx` (`1,103`L).
+- [~] **`ARCH-01`** — Optional split of dev-only `server.ts` (`2,492`L) and `App.tsx` (`1,268`L).
 - [ ] **`HYP-01`/`VM-01`–`02`** — Live QMP/libvirt hotplug & linked-clone orchestration.
 - [ ] **`LXC-02`** — Daemon `lxc-start`/`lxc-stop`/`lxc-destroy` orchestration (`ADR-005`).
 - [ ] **`ST-03` / `NW-02`–`04`** — Automated NFS/iSCSI/NVMe-oF mount lifecycle & netlink/OVS/FRR EVPN apply + hardware watchdog rollback.

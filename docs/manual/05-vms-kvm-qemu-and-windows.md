@@ -15,7 +15,9 @@ Bab ini mencakup provisioning VM KVM/QEMU via `go-libvirt`, injeksi konfigurasi 
 
 1. Buka **MAIN MENU → Instances** (`#instances`) untuk melihat daftar VM, status daya, resource, dan aksi lifecycle.
 2. Klik deploy untuk membuka **Deploy VM Modal** (`27-deploy-vm-modal.png`) — dilengkapi pratinjau boot logo ASCII/SeaBIOS BMP (`GET /api/meta/boot-logo`), generator Cloud-Init, serta pratinjau argumen QEMU.
-3. Buka **GOVERNANCE → Windows Profiles** (`#windows`) untuk melihat **12 profil workload (`A`-`L`)** (`GET /api/windows/profiles`, selaras antara `api/windows_profiles.go` dan `src/data/windowsProfiles.ts`). Secara terpisah, validator **`POST /api/windows/profiles/validate`** (`internal/winprofile/guard.go`) menerapkan **8 guardrail keamanan OS (`A`-`H`)** berikut:
+3. Buka **GOVERNANCE → Windows Profiles** (`#windows`) untuk melihat **12 profil workload (`A`-`L`)** (`GET /api/windows/profiles`, selaras antara `api/windows_profiles.go` dan `src/data/windowsProfiles.ts`). Secara terpisah, validator **`POST /api/windows/profiles/validate`** (`internal/winprofile/guard.go`) menerapkan **8 guardrail keamanan OS (`A`-`H`)** pada tabel di bawah.
+4. Buka **MAIN MENU → Snapshots** (`#snapshots`) untuk kebijakan snapshot dan rollback.
+5. Gunakan konsol VM melalui panel konsol bertab: **Serial (`xterm.js` WS)** (`Sec-WebSocket-Protocol: binary`, `SPARKVE_SERIAL_TARGET`), **VNC**, atau **SPICE** (tiket satu kali → `/api/instances/{id}/console/ws` atau unduh descriptor LF-only `.vv` via `GET /api/instances/{id}/console/virt-viewer?kind=spice|vnc`, fail-closed HTTP `503` bila `SPARKVE_{SPICE,VNC}_{HOST,PORT}` belum diset). Untuk konsol server/host, **Terminal** menyediakan **Snippets Drawer** (`42` snippet bawaan lintas `7` kategori + CRUD `localStorage` + ekspor/impor JSON), kontrol ukuran font `11–18px`, copy/paste/unduh transkrip `.txt`, fullscreen, timer sesi, dan reconnect.
 
 | Profile | OS ID | UEFI | Secure Boot | vTPM 2.0 | Rekomendasi NIC / Disk | Catatan |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -26,9 +28,6 @@ Bab ini mencakup provisioning VM KVM/QEMU via `go-libvirt`, injeksi konfigurasi 
 | `F` | `win2016` | Wajib | Opsional | Opsional | `virtio-net-pci` / `virtio-scsi` | Extended support: isolasi VLAN |
 | `G` | `win2012r2-legacy` | Opsional | Opsional | Opsional | `e1000e` / `sata` | EOL: air-gap/ACL, utamakan NetKVM |
 | `H` | `win7-legacy` | Opsional | Opsional | Opsional | `e1000` / `sata` | EOL: isolasi ketat (`CVE-2026-144214`) |
-
-1. Buka **MAIN MENU → Snapshots** (`#snapshots`) untuk kebijakan snapshot dan rollback.
-2. Gunakan konsol VM melalui panel konsol bertab: **Serial (`xterm.js` WS)** (`Sec-WebSocket-Protocol: binary`, `SPARKVE_SERIAL_TARGET`), **VNC**, atau **SPICE** (tiket satu kali → `/api/instances/{id}/console/ws` atau unduh descriptor LF-only `.vv` via `GET /api/instances/{id}/console/virt-viewer?kind=spice|vnc`, fail-closed HTTP `503` bila `SPARKVE_{SPICE,VNC}_{HOST,PORT}` belum diset). Untuk konsol server/host, **Terminal** menyediakan **Snippets Drawer** (`42` snippet bawaan lintas `7` kategori + CRUD `localStorage` + ekspor/impor JSON), kontrol ukuran font `11–18px`, copy/paste/unduh transkrip `.txt`, fullscreen, timer sesi, dan reconnect.
 
 ## 4. Langkah CLI (`sparkve-cli`) & HTTP API
 

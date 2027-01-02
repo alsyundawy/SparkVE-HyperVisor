@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import type { AuthUser, NavSection } from '../types/sparkve';
 import { APP_VERSION_LABEL } from '../utils/version';
 
@@ -90,6 +91,15 @@ export function Sidebar({
     },
   ];
 
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onCloseMobile();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [mobileOpen, onCloseMobile]);
+
   const handleNav = (id: NavSection) => {
     onSelect(id);
     onCloseMobile();
@@ -105,10 +115,6 @@ export function Sidebar({
         />
       )}
       <aside
-        aria-hidden={!mobileOpen ? undefined : false}
-        onKeyDown={(e) => {
-          if (mobileOpen && e.key === 'Escape') onCloseMobile();
-        }}
         className={`fixed inset-y-0 left-0 z-40 w-[256px] max-w-[85vw] flex flex-col bg-white dark:bg-[#0D131C] border-r border-slate-200 dark:border-slate-800/90 transition-transform duration-200 lg:static lg:translate-x-0 shrink-0 ${
           mobileOpen ? 'translate-x-0' : '-translate-x-full max-lg:invisible'
         }`}

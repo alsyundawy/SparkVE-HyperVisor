@@ -1,6 +1,6 @@
 # SPARKVE-HYPERVISOR-2027 — Master Engineering Plan & Task List
 
-> **Single source of truth (`v0.15.1`, updated `2027-01-03`).** Historical `v0.13.x` milestones remain recorded below; `v0.14.3` clean public history (`8f24c14` / `v0.14.3-clean`), `6/6` live `sparkved-helper` executors (`18/18` RPCs/node under AppArmor `enforce`), bare-metal `7.3.11-sparkve-alsyundawy` kernel (`build-kernel.yml` run `53262739565`), greenfield UEFI `256/512/512` 3-node rollout, and `SPARKVE_CLUSTER_TOKEN` least-privilege `RoleAuditor` fix (`3fcdaf9`) are summarized in Sections 1 & 4. Task status legend:
+> **Single source of truth (`v0.15.1`, updated `2027-01-03`).** Historical `v0.13.x` milestones remain recorded below; `v0.14.3` clean public history (`8f24c14` / `v0.14.3-clean`), `6/6` live `sparkved-helper` executors (`16` allowlisted RPCs / `18` smoke checks per node under AppArmor `enforce`), bare-metal `7.3.11-sparkve-alsyundawy` kernel (`build-kernel.yml` run `53262739565`), greenfield UEFI `256/512/512` 3-node rollout, and `SPARKVE_CLUSTER_TOKEN` least-privilege `RoleAuditor` fix (`3fcdaf9`) are summarized in Sections 1 & 4. Task status legend:
 >
 > - **`[x] VERIFIED`**: Software engine, API, CLI/UI, automated tests (`-race` / unit / HTTP / CI), and/or live rollout complete and verified.
 > - **`[~] PARTIAL`**: Core subsystem implemented and tested; deeper daemon mutation, federation, or rollback automation remains iterative.
@@ -21,14 +21,14 @@
 
 | Layer / Category | Path | Verified Count / Baseline | Notes |
 | --- | --- | --- | --- |
-| **Go Source & Tests** | `backend-go/` | `292` `.go` (`121` `*_test.go`, `70` pkg dirs), incl. `sparkved-helper` (pure-Go `vma.extract`, `SPARKVE_HELPER_ENABLE_APPLY=1` executors), `9/9` `opsanalytics/*`, `swtpm.go`, `priority_limit.go`, `sdnotify`, `secrets`, `webauthn` | `go-libvirt` pure Go, `pgx/v5 v5.14.1`, `creack/pty v1.1.25`, Gin `v1.13.0`, `//go:embed all:dist`, `CGO_ENABLED=0` |
+| **Go Source & Tests** | `backend-go/` | `296` `.go` (`122` `*_test.go`, `71` pkg dirs), incl. `sparkved-helper` (pure-Go `vma.extract`, `SPARKVE_HELPER_ENABLE_APPLY=1` executors), `internal/smartclient`, `9/9` `opsanalytics/*`, `swtpm.go`, `priority_limit.go`, `sdnotify`, `secrets`, `webauthn` | `go-libvirt` pure Go, `pgx/v5 v5.14.1`, `creack/pty v1.1.25`, Gin `v1.13.0`, `//go:embed all:dist`, `CGO_ENABLED=0` |
 | **Go REST / WS API** | `backend-go/internal/api/` | Gin `v1.13.0` (`gzip`/`cors`/`requestid`/`Recovery()`), RFC 9457 / RFC 6585, `PriorityLimiter` | Adds `POST /api/backups/swtpm/package`, `POST /api/cluster/locks/force-unlock`, `/api/ops/summary`, `/api/ops/{domain}/{telemetry,analytics}`, Dual-Plane SLA v2, `VerifySchemaVersion` boot check |
 | **Go CLI & SDK** | `backend-go/cmd/sparkve-cli/`, `backend-go/pkg/sparkveclient/` | **`29` commands (`28` excl. `version`)** reusing `pkg/sparkveclient` | Adds `support-bundle`, `cluster promote`, `lock force-unlock` (remote API when `--dry-run=false` + `SPARKVE_URL`); TLS 1.2+, env token, no redirects, `16 MiB` cap |
 | **Observability Assets** | `internal/metrics/`, `deploy/observability/` | **`110` non-meta `sparkve_*` metrics (`+ 2` meta gauges)**, **`29` alert rules (`29/29` `runbook:` deep-links)**, **`42` Grafana entries (`36` panels + `6` rows)** | `SparkVESLABurnRateTicket` (`3d+6h >= 1x`) included |
 | **React / TypeScript SPA** | `src/` | React `19.3.1`, Vite `8.4.6`, Tailwind `4.3.5`, Font Awesome `7.3.1`, `@xterm/xterm 6.0.0`, TypeScript `7.1.2` | `4` mounted cluster ops tabs (`e6d3ec0`), `ConfirmButton` (`12` views), ARIA tablists (`10` components), `9/9` `ops-analytics` panels, Dual-Plane SLA v2, `chartsOnAuth=false`, no Bootstrap / no jQuery |
 | **Dev/Preview Harness** | `server.ts`, `src/server/` | Express 5 harness | **`DEV/PREVIEW ONLY`** (`ADR-008`); vector `<path>` CAPTCHA + HTTP tests (`src/server/server.test.ts`) |
 | **SQL Migrations** | `backend-go/migrations/` | **`8`** files (`0001`–`0004` + `*.down.sql`) | Partitioned `metric_rollups_{5m,1h,1d}`, `sla_targets`, non-retroactive `maintenance_windows`, `sla_incidents`, immutable `sla_reports`, `resource_locks`, `tasks`, `webauthn_credentials` |
-| **OpenAPI Specification** | `docs/openapi.yaml` | OpenAPI `3.1.0` (`version: "0.15.1"`, **`143` unique paths / `168` HTTP ops**) | Documents `GET /api/instances/{id}/console/virt-viewer`, `429 CAPTCHA_LOCKED`, `swtpm/package`, `locks/force-unlock`, `login/mfa`, `mfa/totp/disable`, `webauthn/validate`, and `openbao/validate` |
+| **OpenAPI Specification** | `docs/openapi.yaml` | OpenAPI `3.1.0` (`version: "0.15.1"`, **`170` unique paths / `196` HTTP ops**) | Documents `GET /api/instances/{id}/console/virt-viewer`, `429 CAPTCHA_LOCKED`, `swtpm/package`, `locks/force-unlock`, `login/mfa`, `mfa/totp/disable`, `webauthn/validate`, and `openbao/validate` |
 | **Lockfiles & Supply Chain** | `bun.lock`, `backend-go/go.sum` | `1` JS lockfile (`package-lock.json` removed) | Keyless Cosign `SHA256SUMS.txt.bundle`; `bun audit` `0` vuln, `govulncheck` `0` vuln |
 | **CI Workflows** | `.github/workflows/` | **`6`** (`ci`, `mega-linter`, `codeql`, `build-iso`, `build-kernel`, **`publish-iso-release`**) + `.github/dependabot.yml` (`bun`) | SHA-pinned, keyless Cosign `v3.1.5` in `ci.yml`, draft-first immutable ISO release publisher (`v0.14.3-iso`, `22` assets), bare-metal kernel run `53262739565` |
 | **Manual & PRR Docs** | `docs/manual/`, `docs/dev/` | `17` manual `.md` (`README.md` + `01`–`16`), `PRR_SCORECARD_v0.14.{0,1,2,3}.md`, `PRR_SCORECARD_v0.15.0.md`, **`PRR_SCORECARD_v0.15.1.md`**, `ONCALL_ESCALATION_MATRIX.md`, `POSTMORTEM_TEMPLATE.md` | Honest zero-fabrication readiness tracking |
@@ -130,7 +130,7 @@ flowchart TB
 
 ### Track 1 — Convergence, Single-Binary Go, Gin `v1.13.0`, OpenAPI & PostgreSQL (`v0.1.2`–`v0.13.0`)
 
-- [~] **`ARCH-01`** — Hash routing (`src/utils/hashRoute.ts`) & `useEventStream` extracted; optional split of dev-only `server.ts` (`2,358`L) and `App.tsx` (`1,103`L) remains open.
+- [~] **`ARCH-01`** — Hash routing (`src/utils/hashRoute.ts`) & `useEventStream` extracted; optional split of dev-only `server.ts` (`2,492`L) and `App.tsx` (`1,268`L) remains open.
 - [x] **`ARCH-02`** — `router.go` modularized into `auth.go`, `validators.go`, `windows_profiles.go`, `pg_sync.go`, and `handlers_{storage,network,backups,enterprise,images,observability,v040,v060,v070,v080,v090,v100,v120,v130}.go` (`1,974L → 1,216L`).
 - [x] **`ARCH-03`** — OpenAPI `3.1.0` (`docs/openapi.yaml`) covering all unique Go API paths + cursor pagination `GET /api/audit?limit=&after=`.
 - [x] **`ARCH-04`** — Go `/api/auth/*` (`pbkdf2-sha256` `600k`), fail-closed `state.json`, `/api/windows/profiles`, 26 Linux probes, `5/5` diagnostics.

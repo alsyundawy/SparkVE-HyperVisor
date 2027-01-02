@@ -20,7 +20,7 @@ Bab ini dipakai saat provisioning host bare-metal baru Debian 13 (`trixie`, defa
    - `Cluster Node Mode (3+ Nodes, 7.3 LTS)` (`sparkve.mode=cluster`)
    - `Safe Mode (Stock Signed Debian Kernel / Secure Boot)` (`sparkve.kernel=stock`)
    - `Rescue Shell / Hardware & NIC Firmware Diagnostic`
-3. Catatan artifact: `build-iso.yml` menghasilkan hybrid `.iso`, arsip `.iso.tar.xz` (`xz -9 -T0`), raw hybrid `.img` & `.img.xz` (`dd` / BalenaEtcher), `pool/sparkve/*.deb` (kini mengecualikan `linux-libc-dev` dan hanya menyertakan `linux-headers` bila `include_dkms=true`), `iso-size-report.txt`, `iso-overhead-breakdown.txt`, manifest, CycloneDX SBOM, dan checksum SHA-256 dengan hard guard `1.9 GiB` (`2040109465` byte) per aset release GitHub.
+3. Catatan artifact: `build-iso.yml` menghasilkan hybrid `.iso`, arsip `.iso.tar.xz` (`xz -9 -T0`), raw hybrid `.img` & `.img.xz` (`dd` / BalenaEtcher), `pool/sparkve/*.deb` (kini mengecualikan `linux-libc-dev` dan hanya menyertakan `linux-headers` bila `include_dkms=true`), `${SUITE}-iso-size-report.txt`, `${SUITE}-iso-overhead-breakdown.txt`, `${SUITE}-img-partition-table.txt`, manifest, CycloneDX SBOM, dan checksum SHA-256 relatif (tanpa prefiks `iso-publish/`) dengan hard guard `1.9 GiB` (`2040109465` byte) per aset release GitHub.
 
 ## 4. Langkah CLI (`install-sparkve-debian13.sh`, `build-deb.sh` & Boot Mirror)
 

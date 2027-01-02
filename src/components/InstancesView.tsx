@@ -1069,13 +1069,13 @@ export function InstancesView({
           onClick={() => setDetailVmId(null)}
         >
           <div
-            className="w-full max-w-2xl max-h-[90vh] flex flex-col rounded-lg bg-white dark:bg-[#121922] border border-slate-200 dark:border-slate-800 shadow-xl overflow-hidden"
+            className="w-full max-w-2xl max-h-[90dvh] flex flex-col rounded-lg bg-white dark:bg-[#121922] border border-slate-200 dark:border-slate-800 shadow-xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="px-6 py-4 flex items-center justify-between border-b border-slate-200 dark:border-slate-800 shrink-0">
               <div className="min-w-0">
                 <h2 id="vm-detail-title" className="text-base font-semibold text-slate-900 dark:text-slate-100 truncate">
-                  {detailVm.name} <span className="font-mono text-xs text-slate-500 ml-1">VMID {detailVm.vmid}</span>
+                  {detailVm.name} <span className="font-mono text-xs text-slate-500 dark:text-slate-400 ml-1">VMID {detailVm.vmid}</span>
                 </h2>
                 <p className="text-xs font-mono text-slate-500 dark:text-slate-400 mt-0.5">
                   {detailVm.nodeId} · {detailVm.osType} · MAC {detailVm.macAddress}

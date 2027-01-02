@@ -162,7 +162,10 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
     if (isSetup) return;
     const controller = new AbortController();
     void loadCaptcha(controller.signal);
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      captchaAbortRef.current?.abort();
+    };
   }, [isSetup, loadCaptcha]);
 
   useEffect(() => {

@@ -1193,7 +1193,7 @@ export default function App() {
 
       {searchOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-start justify-center pt-20 p-4 bg-slate-950/60 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-start justify-center pt-8 sm:pt-20 p-4 bg-slate-950/60 backdrop-blur-xs"
           role="dialog"
           aria-modal="true"
           aria-label="Quick module search"
@@ -1217,14 +1217,14 @@ export default function App() {
                 type="button"
                 onClick={() => setSearchOpen(false)}
                 aria-label="Close search"
-                className="p-1 text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                className="min-w-6 min-h-6 inline-flex items-center justify-center p-1.5 text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
             </div>
-            <div className="max-h-72 overflow-y-auto p-1.5">
+            <div className="max-h-[min(18rem,calc(100dvh-7rem))] overflow-y-auto p-1.5">
               {filteredSections.length === 0 ? (
-                <div className="px-3 py-6 text-center text-xs text-slate-500">No matching modules.</div>
+                <div className="px-3 py-6 text-center text-xs text-slate-500 dark:text-slate-400">No matching modules.</div>
               ) : (
                 filteredSections.map((key) => (
                   <button
