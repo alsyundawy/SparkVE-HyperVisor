@@ -23,6 +23,15 @@ import {
 } from './hostCollector';
 import { DurableStore, verifyAuditChain } from './store';
 import {
+  CAPTCHA_ALPHABET,
+  CAPTCHA_CODE_LENGTH,
+  CAPTCHA_DIGITS,
+  CAPTCHA_LOWER,
+  CAPTCHA_UPPER,
+  CaptchaStore,
+  generateCaptchaCode,
+} from './captcha';
+import {
   WINDOWS_COMPATIBILITY_MATRIX,
   WINDOWS_HARDWARE_PROFILES,
 } from '../data/windowsProfiles';
@@ -268,4 +277,107 @@ test('probeSubsystems exposes all 26 probes with Go discovery tier parity', () =
     if (prevEtcd === undefined) delete process.env.SPARKVE_ETCD_ENDPOINTS;
     else process.env.SPARKVE_ETCD_ENDPOINTS = prevEtcd;
   }
+});
+
+test('CAPTCHA enforces 6-char mixed-case unambiguous alphabet, zero <text>, case-sensitive verify, and single-use replay protection', () => {
+  assert.equal(CAPTCHA_UPPER, 'ADEFHMNRT');
+  assert.equal(CAPTCHA_LOWER, 'adefhmnrt');
+  assert.equal(CAPTCHA_DIGITS, '34679');
+  assert.equal(CAPTCHA_ALPHABET.length, 23);
+  assert.equal(CAPTCHA_CODE_LENGTH, 6);
+
+  const lookalikes = ['0', 'O', 'o', '1', 'I', 'i', 'l', 'L', '2', 'Z', 'z', '5', 'S', 's', '8', 'B', 'g', 'q'];
+  for (const ch of lookalikes) {
+    assert.equal(CAPTCHA_ALPHABET.includes(ch), false, `lookalike char present: ${ch}`);
+  }
+
+  const firstPosClasses = new Set<string>();
+  for (let i = 0; i < 200; i++) {
+    const code = generateCaptchaCode();
+    assert.equal(code.length, 6);
+    let upper = 0;
+    let lower = 0;
+    let digit = 0;
+    for (const ch of code) {
+      if (CAPTCHA_UPPER.includes(ch)) upper++;
+      else if (CAPTCHA_LOWER.includes(ch)) lower++;
+      else if (CAPTCHA_DIGITS.includes(ch)) digit++;
+      else assert.fail(`unexpected char in generated CAPTCHA: ${ch}`);
+    }
+    assert.equal(upper, 2);
+    assert.equal(lower, 2);
+    assert.equal(digit, 2);
+    if (CAPTCHA_UPPER.includes(code[0])) firstPosClasses.add('upper');
+    else if (CAPTCHA_LOWER.includes(code[0])) firstPosClasses.add('lower');
+    else firstPosClasses.add('digit');
+  }
+  assert.equal(firstPosClasses.size, 3, 'Fisher-Yates shuffle should place all character classes at index 0');
+
+  const cap = new CaptchaStore(5 * 60 * 1000, 128);
+  const peekAnswer = (id: string): string => {
+    const internal = cap as unknown as { entries: Map<string, { answer: string; expiresAtMs: number }> };
+    const found = internal.entries.get(id)?.answer;
+    assert.ok(found, 'expected stored challenge answer');
+    return found;
+  };
+
+  const t0 = 5_000_000;
+  const ch1 = cap.generate(t0);
+  assert.equal(ch1.length, 6);
+  assert.equal(ch1.svg.includes('<text'), false);
+  const glyphCount = (ch1.svg.match(/<g transform=/g) ?? []).length;
+  assert.equal(glyphCount, 6);
+  const ans1 = peekAnswer(ch1.captchaId);
+  assert.equal(cap.verify(ch1.captchaId, ans1, t0 + 1000), true);
+  // Single-use replay MUST fail
+  assert.equal(cap.verify(ch1.captchaId, ans1, t0 + 1001), false);
+
+  // Case-sensitive rejection: flipping ASCII letter case MUST fail and consume challenge
+  const ch2 = cap.generate(t0);
+  const ans2 = peekAnswer(ch2.captchaId);
+  const flipped = ans2
+    .split('')
+    .map((c) => {
+      if (CAPTCHA_UPPER.includes(c)) return c.toLowerCase();
+      if (CAPTCHA_LOWER.includes(c)) return c.toUpperCase();
+      return c;
+    })
+    .join('');
+  assert.notEqual(flipped, ans2);
+  assert.equal(cap.verify(ch2.captchaId, flipped, t0 + 1000), false);
+  assert.equal(cap.verify(ch2.captchaId, ans2, t0 + 1001), false);
+
+  // Expiry rejection
+  const ch3 = cap.generate(t0);
+  const ans3 = peekAnswer(ch3.captchaId);
+  assert.equal(cap.verify(ch3.captchaId, ans3, t0 + 5 * 60 * 1000 + 1), false);
+});
+
+test('CAPTCHA lockout limiter locks for 15 minutes after 10 invalid attempts', () => {
+  const windowMs = 15 * 60 * 1000;
+  const limiter = new LoginRateLimiter(10, windowMs, 10_000);
+  const key = 'captcha:198.51.100.10';
+  const t0 = 10_000_000;
+
+  for (let i = 0; i < 9; i++) {
+    limiter.recordFailure(key, t0 + i * 10);
+    assert.equal(limiter.check(key, t0 + i * 10).allowed, true);
+  }
+  limiter.recordFailure(key, t0 + 90);
+  const locked = limiter.check(key, t0 + 90);
+  assert.equal(locked.allowed, false);
+  assert.equal(locked.retryAfterSec, 900);
+
+  // Still locked mid-window
+  assert.equal(limiter.check(key, t0 + 60_000).allowed, false);
+  // Unlocked after full 15-minute window elapses
+  assert.equal(limiter.check(key, t0 + windowMs + 100).allowed, true);
+
+  // Clear resets immediately
+  for (let i = 0; i < 10; i++) {
+    limiter.recordFailure(key, t0 + windowMs + 200);
+  }
+  assert.equal(limiter.check(key, t0 + windowMs + 200).allowed, false);
+  limiter.clear(key);
+  assert.equal(limiter.check(key, t0 + windowMs + 200).allowed, true);
 });

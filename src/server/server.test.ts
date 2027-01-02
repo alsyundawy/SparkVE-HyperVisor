@@ -154,12 +154,12 @@ test('HTTP security: headers, 401 without Bearer, spoofed role rejected, setup l
     });
     assert.equal(diagRes.status, 400);
 
-    // Self-hosted 8-char SVG CAPTCHA returns no-store challenge without leaking answer
+    // Self-hosted 6-char mixed-case/digit SVG CAPTCHA returns no-store challenge without leaking answer
     const capRes = await fetch(`${baseUrl}/api/auth/captcha`);
     assert.equal(capRes.status, 200);
     assert.ok(capRes.headers.get('cache-control')?.includes('no-store'));
     const capData = (await capRes.json()) as { captchaId: string; svg: string; length: number };
-    assert.equal(capData.length, 8);
+    assert.equal(capData.length, 6);
     assert.ok(capData.svg.includes('<svg'));
     assert.ok(capData.captchaId.length >= 16);
     assert.ok(!capData.svg.includes('<text'), 'CAPTCHA SVG must not embed plaintext <text> elements');
@@ -172,11 +172,26 @@ test('HTTP security: headers, 401 without Bearer, spoofed role rejected, setup l
         email: 'admin@sparkve.test',
         password: 'StrongPassword2027!',
         captchaId: capData.captchaId,
-        captchaAnswer: 'ZZZZZZZZ',
+        captchaAnswer: 'ZZZZZZ',
       }),
     });
     assert.equal(badCapLogin.status, 400);
     assert.ok(badCapLogin.headers.get('content-type')?.includes('application/problem+json'));
+    const badCapBody = (await badCapLogin.json()) as { code?: string; attemptsRemaining?: number };
+    assert.equal(badCapBody.code, 'INVALID_CAPTCHA');
+    assert.equal(badCapBody.attemptsRemaining, 9);
+
+    // virt-viewer descriptor fails closed 503 when SPICE/VNC env vars are unset and 400 on invalid kind
+    const vvRes = await fetch(`${baseUrl}/api/instances/vm-101/console/virt-viewer?kind=spice`, {
+      headers: authHeaders,
+    });
+    assert.equal(vvRes.status, 503);
+    const vvBody = (await vvRes.json()) as { code?: string };
+    assert.equal(vvBody.code, 'CONSOLE_UNAVAILABLE');
+    const vvBadRes = await fetch(`${baseUrl}/api/instances/vm-101/console/virt-viewer?kind=rdp`, {
+      headers: authHeaders,
+    });
+    assert.equal(vvBadRes.status, 400);
 
     // Audit chain intact
     const auditRes = await fetch(`${baseUrl}/api/audit/verify`, { headers: authHeaders });
@@ -202,4 +217,41 @@ test('HTTP fail-closed: corrupted state.json locks /api/auth/setup with 503 and 
     assert.equal(body.code, 'STATE_STORE_LOCKED');
     assert.equal(fs.readFileSync(path.join(stateDir, 'state.json'), 'utf8'), '{corrupted json');
   }, true);
+});
+
+test('HTTP CAPTCHA 10x invalid attempts locks client IP for 15 minutes (429 CAPTCHA_LOCKED)', async () => {
+  await withServer(async (baseUrl) => {
+    for (let attempt = 1; attempt <= 9; attempt += 1) {
+      const res = await fetch(`${baseUrl}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: 'admin@sparkve.test',
+          password: 'WrongPassword2027!',
+          captchaId: `missing-cap-${attempt}`,
+          captchaAnswer: 'Ab34Cd',
+        }),
+      });
+      assert.equal(res.status, 400, `attempt ${attempt} should return 400`);
+      const body = (await res.json()) as { code?: string; attemptsRemaining?: number };
+      assert.equal(body.code, 'INVALID_CAPTCHA');
+      assert.equal(body.attemptsRemaining, 10 - attempt);
+    }
+    const lockedRes = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'admin@sparkve.test',
+        password: 'WrongPassword2027!',
+        captchaId: 'missing-cap-10',
+        captchaAnswer: 'Ab34Cd',
+      }),
+    });
+    assert.equal(lockedRes.status, 429);
+    const retryHeader = Number.parseInt(lockedRes.headers.get('Retry-After') ?? '', 10);
+    assert.ok(retryHeader >= 890, `expected Retry-After >= 890, got ${retryHeader}`);
+    const lockedBody = (await lockedRes.json()) as { code?: string; retryAfterSeconds?: number };
+    assert.equal(lockedBody.code, 'CAPTCHA_LOCKED');
+    assert.ok((lockedBody.retryAfterSeconds ?? 0) >= 890);
+  });
 });

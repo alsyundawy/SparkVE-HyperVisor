@@ -1,6 +1,6 @@
 # SparkVE-HyperVisor — Installation Guide (Standalone Single-Node & 3-Node Cluster)
 
-**Release Version:** `v0.14.3` *(companion ISO & kernel release [`v0.14.3-iso`](https://github.com/alsyundawy/SparkVE-HyperVisor/releases/tag/v0.14.3-iso) `22` assets; prior `v0.14.2` / `v0.14.1` retained)*  
+**Release Version:** `v0.15.0` *(companion ISO & kernel release [`v0.14.3-iso`](https://github.com/alsyundawy/SparkVE-HyperVisor/releases/tag/v0.14.3-iso) `22` assets; prior `v0.14.2` / `v0.14.1` retained)*  
 **Verified Baseline:** Debian `13` (Trixie stable) & Debian `14` (Forky testing) `x86_64` UEFI · Custom **`7.3.11-sparkve-alsyundawy`** (`LSM=lockdown,capability,yama,apparmor`; `7.3.11-zabbly+` optional fallback) · QEMU `11.1.4` · libvirt `12.9.0` · OpenZFS `2.4.5` · Ceph `18.2.7` *(cluster only)* · Corosync `3.1.9` *(cluster only)* · PostgreSQL `17.12` (`0001`–`0004`, optional in standalone) · Go `1.27.5` · Bun `1.5.0` · Node `v26.15.1` LTS · `etcd` `3.7.5` *(cluster only)*  
 **Reference Date:** `2027-01-02`
 
@@ -380,7 +380,7 @@ systemctl is-active libvirtd zfs-zed chrony ssh        # all active
 
 ---
 
-## 6. Cluster Services & SparkVE `v0.14.3` Deployment
+## 6. Cluster Services & SparkVE `v0.15.0` Deployment
 
 ### 6.1 Corosync `3.1.9`, `etcd` `3.7.5`, Ceph `18.2.7` & PostgreSQL `17.12`
 
@@ -393,9 +393,9 @@ systemctl is-active libvirtd zfs-zed chrony ssh        # all active
   - `/etc/postgresql/17/main/pg_hba.conf`: `host sparkve sparkve 10.200.0.96/28 scram-sha-256`.
   - For HA PostgreSQL + VIP failover, see `deploy/patroni/patroni.yml.tmpl` and `deploy/keepalived/keepalived.conf.tmpl`.
 
-### 6.2 Install `sparkved`, `sparkved-helper` & `sparkve-cli` (`v0.14.3`)
+### 6.2 Install `sparkved`, `sparkved-helper` & `sparkve-cli` (`v0.15.0`)
 
-Use verified release artifacts from [`v0.14.3`](https://github.com/alsyundawy/SparkVE-HyperVisor/releases/tag/v0.14.3) (`sha256sum -c SHA256SUMS.txt` + `cosign verify-blob`), then install via `deploy/installer/install-sparkve-debian13.sh` (or `deploy/ansible/playbook.yml`):
+Use verified release artifacts from [`v0.15.0`](https://github.com/alsyundawy/SparkVE-HyperVisor/releases/tag/v0.15.0) (`sha256sum -c SHA256SUMS.txt` + `cosign verify-blob`), then install via `deploy/installer/install-sparkve-debian13.sh` (pass `--official-repos` to also configure upstream Ceph/Docker/Podman/Vagrant/Kubernetes APT repositories):
 
 ```bash
 sudo ./deploy/installer/install-sparkve-debian13.sh --dry-run
@@ -471,3 +471,41 @@ Run linters, tests, and builds strictly on the build VM:
 /usr/local/bin/bash ~/.gemini/config/scripts/vm-exec.sh run -- \
   'cd backend-go && gofmt -l . && go vet ./... && go test -race -count=1 ./... && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o sparkved ./cmd/sparkved'
 ```
+
+---
+
+## 7. Official Upstream APT Repositories (`setup-official-repos.sh`)
+
+To configure upstream repositories explicitly without embedding vendor binaries into SparkVE packages, run `deploy/installer/setup-official-repos.sh` (defaults to `--dry-run`; pass `--apply` to write APT sources and keyrings):
+
+```bash
+sudo ./deploy/installer/setup-official-repos.sh --dry-run --codename trixie
+sudo ./deploy/installer/setup-official-repos.sh --apply --codename trixie --ceph-release umbrella --k8s-minor v1.33
+```
+
+| Component | Upstream Repository | Notes |
+| --- | --- | --- |
+| **Ceph** | `https://download.ceph.com/debian-<release>/` | Probes `dists/<codename>/Release` via `curl -fsI` first and skips writing `ceph.list` on non-200 (`debian-squid`/`debian-tentacle` return `404` on `trixie`; `debian-umbrella` returns `200`). Never skip Reef `18.2` directly to Umbrella `21.2`. |
+| **Docker** | `https://download.docker.com/linux/debian` | Signed with `/etc/apt/keyrings/docker.asc`. |
+| **Podman** | Native Debian `trixie`/`forky` archive | No external repo required. |
+| **Vagrant** | `https://apt.releases.hashicorp.com` | Signed with `/etc/apt/keyrings/hashicorp-archive-keyring.gpg`. |
+| **Kubernetes** | `https://pkgs.k8s.io/core:/stable:/v1.33/deb/` | Signed with `/etc/apt/keyrings/kubernetes-apt-keyring.gpg`; pins `apt-mark hold kubelet kubeadm kubectl`. Do **not** run `k3s`/`kubelet` server on cluster nodes running `etcd`. |
+
+---
+
+## 8. ISO Size Breakdown (`>1 GiB` Empirical Audit & `server-slim` Profile)
+
+Empirical measurements from `v0.14.3-iso` (`build-iso.yml` run `53275632897`) explain why both bootable hybrid ISOs exceed `1 GiB`:
+
+| Layer | Debian 13 (`trixie`) | Debian 14 (`forky`) | Notes |
+| --- | ---: | ---: | --- |
+| Base upstream `netinst` ISO | `794,820,608` B (`758 MiB`) | `985,661,440` B (`940 MiB`) | SquashFS + `.deb` pool are already XZ-compressed upstream |
+| `sparkve-nic-firmware` (`20261224`) | `~79 MiB` | `~79 MiB` | Includes Radeon/AMDGPU blobs alongside NIC/storage/CPU microcode |
+| `linux-image-7.3.11-sparkve-alsyundawy` | `~32 MiB` | `~32 MiB` | Bare-metal Dell `Rx1x`+/HPE `Gen7`+, UEFI FB/DRM, MBR/GPT/EFI |
+| `sparkve-hypervisor` `.deb` | `~10.6 MiB` | `~10.6 MiB` | Single static `sparkved`, `sparkved-helper`, `sparkve-cli` |
+| `linux-headers` + `openzfs` + `linux-libc-dev` | `~12.7 MiB` | `~12.7 MiB` | `9.5` + `1.7` + `1.5` MiB |
+| `xorriso` extraction / Joliet / overhead | `~194 MiB` | `~323 MiB` | Rebuilt ISO metadata & uncompressed installer structures |
+| **Final `.iso` / `.img`** | **`1,128,595,456` B** | **`1,442,840,576` B** | Hybrid BIOS/UEFI ISO & raw `dd`/BalenaEtcher disk image |
+| **`.iso.tar.xz` / `.img.xz` (`xz -9 -T0`)** | **`1,078,815,092` B (`-4.4%`)** | **`1,408,392,696` B (`-2.4%`)** | Marginal gain because base netinst is pre-compressed |
+
+Starting in `v0.15.0`, `.github/workflows/build-iso.yml` defaults `firmware_profile` to `server-slim` (omitting Radeon/AMDGPU desktop GPU blobs while retaining all server NIC, storage/HBA, CPU microcode, and `phanfw.bin` firmware; select `full-amd-gpu` when AMD GPU passthrough blobs are needed) and emits `iso-size-report.txt` alongside each build.

@@ -4,6 +4,38 @@ All notable changes to **SparkVE-HyperVisor** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.15.0] - 2027-01-02 (6-Char Case-Sensitive CAPTCHA + 10x/15m Lock, Xterm Snippets, VNC/SPICE Console & .vv, Official APT Repos, ISO Size Audit)
+
+### Added
+
+- **6-Character Case-Sensitive Mixed-Case/Digit CAPTCHA & 10x/15m Lockout (`backend-go/internal/captcha/`, `internal/api/auth.go`, `src/server/captcha.ts`, `server.ts`, `src/components/AuthGate.tsx`):**
+  - Switched both Go and TypeScript generators to a shared 23-character unambiguous alphabet (`ADEFHMNRT`, `adefhmnrt`, `34679`: zero `0/O/o`, `1/I/i/l/L`, `2/Z/z`, `5/S/s`, `8/B`, or `g/q`). Every challenge emits 2 uppercase, 2 lowercase, and 2 digits shuffled via CSPRNG Fisher-Yates inside a `240x64` vector `<path>` SVG (zero `<text>` tags).
+  - Enforced case-sensitive constant-time verification (`subtle.ConstantTimeCompare` / `timingSafeEqual`) with single-use consumption. Wrong answers clear and auto-regenerate the challenge in `AuthGate.tsx`.
+  - Added `captchaFailLimiter` (`10` wrong attempts, `15`-minute lock): attempts 1-9 return HTTP `400 INVALID_CAPTCHA` with `attemptsRemaining` (9 down to 1); attempt 10 locks the client IP with HTTP `429 CAPTCHA_LOCKED`, `Retry-After`, and `retryAfterSeconds` (~900s). `AuthGate.tsx` displays a live `MM:SS` countdown and disables submission until the timer expires.
+- **Server & Guest Console Upgrades (`src/utils/terminalSnippets.ts`, `src/components/TerminalView.tsx`, `src/components/InstancesView.tsx`, `backend-go/internal/console/ws_relay.go`, `internal/api/handlers_v090.go`):**
+  - Added `src/utils/terminalSnippets.ts` (42 built-in Linux and hypervisor snippets across 7 categories, adapted from `SparkleSFTP` conventions) with `zod`-validated `localStorage` persistence, CRUD, reset defaults, JSON export/import (256 KB / 200-item caps), and control-byte stripping.
+  - Added toggleable Snippets Drawer (search, category chips, Insert without Enter, Run with two-step confirm for mutating commands), font size `11-18px`, Copy, sanitized `.txt` Transcript Download, Fullscreen (`Escape` exits), session timer, Paste, and Reconnect to `TerminalView.tsx`.
+  - Added `Sec-WebSocket-Protocol: binary` negotiation in `ws_relay.go`, protocol-specific `SPARKVE_{SERIAL,VNC,SPICE}_TARGET` env resolution (falling back to `SPARKVE_CONSOLE_TARGET`), and `GET /api/instances/{id}/console/virt-viewer?kind=spice|vnc` (`vm:operate`, LF-only `.vv` INI attachment, CRLF/port/ID-traversal guards, fail-closed `503 CONSOLE_UNAVAILABLE` when unset).
+  - Upgraded `InstancesView.tsx` guest console to accessible `Serial (xterm.js WS)`, `VNC`, and `SPICE` tabs with real `@xterm/xterm` serial attachment, ticket check, and `.vv` download.
+- **Official Upstream APT Repository Setup (`deploy/installer/setup-official-repos.sh`, `install-sparkve-debian13.sh`):**
+  - Added `setup-official-repos.sh` (`--dry-run` default, `--apply`, `--codename`, `--ceph-release`, `--k8s-minor`, `--components ceph,docker,podman,vagrant,kubernetes`) covering official upstream repos for Ceph (`download.ceph.com`), Docker (`download.docker.com/linux/debian`), Podman (Debian native), Vagrant (`apt.releases.hashicorp.com`), and Kubernetes (`pkgs.k8s.io/core:/stable:/v1.33/deb/` with `apt-mark hold` and `etcd` conflict warning). Probes Ceph `dists/<codename>/Release` via `curl -fsI` before writing `ceph.list`.
+  - Added `--official-repos` flag (incompatible with `--offline`) to `install-sparkve-debian13.sh`.
+- **ISO Size Audit (`>1 GiB`) & Firmware Profiling (`.github/workflows/build-iso.yml`, `docs/DEPLOYMENT_GUIDE.md`):**
+  - Documented the exact byte breakdown behind the `>1 GiB` ISOs: upstream `debian-13.8.0-amd64-netinst.iso` is `794,820,608` B (`758 MiB`) and `debian-testing-amd64-netinst.iso` is `985,661,440` B (`940 MiB`), already XZ-compressed; `sparkve-nic-firmware` adds `79 MiB` (incl. Radeon/AMDGPU blobs), `linux-image` `32 MiB`, `sparkve-hypervisor` `10.6 MiB`, `linux-headers` `9.5 MiB`, `openzfs` `1.7 MiB`, and `linux-libc-dev` `1.5 MiB`.
+  - Added `firmware_profile: server-slim | full-amd-gpu` (default `server-slim`, keeping Dell `Rx1x`+ / HPE `Gen7`+ server NIC/storage/microcode firmware and `phanfw.bin`) plus `iso-size-report.txt` emission.
+- **OpenAPI, Parity & Release Scorecard:**
+  - Updated `docs/openapi.yaml` to `0.15.0` (`139` unique paths, `164` HTTP operations) adding `/api/instances/{id}/console/virt-viewer` and `429 CAPTCHA_LOCKED` documentation.
+  - Added `docs/dev/PRR_SCORECARD_v0.15.0.md` (preserving `v0.14.{0,1,2,3}.md` untouched). Deleted all `18` prior GitHub Actions runs (`REMAINING_RUNS=0`).
+
+### Fixed
+
+- **Cross-Track CAPTCHA Lockout Parity (`server.ts`, `src/components/AuthGate.tsx`):** Unified `retryAfterSeconds` field across Go and TypeScript `429 CAPTCHA_LOCKED` payloads (avoiding double-charging `loginLimiter` on invalid CAPTCHA) and updated `src/server/server.test.ts` to assert `6`-char CAPTCHA, `attemptsRemaining: 9`, `429 CAPTCHA_LOCKED` lockout, and fail-closed `503` on `/console/virt-viewer`.
+
+### Verified (`v0.15.0`)
+
+- **VM (`build-vm`):** `tsc --noEmit` (`0`), `npm test` (`44/44`), `vite build` (`1.78s`), `gofmt` (`ok`), `go vet ./...` (`0`), `go test -race -count=1` on `captcha`, `console`, `cluster`, `metrics`, `api`, `cmd/sparkve-cli` (`ok`), static zero-CGO `-tags embedui` binaries built (`sparkved` `25M`, `sparkved-helper` `7.1M`, `sparkve-cli v0.15.0` `7.0M`).
+- **Live Cluster (`node3 -> node2 -> node1`):** Rolled out `sparkved`, `sparkved-helper`, and `sparkve-cli v0.15.0` (`NEW_AA_DENIALS=0`, `FAILED_UNITS=0`, `HTTPS_HEALTH: healthy 0.15.0 7.3.11-sparkve-alsyundawy True`, `cache-control: no-store`, `CAPTCHA_LIVE: len=6 has_path=True has_text=False id_len=32`, `VV_UNAUTH=401`, `VV_AUDITOR=403`, `MUT_POST=403`).
+
 ## [0.14.3] — 2027-01-02 (Live Helper Executors, AppArmor Enforce Profiles, Host CLIs & 3-Node `7.3.11-sparkve-alsyundawy` Kernel Rollout)
 
 ### Added

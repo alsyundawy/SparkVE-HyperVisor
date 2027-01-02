@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # SparkVE-HyperVisor - Unattended Debian 13/14 Host Installer (INS-01 / INS-02 / B22 / G.1)
-# Usage: sudo ./install-sparkve-debian13.sh [--mode=standalone|cluster] [--offline] [--dry-run] [--sparkved PATH] [--helper PATH] [--cli PATH]
+# Usage: sudo ./install-sparkve-debian13.sh [--mode=standalone|cluster] [--offline] [--official-repos] [--dry-run] [--sparkved PATH] [--helper PATH] [--cli PATH]
 # Zero hardcoded secrets: operator configures TLS, DB, and secrets in /etc/sparkve/sparkved.env after install.
 set -Eeuo pipefail
 IFS=$'\n\t'
 
 DRY_RUN=0
 OFFLINE=0
+OFFICIAL_REPOS=0
 MODE="standalone"
 SPARKVED_BIN=""
 HELPER_BIN=""
@@ -61,6 +62,7 @@ Usage: install-sparkve-debian13.sh [options]
 Options:
   --mode=MODE           Deployment mode: standalone (default) or cluster
   --offline             Skip apt-get update (install only from local cache/repos)
+  --official-repos      Configure official upstream APT repos (Ceph/Docker/Vagrant/Kubernetes) via setup-official-repos.sh
   --dry-run             Print planned actions without modifying host state
   --sparkved PATH       Path to verified sparkved binary (optional checksum check via .sha256)
   --helper PATH         Path to verified sparkved-helper binary (optional; auto-detected next to --sparkved)
@@ -269,6 +271,10 @@ while [[ $# -gt 0 ]]; do
       OFFLINE=1
       shift
       ;;
+    --official-repos)
+      OFFICIAL_REPOS=1
+      shift
+      ;;
     --dry-run)
       DRY_RUN=1
       shift
@@ -321,6 +327,25 @@ if [[ -n "$HELPER_BIN" ]]; then
 fi
 if [[ -n "$CLI_BIN" ]]; then
   verify_binary "sparkve-cli" "$CLI_BIN"
+fi
+
+if [[ "$OFFICIAL_REPOS" -eq 1 && "$OFFLINE" -eq 1 ]]; then
+  die "--official-repos cannot be combined with --offline"
+fi
+
+if [[ "$OFFICIAL_REPOS" -eq 1 ]]; then
+  repo_script="$SCRIPT_DIR/setup-official-repos.sh"
+  if [[ -f "$repo_script" ]]; then
+    if [[ "$DRY_RUN" -eq 1 ]]; then
+      log "DRY-RUN: bash ${repo_script} --apply"
+      bash "$repo_script" --dry-run
+    else
+      log "Configuring official upstream APT repositories via ${repo_script}"
+      bash "$repo_script" --apply
+    fi
+  else
+    die "Official repository setup script not found: ${repo_script}"
+  fi
 fi
 
 log "Installing Debian 13/14 hypervisor prerequisites (mode=${MODE}, offline=${OFFLINE})"

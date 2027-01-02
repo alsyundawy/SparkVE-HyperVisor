@@ -1,11 +1,30 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { APP_VERSION_LABEL } from '../utils/version';
 import { Terminal, type IDisposable } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
 import { FitAddon } from '@xterm/addon-fit';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import type { TerminalDiagnosticResult } from '../types/sparkve';
+import {
+  SNIPPET_CATEGORIES,
+  addCustomSnippet,
+  deleteCustomSnippet,
+  exportSnippetsJson,
+  getAllSnippets,
+  importSnippetsJson,
+  loadCustomSnippets,
+  resetCustomSnippets,
+  updateCustomSnippet,
+  type SnippetDraft,
+  type TerminalSnippet,
+  type TerminalSnippetCategory,
+  type TerminalSnippetRisk,
+} from '../utils/terminalSnippets';
 import { RibbonBanner } from './RibbonKpiCard';
+
+const MIN_FONT_SIZE = 11;
+const MAX_FONT_SIZE = 18;
+const DEFAULT_FONT_SIZE = 13;
 
 function stripControlSequences(input: string): string {
   // Remove ANSI/OSC/C0/C1 control bytes before printing server messages inside xterm.
@@ -17,6 +36,62 @@ function stripControlSequences(input: string): string {
     }
   }
   return out;
+}
+
+function sanitizeTranscript(input: string): string {
+  // Strip C0/C1 control bytes while keeping LF (\n) for readable .txt downloads.
+  let out = '';
+  for (let i = 0; i < input.length; i++) {
+    const code = input.charCodeAt(i);
+    if (code === 0x0a) {
+      out += '\n';
+      continue;
+    }
+    if (code === 0x09 || (code >= 0x20 && code !== 0x7f && (code < 0x80 || code > 0x9f))) {
+      out += input[i];
+    }
+  }
+  return out;
+}
+
+function sanitizeClipboardPaste(input: string): string {
+  let out = '';
+  for (let i = 0; i < input.length; i++) {
+    const code = input.charCodeAt(i);
+    if (code === 0x0d || code === 0x0a) {
+      out += '\r';
+      continue;
+    }
+    if (code === 0x09 || (code >= 0x20 && code !== 0x7f)) {
+      out += input[i];
+    }
+  }
+  return out;
+}
+
+function readTerminalBufferText(term: Terminal, selectionOnly: boolean): string {
+  if (selectionOnly) {
+    const sel = term.getSelection();
+    if (sel) return sel;
+  }
+  const buf = term.buffer.active;
+  const lines: string[] = [];
+  for (let i = 0; i < buf.length; i++) {
+    const line = buf.getLine(i);
+    if (line) lines.push(line.translateToString(true));
+  }
+  return lines.join('\n').trimEnd();
+}
+
+function formatElapsed(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds));
+  const hrs = Math.floor(s / 3600);
+  const mins = Math.floor((s % 3600) / 60);
+  const secs = s % 60;
+  if (hrs > 0) {
+    return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  }
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
 interface TerminalViewProps {
@@ -44,14 +119,10 @@ type PtyConnectionState = 'DISCONNECTED' | 'CONNECTING' | 'CONNECTED' | 'UNAVAIL
 type TerminalTab = 'pty' | 'diagnostics';
 
 const STATUS_BADGE_CLASSES: Record<PtyConnectionState, string> = {
-  CONNECTED:
-    'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/35',
-  CONNECTING:
-    'bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/35',
-  DISCONNECTED:
-    'bg-slate-500/15 text-slate-700 dark:text-slate-300 border-slate-500/30',
-  UNAVAILABLE:
-    'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/35',
+  CONNECTED: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/35',
+  CONNECTING: 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/35',
+  DISCONNECTED: 'bg-slate-500/15 text-slate-700 dark:text-slate-300 border-slate-500/30',
+  UNAVAILABLE: 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/35',
 };
 
 const STATUS_DOT_CLASSES: Record<PtyConnectionState, string> = {
@@ -82,6 +153,28 @@ export function TerminalView({ apiFetch }: TerminalViewProps) {
   const [ptyState, setPtyState] = useState<PtyConnectionState>('DISCONNECTED');
   const [ptyNotice, setPtyNotice] = useState('');
   const [dims, setDims] = useState<{ cols: number; rows: number } | null>(null);
+  const [fontSize, setFontSize] = useState(DEFAULT_FONT_SIZE);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [connectedAtMs, setConnectedAtMs] = useState<number | null>(null);
+  const [elapsedSec, setElapsedSec] = useState(0);
+  const [actionToast, setActionToast] = useState('');
+
+  // Snippets library state
+  const [snippetsOpen, setSnippetsOpen] = useState(false);
+  const [customSnippets, setCustomSnippets] = useState<TerminalSnippet[]>(() => loadCustomSnippets());
+  const [snippetQuery, setSnippetQuery] = useState('');
+  const [snippetCategory, setSnippetCategory] = useState<'All' | TerminalSnippetCategory>('All');
+  const [confirmRunId, setConfirmRunId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [snippetNotice, setSnippetNotice] = useState<{ ok: boolean; message: string } | null>(null);
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [draftTitle, setDraftTitle] = useState('');
+  const [draftCommand, setDraftCommand] = useState('');
+  const [draftCategory, setDraftCategory] = useState<TerminalSnippetCategory>('System & Kernel');
+  const [draftDescription, setDraftDescription] = useState('');
+  const [draftRisk, setDraftRisk] = useState<TerminalSnippetRisk>('read-only');
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const termRef = useRef<Terminal | null>(null);
@@ -89,11 +182,22 @@ export function TerminalView({ apiFetch }: TerminalViewProps) {
   const wsRef = useRef<WebSocket | null>(null);
   const mountedRef = useRef(true);
   const connectSeqRef = useRef(0);
+  const importInputRef = useRef<HTMLInputElement | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  const showToast = useCallback((message: string) => {
+    setActionToast(message);
+    if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => {
+      if (mountedRef.current) setActionToast('');
+    }, 3000);
+  }, []);
 
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
     };
   }, []);
 
@@ -115,6 +219,20 @@ export function TerminalView({ apiFetch }: TerminalViewProps) {
       active = false;
     };
   }, [apiFetch]);
+
+  // Live elapsed session timer while connected
+  useEffect(() => {
+    if (ptyState !== 'CONNECTED' || connectedAtMs === null) {
+      setElapsedSec(0);
+      return;
+    }
+    const tick = () => {
+      setElapsedSec(Math.floor((Date.now() - connectedAtMs) / 1000));
+    };
+    tick();
+    const timer = window.setInterval(tick, 1000);
+    return () => window.clearInterval(timer);
+  }, [ptyState, connectedAtMs]);
 
   const sendResize = useCallback((cols: number, rows: number) => {
     const ws = wsRef.current;
@@ -138,6 +256,31 @@ export function TerminalView({ apiFetch }: TerminalViewProps) {
     }
   }, [sendResize]);
 
+  // Escape exits fullscreen cleanly
+  useEffect(() => {
+    if (!isFullscreen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsFullscreen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isFullscreen]);
+
+  // Refit terminal when fullscreen or snippet drawer layout changes
+  useEffect(() => {
+    if (activeTab !== 'pty') return;
+    const id = window.requestAnimationFrame(() => fitTerminal());
+    return () => window.cancelAnimationFrame(id);
+  }, [isFullscreen, snippetsOpen, activeTab, fitTerminal]);
+
+  // Sync font size dynamically with live xterm instance
+  useEffect(() => {
+    const term = termRef.current;
+    if (!term) return;
+    term.options.fontSize = fontSize;
+    fitTerminal();
+  }, [fontSize, fitTerminal]);
+
   const closeSocket = useCallback((nextState: PtyConnectionState = 'DISCONNECTED') => {
     const ws = wsRef.current;
     wsRef.current = null;
@@ -152,6 +295,7 @@ export function TerminalView({ apiFetch }: TerminalViewProps) {
     }
     if (mountedRef.current) {
       setPtyState(nextState);
+      setConnectedAtMs(null);
     }
   }, []);
 
@@ -165,7 +309,7 @@ export function TerminalView({ apiFetch }: TerminalViewProps) {
       cursorBlink: true,
       convertEol: false,
       scrollback: 5000,
-      fontSize: 13,
+      fontSize: DEFAULT_FONT_SIZE,
       fontFamily: '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace',
       theme: {
         background: '#070b12',
@@ -268,9 +412,7 @@ export function TerminalView({ apiFetch }: TerminalViewProps) {
       if (!mountedRef.current || connectSeqRef.current !== seq) return;
       const ticket = typeof ticketRes.ticket === 'string' ? ticketRes.ticket.trim() : '';
       if (!ticket) {
-        throw new Error(
-          ticketRes.reason ?? 'Server did not issue an interactive PTY ticket (503).',
-        );
+        throw new Error(ticketRes.reason ?? 'Server did not issue an interactive PTY ticket (503).');
       }
 
       const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -282,6 +424,7 @@ export function TerminalView({ apiFetch }: TerminalViewProps) {
       ws.onopen = () => {
         if (!mountedRef.current || wsRef.current !== ws || connectSeqRef.current !== seq) return;
         setPtyState('CONNECTED');
+        setConnectedAtMs(Date.now());
         setPtyNotice('');
         termRef.current?.writeln('\x1b[32m[+] WebSocket PTY connected.\x1b[0m');
         termRef.current?.focus();
@@ -305,11 +448,13 @@ export function TerminalView({ apiFetch }: TerminalViewProps) {
         setPtyNotice(msg);
         termRef.current?.writeln(`\r\n\x1b[31m[!] ${stripControlSequences(msg)}\x1b[0m`);
         setPtyState('UNAVAILABLE');
+        setConnectedAtMs(null);
       };
 
       ws.onclose = (ev: CloseEvent) => {
         if (!mountedRef.current || wsRef.current !== ws) return;
         wsRef.current = null;
+        setConnectedAtMs(null);
         const safeReason = ev.reason ? ` (${stripControlSequences(ev.reason)})` : '';
         if (ev.code !== 1000 && ev.code !== 1005) {
           setPtyNotice(`PTY connection closed (code ${ev.code})${safeReason}.`);
@@ -325,6 +470,7 @@ export function TerminalView({ apiFetch }: TerminalViewProps) {
       const msg = describeTicketError(err);
       setPtyNotice(msg);
       setPtyState('UNAVAILABLE');
+      setConnectedAtMs(null);
       termRef.current?.writeln(`\x1b[31m[!] ${stripControlSequences(msg)}\x1b[0m`);
     }
   };
@@ -337,6 +483,213 @@ export function TerminalView({ apiFetch }: TerminalViewProps) {
 
   const handleClearPty = () => {
     termRef.current?.clear();
+  };
+
+  const handleCopyTerminal = async () => {
+    const term = termRef.current;
+    if (!term) return;
+    const text = readTerminalBufferText(term, true);
+    if (!text) {
+      showToast('Terminal buffer is empty.');
+      return;
+    }
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(text);
+        showToast(term.hasSelection() ? 'Selection copied.' : 'Terminal buffer copied.');
+      } else {
+        showToast('Clipboard API unavailable in this browser context.');
+      }
+    } catch {
+      showToast('Clipboard copy blocked by browser permissions.');
+    }
+  };
+
+  const handlePasteClipboard = async () => {
+    const ws = wsRef.current;
+    if (!ws || ws.readyState !== WebSocket.OPEN) {
+      showToast('Connect PTY session before pasting.');
+      return;
+    }
+    try {
+      if (!navigator.clipboard || typeof navigator.clipboard.readText !== 'function') {
+        showToast('Clipboard paste unavailable — use Ctrl+Shift+V / Cmd+V.');
+        return;
+      }
+      const raw = await navigator.clipboard.readText();
+      const safe = sanitizeClipboardPaste(raw);
+      if (!safe) {
+        showToast('Clipboard is empty.');
+        return;
+      }
+      ws.send(safe);
+      termRef.current?.focus();
+      showToast('Pasted from clipboard.');
+    } catch {
+      showToast('Clipboard read denied — use Ctrl+Shift+V / Cmd+V directly.');
+    }
+  };
+
+  const handleDownloadTranscript = () => {
+    const term = termRef.current;
+    if (!term) return;
+    const raw = readTerminalBufferText(term, false);
+    const sanitized = sanitizeTranscript(raw);
+    const blob = new Blob([`${sanitized}\n`], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const stamp = new Date().toISOString().replaceAll(':', '-').slice(0, 19);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `sparkve-terminal-transcript-${stamp}.txt`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    showToast('Transcript downloaded.');
+  };
+
+  const sendSnippetToPty = useCallback(
+    (snippet: TerminalSnippet, execute: boolean) => {
+      const ws = wsRef.current;
+      if (!ws || ws.readyState !== WebSocket.OPEN) {
+        setSnippetNotice({
+          ok: false,
+          message: 'Connect an active PTY session before inserting or running snippets.',
+        });
+        return;
+      }
+      ws.send(execute ? `${snippet.command}\r` : snippet.command);
+      termRef.current?.focus();
+      setConfirmRunId(null);
+      setSnippetNotice({
+        ok: true,
+        message: execute
+          ? `Executed snippet "${snippet.title}".`
+          : `Inserted "${snippet.title}" (press Enter to run).`,
+      });
+    },
+    [],
+  );
+
+  const allSnippets = useMemo(() => getAllSnippets(customSnippets), [customSnippets]);
+  const filteredSnippets = useMemo(() => {
+    const q = snippetQuery.trim().toLowerCase();
+    return allSnippets.filter((s) => {
+      if (snippetCategory !== 'All' && s.category !== snippetCategory) return false;
+      if (!q) return true;
+      return (
+        s.title.toLowerCase().includes(q) ||
+        s.command.toLowerCase().includes(q) ||
+        s.category.toLowerCase().includes(q) ||
+        (s.description?.toLowerCase().includes(q) ?? false)
+      );
+    });
+  }, [allSnippets, snippetQuery, snippetCategory]);
+
+  const openNewSnippetForm = () => {
+    setEditingId(null);
+    setDraftTitle('');
+    setDraftCommand('');
+    setDraftCategory('System & Kernel');
+    setDraftDescription('');
+    setDraftRisk('read-only');
+    setEditorOpen(true);
+    setSnippetNotice(null);
+  };
+
+  const openEditSnippetForm = (snippet: TerminalSnippet) => {
+    setEditingId(snippet.id);
+    setDraftTitle(snippet.title);
+    setDraftCommand(snippet.command);
+    setDraftCategory(snippet.category);
+    setDraftDescription(snippet.description ?? '');
+    setDraftRisk(snippet.risk);
+    setEditorOpen(true);
+    setSnippetNotice(null);
+  };
+
+  const handleSaveSnippet = (e: FormEvent) => {
+    e.preventDefault();
+    const draft: SnippetDraft = {
+      title: draftTitle,
+      command: draftCommand,
+      category: draftCategory,
+      description: draftDescription,
+      risk: draftRisk,
+    };
+    const res = editingId
+      ? updateCustomSnippet(customSnippets, editingId, draft)
+      : addCustomSnippet(customSnippets, draft);
+    if (!res.ok) {
+      setSnippetNotice({ ok: false, message: res.error });
+      return;
+    }
+    setCustomSnippets(res.snippets);
+    setEditorOpen(false);
+    setEditingId(null);
+    setSnippetNotice({
+      ok: true,
+      message: editingId ? 'Updated custom snippet.' : 'Saved new custom snippet.',
+    });
+  };
+
+  const handleDeleteSnippet = (id: string) => {
+    setCustomSnippets(deleteCustomSnippet(customSnippets, id));
+    setConfirmDeleteId(null);
+    setSnippetNotice({ ok: true, message: 'Deleted custom snippet.' });
+  };
+
+  const handleExportSnippets = () => {
+    const includeBuiltIn = customSnippets.length === 0;
+    const json = exportSnippetsJson(customSnippets, includeBuiltIn);
+    const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'sparkve-terminal-snippets.json';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    setSnippetNotice({
+      ok: true,
+      message: includeBuiltIn
+        ? 'Exported built-in snippets catalog to JSON.'
+        : `Exported ${customSnippets.length} custom snippet(s) to JSON.`,
+    });
+  };
+
+  const handleImportSnippets = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (file.size > 256 * 1024) {
+      setSnippetNotice({ ok: false, message: 'Import file exceeds 256 KB limit.' });
+      return;
+    }
+    try {
+      const text = await file.text();
+      const res = importSnippetsJson(customSnippets, text);
+      if (!res.ok) {
+        setSnippetNotice({ ok: false, message: res.error });
+        return;
+      }
+      setCustomSnippets(res.snippets);
+      setSnippetNotice({
+        ok: true,
+        message: `Imported ${res.addedCount} snippet(s)${res.skippedCount > 0 ? ` (${res.skippedCount} skipped)` : ''}.`,
+      });
+    } catch {
+      setSnippetNotice({ ok: false, message: 'Unable to read import file.' });
+    }
+  };
+
+  const handleResetDefaults = () => {
+    setCustomSnippets(resetCustomSnippets());
+    setConfirmReset(false);
+    setEditorOpen(false);
+    setEditingId(null);
+    setSnippetNotice({ ok: true, message: 'Custom snippets cleared; restored built-in defaults.' });
   };
 
   const runDiagnostic = async (commandId: string) => {
@@ -359,7 +712,7 @@ export function TerminalView({ apiFetch }: TerminalViewProps) {
     <div className="space-y-5 min-w-0">
       <RibbonBanner
         title="Terminal & Diagnostic Console"
-        subtitle="Sandboxed sparkve PTY over xterm.js 6.0.0 WebSocket (SuperAdmin, non-root service shell) alongside allowlisted read-only host diagnostic probes."
+        subtitle="Sandboxed sparkve PTY over xterm.js 6.0.0 WebSocket (SuperAdmin, non-root service shell) with curated hypervisor snippets and allowlisted read-only host diagnostic probes."
         ribbon={activeTab === 'pty' ? 'PTY WS' : 'READ-ONLY'}
         tone={activeTab === 'pty' ? 'cyan' : 'slate'}
         icon={<i className="fa-solid fa-terminal text-base" aria-hidden="true" />}
@@ -451,69 +804,514 @@ export function TerminalView({ apiFetch }: TerminalViewProps) {
             </div>
           )}
 
-          <div className="rounded-xl border border-slate-800 bg-[#070b12] overflow-hidden shadow-lg min-w-0">
-            <div className="px-3 sm:px-4 py-2.5 bg-gradient-to-r from-slate-900 via-[#0f172a] to-slate-900 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 min-w-0">
-              <div className="flex flex-wrap items-center gap-2 min-w-0">
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-mono text-cyan-300">
-                  <i className="fa-solid fa-bolt text-[10px]" aria-hidden="true" />
-                  xterm.js 6.0.0
-                </span>
-                {dims && (
-                  <span className="px-2 py-0.5 rounded bg-slate-800 text-[10px] font-mono text-slate-300 tabular-nums">
-                    {dims.cols}×{dims.rows}
+          <div
+            className={
+              isFullscreen
+                ? 'fixed inset-0 z-50 bg-[#05080d] p-2 sm:p-3 flex flex-col min-w-0'
+                : `grid gap-3 min-w-0 ${snippetsOpen ? 'grid-cols-1 xl:grid-cols-[minmax(0,1fr)_360px]' : 'grid-cols-1'}`
+            }
+          >
+            <div
+              className={`rounded-xl border border-slate-800 bg-[#070b12] overflow-hidden shadow-lg min-w-0 flex flex-col ${isFullscreen ? 'flex-1' : ''}`}
+            >
+              <div className="px-2.5 sm:px-3.5 py-2 bg-gradient-to-r from-slate-900 via-[#0f172a] to-slate-900 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 min-w-0">
+                <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-mono text-cyan-300 whitespace-nowrap">
+                    <i className="fa-solid fa-bolt text-[10px]" aria-hidden="true" />
+                    xterm.js 6.0.0
                   </span>
-                )}
-                <span
-                  className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border text-[10px] font-mono font-semibold ${STATUS_BADGE_CLASSES[ptyState]}`}
-                >
-                  <span className={`w-1.5 h-1.5 rounded-full ${STATUS_DOT_CLASSES[ptyState]}`} aria-hidden="true" />
-                  {ptyState}
-                </span>
+                  {dims && (
+                    <span className="px-1.5 py-0.5 rounded bg-slate-800 text-[10px] font-mono text-slate-300 tabular-nums whitespace-nowrap">
+                      {dims.cols}×{dims.rows}
+                    </span>
+                  )}
+                  {ptyState === 'CONNECTED' && (
+                    <span
+                      aria-label="Session elapsed time"
+                      className="px-1.5 py-0.5 rounded bg-emerald-950/70 border border-emerald-500/35 text-[10px] font-mono text-emerald-300 tabular-nums whitespace-nowrap"
+                    >
+                      <i className="fa-regular fa-clock mr-1 text-[9px]" aria-hidden="true" />
+                      {formatElapsed(elapsedSec)}
+                    </span>
+                  )}
+                  <span
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-mono font-semibold whitespace-nowrap ${STATUS_BADGE_CLASSES[ptyState]}`}
+                  >
+                    <span className={`w-1.5 h-1.5 rounded-full ${STATUS_DOT_CLASSES[ptyState]}`} aria-hidden="true" />
+                    {ptyState}
+                  </span>
+                  {actionToast && (
+                    <span role="status" className="text-[10px] font-mono text-cyan-200 break-words">
+                      {actionToast}
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1 min-w-0">
+                  {ptyState === 'DISCONNECTED' || ptyState === 'UNAVAILABLE' ? (
+                    <button
+                      type="button"
+                      onClick={() => void handleConnect()}
+                      className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold rounded-md bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white cursor-pointer whitespace-nowrap"
+                    >
+                      <i className={`fa-solid ${ptyState === 'UNAVAILABLE' ? 'fa-rotate-right' : 'fa-plug'} text-[10px]`} aria-hidden="true" />
+                      {ptyState === 'UNAVAILABLE' ? 'Reconnect' : 'Connect'}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleDisconnect}
+                      className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium rounded-md border border-rose-500/50 bg-rose-950/40 text-rose-200 hover:bg-rose-900/50 cursor-pointer whitespace-nowrap"
+                    >
+                      <i className="fa-solid fa-power-off text-[10px]" aria-hidden="true" />
+                      Disconnect
+                    </button>
+                  )}
+
+                  <div className="inline-flex items-center rounded-md border border-slate-700 bg-slate-800/80 overflow-hidden" role="group" aria-label="Terminal font size">
+                    <button
+                      type="button"
+                      onClick={() => setFontSize((s) => Math.max(MIN_FONT_SIZE, s - 1))}
+                      disabled={fontSize <= MIN_FONT_SIZE}
+                      aria-label="Decrease font size"
+                      className="px-1.5 py-1 text-[11px] font-mono text-slate-200 hover:bg-slate-700 disabled:opacity-35 cursor-pointer"
+                    >
+                      A-
+                    </button>
+                    <span className="px-1 text-[10px] font-mono text-slate-300 tabular-nums border-x border-slate-700">
+                      {fontSize}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setFontSize((s) => Math.min(MAX_FONT_SIZE, s + 1))}
+                      disabled={fontSize >= MAX_FONT_SIZE}
+                      aria-label="Increase font size"
+                      className="px-1.5 py-1 text-[11px] font-mono text-slate-200 hover:bg-slate-700 disabled:opacity-35 cursor-pointer"
+                    >
+                      A+
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyTerminal()}
+                    title="Copy selection or full terminal buffer"
+                    aria-label="Copy selection or all"
+                    className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium rounded-md border border-slate-700 bg-slate-800/80 text-slate-200 hover:bg-slate-700 cursor-pointer whitespace-nowrap"
+                  >
+                    <i className="fa-regular fa-copy text-[10px]" aria-hidden="true" />
+                    <span className="hidden sm:inline">Copy</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handlePasteClipboard()}
+                    title="Paste from clipboard"
+                    aria-label="Paste from clipboard"
+                    className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium rounded-md border border-slate-700 bg-slate-800/80 text-slate-200 hover:bg-slate-700 cursor-pointer whitespace-nowrap"
+                  >
+                    <i className="fa-regular fa-clipboard text-[10px]" aria-hidden="true" />
+                    <span className="hidden sm:inline">Paste</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDownloadTranscript}
+                    title="Download sanitized .txt transcript"
+                    aria-label="Download transcript"
+                    className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium rounded-md border border-slate-700 bg-slate-800/80 text-slate-200 hover:bg-slate-700 cursor-pointer whitespace-nowrap"
+                  >
+                    <i className="fa-solid fa-download text-[10px]" aria-hidden="true" />
+                    <span className="hidden md:inline">Log</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleClearPty}
+                    aria-label="Clear terminal"
+                    className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium rounded-md border border-slate-700 bg-slate-800/80 text-slate-200 hover:bg-slate-700 cursor-pointer whitespace-nowrap"
+                  >
+                    <i className="fa-solid fa-trash-can text-[10px]" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={fitTerminal}
+                    aria-label="Fit terminal dimensions"
+                    title="Fit to container"
+                    className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium rounded-md border border-cyan-500/40 bg-cyan-950/40 text-cyan-200 hover:bg-cyan-900/50 cursor-pointer whitespace-nowrap"
+                  >
+                    <i className="fa-solid fa-up-right-and-down-left-from-center text-[10px]" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsFullscreen((prev) => !prev)}
+                    aria-label={isFullscreen ? 'Exit fullscreen' : 'Toggle fullscreen'}
+                    title={isFullscreen ? 'Exit fullscreen (Esc)' : 'Fullscreen'}
+                    className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium rounded-md border border-indigo-500/40 bg-indigo-950/40 text-indigo-200 hover:bg-indigo-900/50 cursor-pointer whitespace-nowrap"
+                  >
+                    <i className={`fa-solid ${isFullscreen ? 'fa-compress' : 'fa-expand'} text-[10px]`} aria-hidden="true" />
+                  </button>
+                  {!isFullscreen && (
+                    <button
+                      type="button"
+                      onClick={() => setSnippetsOpen((prev) => !prev)}
+                      aria-expanded={snippetsOpen}
+                      className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold rounded-md border cursor-pointer whitespace-nowrap ${
+                        snippetsOpen
+                          ? 'border-cyan-400/70 bg-cyan-500/20 text-cyan-100'
+                          : 'border-slate-700 bg-slate-800/80 text-slate-200 hover:bg-slate-700'
+                      }`}
+                    >
+                      <i className="fa-solid fa-book-bookmark text-[10px]" aria-hidden="true" />
+                      Snippets ({allSnippets.length})
+                    </button>
+                  )}
+                </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => void handleConnect()}
-                  disabled={ptyState === 'CONNECTING' || ptyState === 'CONNECTED'}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-md bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white disabled:opacity-45 cursor-pointer"
-                >
-                  <i className="fa-solid fa-plug text-[11px]" aria-hidden="true" />
-                  Connect
-                </button>
-                <button
-                  type="button"
-                  onClick={handleDisconnect}
-                  disabled={ptyState !== 'CONNECTED' && ptyState !== 'CONNECTING'}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md border border-rose-500/50 bg-rose-950/40 text-rose-200 hover:bg-rose-900/50 disabled:opacity-40 cursor-pointer"
-                >
-                  <i className="fa-solid fa-power-off text-[11px]" aria-hidden="true" />
-                  Disconnect
-                </button>
-                <button
-                  type="button"
-                  onClick={handleClearPty}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md border border-slate-700 bg-slate-800/80 text-slate-200 hover:bg-slate-700 cursor-pointer"
-                >
-                  <i className="fa-solid fa-trash-can text-[11px]" aria-hidden="true" />
-                  Clear
-                </button>
-                <button
-                  type="button"
-                  onClick={fitTerminal}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md border border-cyan-500/40 bg-cyan-950/40 text-cyan-200 hover:bg-cyan-900/50 cursor-pointer"
-                >
-                  <i className="fa-solid fa-expand text-[11px]" aria-hidden="true" />
-                  Fit
-                </button>
-              </div>
+              <div
+                ref={containerRef}
+                className={`sparkve-xterm-host w-full min-w-0 overflow-hidden bg-[#070b12] ${
+                  isFullscreen ? 'flex-1 min-h-0' : 'h-[clamp(240px,55dvh,540px)]'
+                }`}
+                aria-label="Sandboxed sparkve PTY terminal viewport"
+              />
             </div>
 
-            <div
-              ref={containerRef}
-              className="sparkve-xterm-host w-full min-w-0 h-[clamp(220px,55dvh,500px)] overflow-hidden bg-[#070b12]"
-              aria-label="Sandboxed sparkve PTY terminal viewport"
-            />
+            {!isFullscreen && snippetsOpen && (
+              <aside
+                aria-label="Terminal command snippets library"
+                className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#121922] flex flex-col min-w-0 max-h-[600px] overflow-hidden shadow-sm"
+              >
+                <div className="px-3.5 py-2.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 min-w-0">
+                  <div className="min-w-0">
+                    <h2 className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                      Command Snippets ({filteredSnippets.length}/{allSnippets.length})
+                    </h2>
+                    <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                      Custom entries stored in browser localStorage
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={openNewSnippetForm}
+                      className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold rounded-md bg-blue-600 text-white hover:bg-blue-700 cursor-pointer whitespace-nowrap"
+                    >
+                      <i className="fa-solid fa-plus text-[10px]" aria-hidden="true" />
+                      New
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleExportSnippets}
+                      title="Export JSON"
+                      aria-label="Export snippets JSON"
+                      className="px-2 py-1 text-[11px] rounded-md border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                    >
+                      <i className="fa-solid fa-file-export text-[10px]" aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => importInputRef.current?.click()}
+                      title="Import JSON"
+                      aria-label="Import snippets JSON"
+                      className="px-2 py-1 text-[11px] rounded-md border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                    >
+                      <i className="fa-solid fa-file-import text-[10px]" aria-hidden="true" />
+                    </button>
+                    <input
+                      ref={importInputRef}
+                      type="file"
+                      accept="application/json,.json"
+                      onChange={(e) => void handleImportSnippets(e)}
+                      className="hidden"
+                      aria-hidden="true"
+                    />
+                  </div>
+                </div>
+
+                <div className="p-3 space-y-2 border-b border-slate-200 dark:border-slate-800 min-w-0">
+                  <input
+                    type="search"
+                    value={snippetQuery}
+                    onChange={(e) => setSnippetQuery(e.target.value)}
+                    placeholder="Search title, command, category…"
+                    aria-label="Search terminal snippets"
+                    className="w-full min-w-0 px-2.5 py-1.5 text-xs rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B1016] text-slate-900 dark:text-slate-100"
+                  />
+                  <div className="flex flex-wrap gap-1">
+                    {(['All', ...SNIPPET_CATEGORIES] as const).map((cat) => (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => setSnippetCategory(cat)}
+                        className={`px-2 py-0.5 text-[10px] font-medium rounded-full border cursor-pointer whitespace-nowrap ${
+                          snippetCategory === cat
+                            ? 'border-cyan-500 bg-cyan-500/15 text-cyan-700 dark:text-cyan-300'
+                            : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        {cat}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-[10px]">
+                    <span className="text-slate-500 dark:text-slate-400">
+                      {customSnippets.length} custom
+                    </span>
+                    {confirmReset ? (
+                      <span className="inline-flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={handleResetDefaults}
+                          className="px-1.5 py-0.5 rounded bg-rose-600 text-white font-semibold cursor-pointer"
+                        >
+                          Confirm Reset
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmReset(false)}
+                          className="px-1.5 py-0.5 rounded border border-slate-300 dark:border-slate-700 cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={customSnippets.length === 0}
+                        onClick={() => setConfirmReset(true)}
+                        className="text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 disabled:opacity-35 cursor-pointer"
+                      >
+                        Reset Defaults
+                      </button>
+                    )}
+                  </div>
+                  {snippetNotice && (
+                    <p
+                      role={snippetNotice.ok ? 'status' : 'alert'}
+                      className={`text-[11px] break-words ${
+                        snippetNotice.ok
+                          ? 'text-emerald-700 dark:text-emerald-300'
+                          : 'text-rose-700 dark:text-rose-300'
+                      }`}
+                    >
+                      {snippetNotice.message}
+                    </p>
+                  )}
+                </div>
+
+                {editorOpen && (
+                  <form
+                    onSubmit={handleSaveSnippet}
+                    className="p-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0B1016] space-y-2 min-w-0"
+                  >
+                    <div className="text-[11px] font-semibold text-slate-900 dark:text-slate-100">
+                      {editingId ? 'Edit Custom Snippet' : 'New Custom Snippet'}
+                    </div>
+                    <input
+                      type="text"
+                      required
+                      maxLength={80}
+                      value={draftTitle}
+                      onChange={(e) => setDraftTitle(e.target.value)}
+                      placeholder="Snippet title"
+                      aria-label="Snippet title"
+                      className="w-full min-w-0 px-2.5 py-1.5 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#121922]"
+                    />
+                    <input
+                      type="text"
+                      required
+                      maxLength={1024}
+                      value={draftCommand}
+                      onChange={(e) => setDraftCommand(e.target.value)}
+                      placeholder="Command (single line)"
+                      aria-label="Snippet command"
+                      className="w-full min-w-0 px-2.5 py-1.5 text-xs font-mono rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#121922]"
+                    />
+                    <div className="grid grid-cols-2 gap-1.5 min-w-0">
+                      <select
+                        value={draftCategory}
+                        onChange={(e) => setDraftCategory(e.target.value as TerminalSnippetCategory)}
+                        aria-label="Snippet category"
+                        className="w-full min-w-0 px-2 py-1 text-[11px] rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#121922]"
+                      >
+                        {SNIPPET_CATEGORIES.map((cat) => (
+                          <option key={cat} value={cat}>
+                            {cat}
+                          </option>
+                        ))}
+                      </select>
+                      <select
+                        value={draftRisk}
+                        onChange={(e) => setDraftRisk(e.target.value as TerminalSnippetRisk)}
+                        aria-label="Snippet risk level"
+                        className="w-full min-w-0 px-2 py-1 text-[11px] rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#121922]"
+                      >
+                        <option value="read-only">read-only</option>
+                        <option value="mutating">mutating</option>
+                      </select>
+                    </div>
+                    <input
+                      type="text"
+                      maxLength={240}
+                      value={draftDescription}
+                      onChange={(e) => setDraftDescription(e.target.value)}
+                      placeholder="Optional description"
+                      aria-label="Snippet description"
+                      className="w-full min-w-0 px-2.5 py-1 text-[11px] rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#121922]"
+                    />
+                    <div className="flex items-center justify-end gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditorOpen(false);
+                          setEditingId(null);
+                        }}
+                        className="px-2.5 py-1 text-[11px] rounded border border-slate-300 dark:border-slate-700 cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        className="px-2.5 py-1 text-[11px] font-semibold rounded bg-blue-600 text-white hover:bg-blue-700 cursor-pointer"
+                      >
+                        {editingId ? 'Update' : 'Save'}
+                      </button>
+                    </div>
+                  </form>
+                )}
+
+                <div className="flex-1 overflow-y-auto divide-y divide-slate-200 dark:divide-slate-800/80 min-w-0">
+                  {filteredSnippets.length === 0 ? (
+                    <div className="px-4 py-8 text-center text-xs text-slate-500 dark:text-slate-400">
+                      No snippets match your search.
+                    </div>
+                  ) : (
+                    filteredSnippets.map((snippet) => (
+                      <div key={snippet.id} className="p-3 space-y-1.5 min-w-0">
+                        <div className="flex flex-wrap items-center justify-between gap-1.5 min-w-0">
+                          <span className="text-xs font-semibold text-slate-900 dark:text-slate-100 break-words min-w-0">
+                            {snippet.title}
+                          </span>
+                          <div className="flex items-center gap-1 shrink-0">
+                            {!snippet.builtIn && (
+                              <span className="px-1.5 py-0.5 rounded text-[9px] font-mono bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-500/25">
+                                custom
+                              </span>
+                            )}
+                            <span
+                              className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-semibold border ${
+                                snippet.risk === 'mutating'
+                                  ? 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/35'
+                                  : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+                              }`}
+                            >
+                              {snippet.risk}
+                            </span>
+                          </div>
+                        </div>
+
+                        <code className="block px-2 py-1 rounded bg-slate-100 dark:bg-[#070b12] text-[10px] font-mono text-slate-800 dark:text-cyan-200 break-all">
+                          {snippet.command}
+                        </code>
+
+                        {snippet.description && (
+                          <p className="text-[10px] text-slate-500 dark:text-slate-400 break-words">
+                            {snippet.description}
+                          </p>
+                        )}
+
+                        <div className="flex flex-wrap items-center justify-between gap-1.5 pt-0.5">
+                          <div className="flex flex-wrap items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => sendSnippetToPty(snippet, false)}
+                              className="px-2 py-0.5 text-[10px] font-medium rounded border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                            >
+                              Insert
+                            </button>
+                            {confirmRunId === snippet.id ? (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => sendSnippetToPty(snippet, true)}
+                                  className="px-2 py-0.5 text-[10px] font-semibold rounded bg-amber-600 text-white hover:bg-amber-700 cursor-pointer"
+                                >
+                                  Confirm Run
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmRunId(null)}
+                                  className="px-2 py-0.5 text-[10px] rounded border border-slate-300 dark:border-slate-700 cursor-pointer"
+                                >
+                                  Cancel
+                                </button>
+                              </>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (snippet.risk === 'mutating') {
+                                    setConfirmRunId(snippet.id);
+                                  } else {
+                                    sendSnippetToPty(snippet, true);
+                                  }
+                                }}
+                                className={`px-2 py-0.5 text-[10px] font-semibold rounded cursor-pointer ${
+                                  snippet.risk === 'mutating'
+                                    ? 'bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-500/40 hover:bg-amber-500/30'
+                                    : 'bg-emerald-600 text-white hover:bg-emerald-700'
+                                }`}
+                              >
+                                Run
+                              </button>
+                            )}
+                          </div>
+
+                          {!snippet.builtIn && (
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => openEditSnippetForm(snippet)}
+                                aria-label={`Edit snippet ${snippet.title}`}
+                                className="px-1.5 py-0.5 text-[10px] rounded text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                              >
+                                Edit
+                              </button>
+                              {confirmDeleteId === snippet.id ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteSnippet(snippet.id)}
+                                    className="px-1.5 py-0.5 text-[10px] font-semibold rounded bg-rose-600 text-white cursor-pointer"
+                                  >
+                                    Delete?
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeleteId(null)}
+                                    className="px-1.5 py-0.5 text-[10px] rounded border border-slate-300 dark:border-slate-700 cursor-pointer"
+                                  >
+                                    No
+                                  </button>
+                                </>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteId(snippet.id)}
+                                  aria-label={`Delete snippet ${snippet.title}`}
+                                  className="px-1.5 py-0.5 text-[10px] rounded text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
+                                >
+                                  Delete
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </aside>
+            )}
           </div>
 
           <p className="text-[11px] text-slate-600 dark:text-slate-400 break-words">

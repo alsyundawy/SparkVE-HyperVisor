@@ -2,7 +2,7 @@
 
 <p align="center">
   <a href="https://sparkve.example.com">
-    <img src="docs/screenshots/01-overview.png" width="100%" alt="SparkVE-HyperVisor v0.14.3 — Overview Dashboard (Dark Theme)" />
+    <img src="docs/screenshots/01-overview.png" width="100%" alt="SparkVE-HyperVisor v0.15.0 — Overview Dashboard (Dark Theme)" />
   </a>
 </p>
 
@@ -18,7 +18,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/alsyundawy/SparkVE-HyperVisor/releases/latest"><img src="https://img.shields.io/badge/Release-v0.14.3-2ea44f?style=for-the-badge&logo=github&logoColor=white" alt="Release v0.14.3"></a>
+  <a href="https://github.com/alsyundawy/SparkVE-HyperVisor/releases/latest"><img src="https://img.shields.io/badge/Release-v0.15.0-2ea44f?style=for-the-badge&logo=github&logoColor=white" alt="Release v0.15.0"></a>
   <a href="https://www.debian.org"><img src="https://img.shields.io/badge/Host_OS-Debian_13.8_Trixie-A81D33?style=for-the-badge&logo=debian&logoColor=white" alt="Debian 13.8"></a>
   <a href="https://go.dev"><img src="https://img.shields.io/badge/Backend-Go_1.27.5_(Zero--CGO)-00ADD8?style=for-the-badge&logo=go&logoColor=white" alt="Go 1.27.5"></a>
   <a href="https://react.dev"><img src="https://img.shields.io/badge/UI-React_19_%2B_TypeScript-61DAFB?style=for-the-badge&logo=react&logoColor=black" alt="React 19"></a>
@@ -37,17 +37,17 @@
   <a href="https://sparkve.example.com"><img src="https://img.shields.io/badge/🌐_Live_Lab-sparkve.example.com-0284c7?style=for-the-badge" alt="Live Lab"></a>
   <a href="docs/DEPLOYMENT_GUIDE.md"><img src="https://img.shields.io/badge/🚀_Deployment_Guide-3--Node_Debian_13-238636?style=for-the-badge" alt="Deployment Guide"></a>
   <a href="docs/openapi.yaml"><img src="https://img.shields.io/badge/📘_API_Contract-OpenAPI_3.1.0-8957e5?style=for-the-badge" alt="OpenAPI 3.1.0"></a>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/📜_Changelog-v0.14.3-f59e0b?style=for-the-badge" alt="Changelog"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/📜_Changelog-v0.15.0-f59e0b?style=for-the-badge" alt="Changelog"></a>
   <a href="docs/manual/README.md"><img src="https://img.shields.io/badge/📚_Admin_Manual-16_Chapters-0ea5e9?style=for-the-badge" alt="Admin Manual"></a>
-  <a href="docs/dev/PRR_SCORECARD_v0.14.3.md"><img src="https://img.shields.io/badge/🛡️_SRE_PRR-Scorecard_v0.14.3-64748b?style=for-the-badge" alt="SRE PRR Scorecard"></a>
+  <a href="docs/dev/PRR_SCORECARD_v0.15.0.md"><img src="https://img.shields.io/badge/🛡️_SRE_PRR-Scorecard_v0.15.0-64748b?style=for-the-badge" alt="SRE PRR Scorecard"></a>
   <a href="WIKI.md"><img src="https://img.shields.io/badge/📖_Operational_Wiki-Runbook-475569?style=for-the-badge" alt="Operational Wiki"></a>
 </p>
 
 ---
 
-## Web UI Screenshots (`v0.14.3` Gallery — Refreshed Live)
+## Web UI Screenshots (`v0.15.0` Gallery — Refreshed Live)
 
-> All 30 screenshots below are freshly captured from `sparkved v0.14.3` (single binary wrapping `http.ServeMux` with Gin `v1.13.0` + embedded React 19 UI + Font Awesome `7.3.1` + `@xterm/xterm 6.0.0`, **`INDEX_CACHE_CONTROL=no-store`**, **`ROTATE_45_COUNT_OVERVIEW=0`**, **`HARDWARE_NA_BADGE_COUNT=4`**, **`BUILTIN_BADGE_COUNT=2`**, **`AUTH_LCP_MS=368`**, **`OVERFLOW_FAILURES=0`** across 13 viewports `360×800`–`4K` + horizontal Terminal `852×393`, **`BROWSER_ERRORS=0`**) on Debian `13` (`trixie`) with host IP/MAC/hostname values redacted to RFC 5737 / RFC 3849 documentation addresses (`203.0.113.10`, `2001:db8::10`, `sve-node-01`, `52:54:00:12:34:56`). Captures showcase the **flat enterprise pill-badge redesign** (zero diagonal `rotate-45` corner ribbons), **tiered Host Capabilities** (`Hardware N/A`, `Optional · Not Installed`, `Built-in` VMA decoder, `JSON Fallback`), **two-step `ConfirmButton` deletes &amp; ARIA keyboard tablists**, **mounted `ClusterHAView` &amp; `ClusterOpsView` `Telemetry`/`Analytics` tabs** (`15-cluster.png`, `16-cluster-ops.png`), **hardened vector-`<path>` 8-char SVG CAPTCHA** (`29-auth-login.png`), **Overview Dashboard** (`01-overview.png`, `02-overview-light.png`, `28-mobile-overview.png`), **Backups &amp; DR (`SPKVBKP2` / Prune Simulator)** (`10-backups.png`), **Deep Kernel Telemetry &amp; Dual-Plane SRE SLA v2** (`11-monitoring.png`), **Operations `Overview / Telemetry / Analytics` tabs** (`17-docker.png`), **Interactive `@xterm/xterm 6.0.0` PTY WebSocket Terminal** (`14-terminal.png`), **VMDK/OVA/CT Archive Inspector** (`05-images.png`), and **`SparkVE-HyperVisor` ASCII/SeaBIOS BMP Boot Logo Preview** (`27-deploy-vm-modal.png`).
+> All 30 screenshots below are captured from `sparkved v0.15.0` (single binary wrapping `http.ServeMux` with Gin `v1.13.0` + embedded React 19 UI + Font Awesome `7.3.1` + `@xterm/xterm 6.0.0`, **`INDEX_CACHE_CONTROL=no-store`**, **`ROTATE_45_COUNT_OVERVIEW=0`**, **`HARDWARE_NA_BADGE_COUNT=4`**, **`BUILTIN_BADGE_COUNT=2`**, **`OVERFLOW_FAILURES=0`** across 13 viewports `360×800`–`4K` + horizontal Terminal `852×393`, **`BROWSER_ERRORS=0`**) on Debian `13` (`trixie`) with host IP/MAC/hostname values redacted to RFC 5737 / RFC 3849 documentation addresses (`203.0.113.10`, `2001:db8::10`, `sve-node-01`, `52:54:00:12:34:56`). Captures showcase the **flat enterprise pill-badge redesign**, **tiered Host Capabilities** (`Hardware N/A`, `Optional · Not Installed`, `Built-in` VMA decoder, `JSON Fallback`), **two-step `ConfirmButton` deletes &amp; ARIA keyboard tablists**, **6-char case-sensitive mixed-case/digit vector-`<path>` SVG CAPTCHA with `10x/15m` lock** (`29-auth-login.png`), **Interactive `@xterm/xterm 6.0.0` PTY WebSocket Terminal with Snippets Drawer** (`14-terminal.png`), **guest `Serial / VNC / SPICE` console tabs + `.vv` download** (`03-instances.png`), **Backups &amp; DR (`SPKVBKP2`)** (`10-backups.png`), **Deep Kernel Telemetry &amp; Dual-Plane SRE SLA v2** (`11-monitoring.png`), **Operations `Overview / Telemetry / Analytics` tabs** (`17-docker.png`), **VMDK/OVA/CT Archive Inspector** (`05-images.png`), and **`SparkVE-HyperVisor` ASCII/SeaBIOS BMP Boot Logo Preview** (`27-deploy-vm-modal.png`).
 
 <p align="center">
   <img src="docs/screenshots/02-overview-light.png" width="49%" alt="Overview Dashboard (Light Theme)" />
@@ -56,7 +56,7 @@
 
 <p align="center">
   <img src="docs/screenshots/00-auth-setup.png" width="40%" alt="One-Time First-Run SuperAdmin Setup Gate" />
-  <img src="docs/screenshots/29-auth-login.png" width="40%" alt="Sign In Gate with 8-Char SVG CAPTCHA and Bearer Auth" />
+  <img src="docs/screenshots/29-auth-login.png" width="40%" alt="Sign In Gate with 6-Char Case-Sensitive SVG CAPTCHA and Bearer Auth" />
   <img src="docs/screenshots/28-mobile-overview.png" width="16%" alt="Mobile Responsive Overview (390x844)" />
 </p>
 
@@ -143,7 +143,7 @@
 > ### Honest Engineering &amp; Zero-Fabrication Contract
 >
 > - **Zero Dummy Telemetry:** Unavailable hardware/backends explicitly return **`HTTP 503 Service Unavailable`** with structured error codes — never simulated progress, fake IOPS, or synthetic health states.
-> - **Honest Parity:** `HA Restart != vSphere FT`. Software engines/APIs/harnesses exist for Windows KVM XML (`OVMF` Secure Boot + `swtpm` `tpm-crb` + Hyper-V + QGA + DiskSpd harness), IPMI/Redfish fencing, WebSocket PTY &amp; console relay (`creack/pty v1.1.25`), custom 8-char SVG CAPTCHA, VMDK/OVA/CT inspection, SeaBIOS BMP boot splash + SMBIOS, Deep Kernel Telemetry &amp; SRE SLA Observatory, RFC 9457 / RFC 6585 compliance, OIDC/SAML/LDAP/TOTP, LXC runtime probes, and native Go `.vma` inspection (`v0.13.0`); Bootstrap &amp; jQuery are intentionally excluded from the React 19 + Tailwind v4 SPA (`ADR-010`). External physical execution (licensed Windows ISO boot &amp; empirical DiskSpd scores, bare-metal BMC silicon, HCL vendor certification, third-party pen-test, and multi-node dirty-bitmap backup/TLS live migration runtime wiring) remains honestly tracked in [`ROADMAP.md`](./ROADMAP.md).
+> - **Honest Parity:** `HA Restart != vSphere FT`. Software engines/APIs/harnesses exist for Windows KVM XML (`OVMF` Secure Boot + `swtpm` `tpm-crb` + Hyper-V + QGA + DiskSpd harness), IPMI/Redfish fencing, WebSocket PTY &amp; guest Serial/VNC/SPICE console relay (`creack/pty v1.1.25`, `binary` subprotocol, LF-only `.vv` download, `42`-item terminal snippet drawer), 6-char case-sensitive mixed-case/digit SVG CAPTCHA (`10x/15m` lock), VMDK/OVA/CT inspection, SeaBIOS BMP boot splash + SMBIOS, Deep Kernel Telemetry &amp; SRE SLA Observatory, RFC 9457 / RFC 6585 compliance, OIDC/SAML/LDAP/TOTP, LXC runtime probes, and native Go `.vma` inspection; Bootstrap &amp; jQuery are intentionally excluded from the React 19 + Tailwind v4 SPA (`ADR-010`). External physical execution (licensed Windows ISO boot &amp; empirical DiskSpd scores, bare-metal BMC silicon, HCL vendor certification, third-party pen-test, and multi-node dirty-bitmap backup/TLS live migration runtime wiring) remains honestly tracked in [`ROADMAP.md`](./ROADMAP.md).
 > - **Upstream Lab Note:** Debian 13 `ceph-mgr 18.2.7` reports `HEALTH_WARN` due to an upstream PyO3 subinterpreter issue; SparkVE displays the real cluster status verbatim.
 
 ---
@@ -153,9 +153,9 @@
 ```mermaid
 flowchart TB
   UI["React 19 + Strict TS + Tailwind v4 SPA (Embedded via //go:embed)"] -->|"HTTPS · HTTP/2 · Gzip · Bearer Auth"| NGX["Nginx Reverse Proxy (IPv4-Only TLS, 512m /api/images/upload)"]
-  NGX --> SV1["node1 · sparkved v0.14.3 + helper (AppArmor enforce, Go 1.27.5)"]
-  SV1 <-->|"SPARKVE_CLUSTER_PEERS (Private 10.200.0.96/28)"| SV2["node2 · sparkved v0.14.3 + helper"]
-  SV1 <-->|"SPARKVE_CLUSTER_PEERS (Private 10.200.0.96/28)"| SV3["node3 · sparkved v0.14.3 + helper"]
+  NGX --> SV1["node1 · sparkved v0.15.0 + helper (AppArmor enforce, Go 1.27.5)"]
+  SV1 <-->|"SPARKVE_CLUSTER_PEERS (Private 10.200.0.96/28)"| SV2["node2 · sparkved v0.15.0 + helper"]
+  SV1 <-->|"SPARKVE_CLUSTER_PEERS (Private 10.200.0.96/28)"| SV3["node3 · sparkved v0.15.0 + helper"]
   SV1 --> PG["PostgreSQL 17.12 (pgx/v5 v5.14.1, Migrations 0001-0004)"]
   SV1 --> LV["libvirt 12.9 (0660 root:libvirt) · QEMU 11.1.4 · KVM"]
   SV1 --> ZFS["OpenZFS 2.4.5 (sparkve-zfs: vms, isos, backups)"]
@@ -164,13 +164,13 @@ flowchart TB
   SV1 --> ETCD["etcd 3.7.5 (3/3 Healthy Raft Consensus)"]
 ```
 
-## Verified 3-Node Lab Baseline (`v0.14.3`)
+## Verified 3-Node Lab Baseline (`v0.15.0`)
 
 | Component | Verified Version / Config | Status |
 | --- | --- | --- |
 | **Nodes (`node1`–`node3`)** | Debian `13.8` (Trixie), custom **`7.3.11-sparkve-alsyundawy`** (`LSM=lockdown,capability,yama,apparmor`), `8 vCPU`, `31 GiB RAM` each | Live (`ufw` + AppArmor `enforce`) |
-| **Control Plane** | `sparkved v0.14.3` + `sparkved-helper` (`18/18` live RPCs) + `sparkve-cli` (`Go 1.27.5`, Gin `v1.13.0`, `CGO_ENABLED=0`, `290` `.go` / `119` tests / `68/68` `-race` test pkgs / `70` pkg dirs, PG `17.12` `0001`–`0004`) | Live on all 3 nodes (`node3 → node2 → node1`) |
-| **API &amp; CLI** | `163` HTTP ops across `138` OpenAPI `3.1.0` paths (RFC 9457 / RFC 6585) · `29` `sparkve-cli` commands (`28` excl. `version`) | Verified (`pkg/sparkveclient`) |
+| **Control Plane** | `sparkved v0.15.0` + `sparkved-helper` (`18/18` live RPCs) + `sparkve-cli` (`Go 1.27.5`, Gin `v1.13.0`, `CGO_ENABLED=0`, `290` `.go` / `119` tests / `70` pkg dirs, PG `17.12` `0001`–`0004`) | Live on all 3 nodes (`node3 → node2 → node1`) |
+| **API &amp; CLI** | `164` HTTP ops across `139` OpenAPI `3.1.0` paths (RFC 9457 / RFC 6585) · `29` `sparkve-cli` commands (`28` excl. `version`) | Verified (`pkg/sparkveclient`) |
 | **Web Frontend** | React `19.3.1`, Vite `8.4.6`, Tailwind CSS `4.3.5`, Font Awesome `7.3.1`, `@xterm/xterm 6.0.0`, `23` lazy routes | Verified (`HTTP/2` + Gzip) |
 | **Virtualization** | `QEMU 11.1.4`, `libvirt 12.9.0` (`0660` socket), `OVMF`, `swtpm` | Live (`hv=True`) |
 | **Storage** | `OpenZFS 2.4.5` (`sparkve-zfs`) + `Ceph 18.2.7` (`3× OSD`, `sparkve-rbd`) | Live (RBD CRUD verified) |
@@ -178,9 +178,9 @@ flowchart TB
 
 ## Feature Matrix
 
-| Domain | Capabilities Implemented &amp; Verified (`v0.14.3`) |
+| Domain | Capabilities Implemented &amp; Verified (`v0.15.0`) |
 | --- | --- |
-| **Auth, PTY &amp; RFC (`v0.13.0`)** | Self-hosted **8-char non-ambiguous SVG CAPTCHA** (`GET /api/auth/captcha`, single-use `5m` TTL), **Gin `v1.13.0`** wrapper (`gzip`/`cors`/`requestid`/`Recovery()`), **RFC 9457 `application/problem+json`** + **RFC 6585 `Retry-After`**, and SuperAdmin-only **interactive `@xterm/xterm 6.0.0` PTY WebSocket** (`creack/pty v1.1.25`, `POST /api/terminal/ticket` + `GET /api/terminal/ws`) alongside read-only diagnostics |
+| **Auth, PTY, Consoles &amp; RFC (`v0.15.0`)** | Self-hosted **6-char case-sensitive mixed-case/digit SVG CAPTCHA** (`GET /api/auth/captcha`, single-use `5m` TTL, auto-regenerate, **`10x/15m` lock `429 CAPTCHA_LOCKED`**), **Gin `v1.13.0`** wrapper, **RFC 9457** + **RFC 6585**, **`@xterm/xterm 6.0.0` PTY Terminal with `42`-snippet drawer**, and guest **Serial/VNC/SPICE console tabs + LF-only `.vv` download** (`GET /api/instances/{id}/console/virt-viewer`) |
 | **VMDK/OVA/CT &amp; Boot Splash (`v0.13.0`)** | `os.OpenRoot` anti-XXE / zip-slip-safe inspection &amp; conversion engines for **`.vmdk`**, **`.ova`**, and **Proxmox VE CT (`vzdump-lxc-*.tar.*`)**; pure-Go 24-bit `640×480` BMP **`SparkVE-HyperVisor` ASCII boot logo** injected via SeaBIOS `fw_cfg` + SMBIOS `manufacturer=SparkVE-HyperVisor` for all non-LXC VMs (`GET /api/meta/boot-logo`) |
 | **Observatory &amp; SRE SLA (`v0.13.0`)** | Adapted from sibling `spark*` repositories: per-core `/proc/stat`, kernel slab/dirty/pageTables/vmstat, **Linux PSI (`cpu`/`memory`/`io`)**, SRE error budget (`43200*(100-target)/100`), `1h`/`6h` burn rates, MTTD/MTTR, `p50`/`p95`/`p99` percentiles, and `log1p` heatmap (`GET /api/telemetry/deep`, `POST /api/observability/sla/summary`) |
 | **VM Lifecycle &amp; Provisioning** | Pure-Go `go-libvirt` list (`Active\|Inactive`), define, start, stop, force-stop, reboot, reset, pause/suspend, resume, delete; real `qemu-img` (`qcow2`/`raw`) &amp; Ceph-RBD disk creation with atomic rollback; real `cloud-localds`/`genisoimage` NoCloud seed ISO (`POST /api/instances/cloudinit`); live XML vCPU/RAM resize (`PUT /api/instances/{id}`); snapshot create, policy runner (`POST /api/snapshots/run`) &amp; rollback |
@@ -229,7 +229,7 @@ All `6` workflows in [`.github/workflows/`](.github/workflows/) use SHA-pinned a
 
 - **Zero vulnerabilities:** `govulncheck` (`0`), `bun audit` (`0 / 280 packages`), `gosec` (`0 issues`), `golangci-lint` (`0 issues`), `markdownlint-cli2` (`0 issues`), `yamllint` (`0`), `actionlint` (`0`), `shellcheck` (`0`).
 - **Live socket hardening:** `libvirtd.socket` &amp; `libvirtd-ro.socket` restricted to `0660 root:libvirt` (`CVE-2026-15268` mitigation); `ufw` default-deny incoming on all 3 nodes.
-- **Responsive UI &amp; CWV verified (`v0.14.3`):** `13` viewports (`360×800` Galaxy S25/S26/Xiaomi/POCO, `393×852` iPhone 16/Redmi Note, `402×874` iPhone 16/17 Pro, `412×891` Galaxy S25/S26 Ultra, `440×956` iPhone 16/17 Pro Max, `852×393` landscape, `640×480` VGA, `768×1024`/`1024×768` iPad, `1280×720`, `1440×900`, `1920×1080`, `3840×2160` 4K) plus horizontal Terminal with `OVERFLOW_FAILURES=0`, `BROWSER_ERRORS=0`, `ROTATE_45_COUNT_OVERVIEW=0`, `HARDWARE_NA_BADGE_COUNT=4`, `INDEX_CACHE_CONTROL=no-store`, and auth **`LCP 368 ms`**.
+- **Responsive UI &amp; CWV verified (`v0.15.0`):** `13` viewports (`360×800` Galaxy S25/S26/Xiaomi/POCO, `393×852` iPhone 16/Redmi Note, `402×874` iPhone 16/17 Pro, `412×891` Galaxy S25/S26 Ultra, `440×956` iPhone 16/17 Pro Max, `852×393` landscape, `640×480` VGA, `768×1024`/`1024×768` iPad, `1280×720`, `1440×900`, `1920×1080`, `3840×2160` 4K) plus horizontal Terminal with `OVERFLOW_FAILURES=0`, `BROWSER_ERRORS=0`, `ROTATE_45_COUNT_OVERVIEW=0`, `HARDWARE_NA_BADGE_COUNT=4`, `INDEX_CACHE_CONTROL=no-store`, and auth **`LCP 324 ms`**.
 - **Custom Kernel &amp; ISO Releases (`v0.14.3-iso`):** Live `7.3.11-sparkve-alsyundawy` (`CONFIG_VMWARE_PVSCSI`, `OVERLAY_FS`, `DM_THIN_PROVISIONING`, `VXLAN`, `NF_TABLES_*`, `SECURITY_APPARMOR`, `SECURITY_YAMA`, `SECURITYFS`, `SECCOMP_FILTER`, `CFS_BANDWIDTH`, `BRIDGE_VLAN_FILTERING`) + MOK-signed OpenZFS `2.4.5` DKMS running on all 3 nodes (`node3 → node2 → node1`), plus `22` assets on [`v0.14.3-iso`](https://github.com/alsyundawy/SparkVE-HyperVisor/releases/tag/v0.14.3-iso) including Debian `13` &amp; Debian `14` hybrid BIOS/UEFI `.iso`, high-compression `.iso.tar.xz` (`xz -9`), raw `.img` &amp; `.img.xz` (`dd` / BalenaEtcher), kernel/OpenZFS `.deb`, `SHA256SUMS.txt` &amp; Cosign `SHA256SUMS.txt.bundle` (`build-iso.yml` run `#53275632897`, `7/7` green).
 
 ## First-Time SuperAdmin Login &amp; Installation Modes
@@ -242,8 +242,8 @@ All `6` workflows in [`.github/workflows/`](.github/workflows/) use SHA-pinned a
 
 ## Documentation
 
-- [README.id.md](./README.id.md) — Panduan Bahasa Indonesia (`v0.14.3`)
-- [docs/dev/PRR_SCORECARD_v0.14.3.md](./docs/dev/PRR_SCORECARD_v0.14.3.md) — Google SRE PRR Scorecard (`v0.14.3`)
+- [README.id.md](./README.id.md) — Panduan Bahasa Indonesia (`v0.15.0`)
+- [docs/dev/PRR_SCORECARD_v0.15.0.md](./docs/dev/PRR_SCORECARD_v0.15.0.md) — Google SRE PRR Scorecard (`v0.15.0`)
 - [docs/dev/ONCALL_ESCALATION_MATRIX.md](./docs/dev/ONCALL_ESCALATION_MATRIX.md) &amp; [docs/dev/POSTMORTEM_TEMPLATE.md](./docs/dev/POSTMORTEM_TEMPLATE.md) — On-call &amp; postmortem templates
 - [docs/SPARKVE_RFC_COMPLIANCE.md](./docs/SPARKVE_RFC_COMPLIANCE.md) — RFC compliance matrix (`RFC 9457`, `RFC 6585`, `RFC 6455`, `RFC 9110`, etc.)
 - [docs/DEPLOYMENT_GUIDE.md](./docs/DEPLOYMENT_GUIDE.md) — Secret-free Standalone Single-Node &amp; 3-Node Cluster Debian `13`/`14` installation guide

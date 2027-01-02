@@ -50,7 +50,7 @@ import type {
   Role,
 } from './src/types/sparkve.ts';
 
-const SPARKVE_VERSION = '0.14.3';
+const SPARKVE_VERSION = '0.15.0';
 const PORT = Number(process.env.PORT ?? 3000);
 const isProduction = process.env.NODE_ENV === 'production';
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
@@ -128,10 +128,39 @@ function isValidIpPoolRange(network: string, gateway: string, startIp: string, e
   return isIpInRange(startIp, startIp, endIp);
 }
 
+const CAPTCHA_MAX_FAILURES = 10;
+const CAPTCHA_LOCKOUT_MS = 15 * 60 * 1000;
+const CAPTCHA_LOCKOUT_RETRY_AFTER_SEC = Math.floor(CAPTCHA_LOCKOUT_MS / 1000);
+const CAPTCHA_MAX_TRACKED_KEYS = 10_000;
+
 let store = new DurableStore();
 const hostCollector = new HostCollector();
 let loginLimiter = new LoginRateLimiter(12, 60_000, 10_000);
+let captchaFailLimiter = new LoginRateLimiter(CAPTCHA_MAX_FAILURES, CAPTCHA_LOCKOUT_MS, CAPTCHA_MAX_TRACKED_KEYS);
+const captchaFailCounts = new Map<string, number[]>();
 let captchaStore = new CaptchaStore();
+
+function recordCaptchaFailCount(key: string, nowMs = Date.now()): number {
+  const cutoff = nowMs - CAPTCHA_LOCKOUT_MS;
+  for (const [k, list] of captchaFailCounts.entries()) {
+    const kept = list.filter((ts) => ts > cutoff);
+    if (kept.length === 0) captchaFailCounts.delete(k);
+    else if (kept.length !== list.length) captchaFailCounts.set(k, kept);
+  }
+  const existing = (captchaFailCounts.get(key) ?? []).filter((ts) => ts > cutoff);
+  existing.push(nowMs);
+  captchaFailCounts.set(key, existing);
+  while (captchaFailCounts.size > CAPTCHA_MAX_TRACKED_KEYS) {
+    const oldestKey = captchaFailCounts.keys().next().value;
+    if (oldestKey === undefined) break;
+    captchaFailCounts.delete(oldestKey);
+  }
+  return existing.length;
+}
+
+function clearCaptchaFailCount(key: string): void {
+  captchaFailCounts.delete(key);
+}
 let setupInFlight = false;
 const pendingCreateEmails = new Set<string>();
 const dummyPasswordHashPromise = hashPassword('sparkve-timing-dummy-value-never-used');
@@ -294,7 +323,7 @@ const ENDPOINT_CAPABILITIES: EndpointCapabilityEntry[] = [
   { method: 'GET', path: '/api/health', permission: 'public', mode: 'live-host', note: 'Real OS/kernel/arch & subsystem status' },
   { method: 'GET', path: '/api/auth/status', permission: 'public', mode: 'live-host', note: 'Setup & session state without leaking secrets' },
   { method: 'POST', path: '/api/auth/setup', permission: 'public (one-time)', mode: 'durable-config', note: 'Initial SuperAdmin claim, locks with 409 afterward' },
-  { method: 'GET', path: '/api/auth/captcha', permission: 'public (rate-limited)', mode: 'live-host', note: 'Single-use 8-char SVG CAPTCHA challenge (5m TTL)' },
+  { method: 'GET', path: '/api/auth/captcha', permission: 'public (rate-limited)', mode: 'live-host', note: 'Single-use 6-char mixed-case SVG CAPTCHA challenge (5m TTL; 10x fail = 15m lock)' },
   { method: 'POST', path: '/api/auth/login', permission: 'public (rate-limited)', mode: 'durable-config', note: 'scrypt / env password check with 429 limiter' },
   { method: 'GET', path: '/api/auth/me', permission: 'authenticated', mode: 'live-host', note: 'Current verified principal' },
   { method: 'POST', path: '/api/auth/logout', permission: 'authenticated', mode: 'durable-config', note: 'Revokes active session token' },
@@ -319,6 +348,7 @@ const ENDPOINT_CAPABILITIES: EndpointCapabilityEntry[] = [
   { method: 'POST', path: '/api/backups/swtpm/package', permission: 'backup:manage', mode: 'unavailable-503', note: 'Dev harness 503 (deterministic swtpm vTPM 2.0 NVRAM archive in Go sparkved)' },
   { method: 'POST', path: '/api/cluster/locks/force-unlock', permission: 'cluster:manage', mode: 'unavailable-503', note: 'Dev harness 503 (audited VM lock force-unlock in Go sparkved)' },
   { method: 'GET/POST/PUT/DELETE', path: '/api/instances*', permission: 'vm:*', mode: 'unavailable-503', note: 'Requires KVM + QEMU + libvirt runtime' },
+  { method: 'GET', path: '/api/instances/:id/console/virt-viewer', permission: 'vm:operate', mode: 'unavailable-503', note: 'SPICE/VNC .vv virt-viewer descriptor (503 CONSOLE_UNAVAILABLE when host target unset)' },
   { method: 'POST', path: '/api/nodes/:id/maintenance', permission: 'cluster:manage', mode: 'unavailable-503', note: 'Dev harness 503 (quorum-guarded live toggle in Go sparkved)' },
   { method: 'GET/POST/DELETE', path: '/api/orchestrators/:kind', permission: 'cluster:manage', mode: 'durable-config', note: 'Docker, Podman, Vagrant, Kubernetes cluster plan definitions (metadataOnly: true)' },
   { method: 'POST', path: '/api/orchestrators/:kind/:id/action', permission: 'cluster:manage', mode: 'unavailable-503', note: 'Build/deploy/restart/token actions require real runtime + hypervisor' },
@@ -524,6 +554,8 @@ export function createApp(options?: { stateDir?: string; hmacKey?: string }): ex
     store = new DurableStore(options.stateDir, options.hmacKey);
     envSessions.clear();
     loginLimiter = new LoginRateLimiter(12, 60_000, 10_000);
+    captchaFailLimiter = new LoginRateLimiter(CAPTCHA_MAX_FAILURES, CAPTCHA_LOCKOUT_MS, CAPTCHA_MAX_TRACKED_KEYS);
+    captchaFailCounts.clear();
     captchaStore = new CaptchaStore();
     setupInFlight = false;
     pendingCreateEmails.clear();
@@ -698,6 +730,22 @@ export function createApp(options?: { stateDir?: string; hmacKey?: string }): ex
   });
 
   app.post('/api/auth/login', authRouteLimiter, async (req, res) => {
+    const captchaKey = `captcha:${getClientKey(req)}`;
+    const capLimit = captchaFailLimiter.check(captchaKey);
+    if (!capLimit.allowed) {
+      res.setHeader('Retry-After', String(capLimit.retryAfterSec));
+      res.status(429).type('application/problem+json').json({
+        type: 'urn:sparkve:problem:captcha-locked',
+        title: 'Too Many Requests',
+        status: 429,
+        detail: 'Locked for 15 minutes after 10 invalid CAPTCHA attempts.',
+        error: 'Locked for 15 minutes after 10 invalid CAPTCHA attempts.',
+        instance: '/api/auth/login',
+        code: 'CAPTCHA_LOCKED',
+        retryAfterSeconds: capLimit.retryAfterSec,
+      });
+      return;
+    }
     const clientKey = `login:${getClientKey(req)}`;
     const limit = loginLimiter.check(clientKey);
     if (!limit.allowed) {
@@ -718,17 +766,40 @@ export function createApp(options?: { stateDir?: string; hmacKey?: string }): ex
       const capId = parsed.data.captchaId ?? '';
       const capAnswer = parsed.data.captchaAnswer ?? '';
       if (!captchaStore.verify(capId, capAnswer)) {
-        loginLimiter.recordFailure(clientKey);
+        const nowMs = Date.now();
+        captchaFailLimiter.recordFailure(captchaKey, nowMs);
+        const failCount = recordCaptchaFailCount(captchaKey, nowMs);
+        const postCapLimit = captchaFailLimiter.check(captchaKey, nowMs);
+        if (!postCapLimit.allowed) {
+          const retryAfterSeconds = postCapLimit.retryAfterSec || CAPTCHA_LOCKOUT_RETRY_AFTER_SEC;
+          res.setHeader('Retry-After', String(retryAfterSeconds));
+          res.status(429).type('application/problem+json').json({
+            type: 'urn:sparkve:problem:captcha-locked',
+            title: 'Too Many Requests',
+            status: 429,
+            detail: 'Locked for 15 minutes after 10 invalid CAPTCHA attempts.',
+            error: 'Locked for 15 minutes after 10 invalid CAPTCHA attempts.',
+            instance: '/api/auth/login',
+            code: 'CAPTCHA_LOCKED',
+            retryAfterSeconds,
+          });
+          return;
+        }
+        const attemptsRemaining = Math.max(0, CAPTCHA_MAX_FAILURES - failCount);
         res.status(400).type('application/problem+json').json({
           type: 'urn:sparkve:problem:invalid-captcha',
           title: 'Bad Request',
           status: 400,
           detail: 'Invalid or expired CAPTCHA challenge.',
+          error: 'Invalid or expired CAPTCHA challenge.',
           instance: '/api/auth/login',
           code: 'INVALID_CAPTCHA',
+          attemptsRemaining,
         });
         return;
       }
+      captchaFailLimiter.clear(captchaKey);
+      clearCaptchaFailCount(captchaKey);
     }
 
     // 1. Check SPARKVE_ADMIN_PASSWORD env override first
@@ -1014,6 +1085,31 @@ export function createApp(options?: { stateDir?: string; hmacKey?: string }): ex
 
   app.post('/api/instances/:id/snapshots/:snapId/rollback', requirePermission('vm:operate'), (req: AuthenticatedRequest, res) => {
     unavailableHypervisorResponse(req, res, 'vm:snapshot-rollback', paramId(req));
+  });
+
+  app.get('/api/instances/:id/console/virt-viewer', requirePermission('vm:operate'), (req: AuthenticatedRequest, res) => {
+    const id = paramId(req);
+    const rawKind = String(req.query.kind ?? 'spice').trim().toLowerCase();
+    if (rawKind !== 'vnc' && rawKind !== 'spice') {
+      res.status(400).json({
+        error: 'Console kind must be "vnc" or "spice".',
+        code: 'INVALID_CONSOLE_KIND',
+      });
+      return;
+    }
+    const discovery = hostCollector.discoverHost();
+    const requiredEnv =
+      rawKind === 'vnc'
+        ? ['SPARKVE_VNC_HOST', 'SPARKVE_VNC_PORT']
+        : ['SPARKVE_SPICE_HOST', 'SPARKVE_SPICE_PORT'];
+    const detail = `${rawKind.toUpperCase()} virt-viewer (.vv) descriptor unavailable: configure ${requiredEnv.join(' / ')} on sparkved attached to KVM/libvirt.`;
+    store.appendAudit(req.authUser!.email, req.authUser!.role, 'vm:console-virt-viewer', id, discovery.hostname, 'warning', detail);
+    res.status(503).json({
+      error: detail,
+      code: 'CONSOLE_UNAVAILABLE',
+      kind: rawKind,
+      requiredEnv,
+    });
   });
 
   app.delete('/api/instances/:id', requirePermission('vm:delete'), (req: AuthenticatedRequest, res) => {

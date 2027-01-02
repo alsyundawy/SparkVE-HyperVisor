@@ -3,7 +3,7 @@
   hosts: sparkve_nodes
   become: true
   vars:
-    sparkve_version: "0.14.3"
+    sparkve_version: "0.15.0"
     sparkve_disable_vhost_net: false
     sparkve_artifact_dir: "./release-artifacts"
   tasks:

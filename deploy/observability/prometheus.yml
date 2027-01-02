@@ -1,4 +1,4 @@
-# SparkVE-HyperVisor v0.14.3 Prometheus scrape template
+# SparkVE-HyperVisor v0.15.0 Prometheus scrape template
 # Target subnet uses internal RFC1918 management placeholders (node1-node3).
 # Provision /etc/sparkve/metrics-scrape.token with a scoped metrics:scrape token
 # (mode 0640, owned by prometheus group); never commit bearer tokens to Git.

@@ -1,6 +1,6 @@
 # SparkVE — Testing Strategy
 
-**Reference Date:** `2027-01-02` · **Version:** `0.14.3`
+**Reference Date:** `2027-01-02` · **Version:** `0.15.0`
 
 ## 1. Test Pyramid & Environment Reality
 

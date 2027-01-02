@@ -1,5 +1,5 @@
 // Package captcha implements a pure-Go, single-use, offline CSPRNG SVG CAPTCHA store
-// with an unambiguous 26-character alphabet and constant-time verification.
+// with an unambiguous 23-character mixed-case + digits alphabet and constant-time verification.
 package captcha
 
 import (
@@ -16,12 +16,20 @@ import (
 )
 
 const (
-	// Alphabet contains 26 unambiguous uppercase characters and digits.
-	// Excluded lookalikes: 0/O, 1/I/l, B/8, S/5, Z/2.
-	Alphabet = "ACDEFGHJKLMNPQRTUVWXY34679"
+	// UpperAlphabet contains 9 unambiguous uppercase letters whose glyphs differ distinctly from lowercase.
+	UpperAlphabet = "ADEFHMNRT"
+
+	// LowerAlphabet contains 9 unambiguous lowercase letters whose glyphs differ distinctly from uppercase.
+	LowerAlphabet = "adefhmnrt"
+
+	// DigitAlphabet contains 5 unambiguous digits.
+	DigitAlphabet = "34679"
+
+	// Alphabet combines all 23 unambiguous characters (zero 0/O/o, 1/I/i/l/L, 2/Z/z, 5/S/s, 8/B, g/q confusion).
+	Alphabet = UpperAlphabet + LowerAlphabet + DigitAlphabet
 
 	// CodeLength is the number of characters generated for each CAPTCHA challenge.
-	CodeLength = 8
+	CodeLength = 6
 
 	// DefaultTTL is the default lifetime of a generated challenge.
 	DefaultTTL = 5 * time.Minute
@@ -49,30 +57,27 @@ var (
 		"#34d399",
 		"#fbbf24",
 	}
-	// Vector stroke paths in a 10x16 coordinate box for all 26 unambiguous Alphabet glyphs.
+	// Vector stroke paths in a 10x16 coordinate box for all 23 unambiguous Alphabet glyphs.
 	// Rendering vector <path> strokes eliminates plaintext <text> extraction from SVG XML.
 	glyphVectorPaths = map[byte]string{
 		'A': "M1 15 L5 1 L9 15 M2.6 10.5 L7.4 10.5",
-		'C': "M9 3 C7 0 2 0.5 1.5 8 C1.5 15.5 7 16 9 13",
 		'D': "M1.5 1 L1.5 15 L5 15 C9 15 9.5 11.5 9.5 8 C9.5 4.5 9 1 5 1 Z",
 		'E': "M9 1 L1.5 1 L1.5 15 L9 15 M1.5 8 L7.2 8",
 		'F': "M9 1 L1.5 1 L1.5 15 M1.5 8 L7.2 8",
-		'G': "M9 3.5 C7 0 2 0.5 1.5 8 C1.5 15.5 7 16 9 13 L9 8.5 L5.5 8.5",
 		'H': "M1.5 1 L1.5 15 M8.5 1 L8.5 15 M1.5 8 L8.5 8",
-		'J': "M8 1 L8 11.5 C8 15 3.5 16 1.5 13",
-		'K': "M1.5 1 L1.5 15 M8.8 1 L1.5 8.5 L9 15",
-		'L': "M1.5 1 L1.5 15 L9 15",
 		'M': "M1 15 L1 1 L5 9.5 L9 1 L9 15",
 		'N': "M1.5 15 L1.5 1 L8.5 15 L8.5 1",
-		'P': "M1.5 15 L1.5 1 L6 1 C9 1 9 8.2 6 8.2 L1.5 8.2",
-		'Q': "M5 1 C1.5 1 1 5 1 8 C1 11.5 1.5 15 5 15 C8.5 15 9 11.5 9 8 C9 5 8.5 1 5 1 M5.8 11.5 L9.5 15.8",
 		'R': "M1.5 15 L1.5 1 L6 1 C9 1 9 8 6 8 L1.5 8 M5.2 8 L9 15",
 		'T': "M0.8 1 L9.2 1 M5 1 L5 15",
-		'U': "M1.5 1 L1.5 11 C1.5 15.5 8.5 15.5 8.5 11 L8.5 1",
-		'V': "M1 1 L5 15 L9 1",
-		'W': "M0.5 1 L2.8 15 L5 7 L7.2 15 L9.5 1",
-		'X': "M1 1 L9 15 M9 1 L1 15",
-		'Y': "M1 1 L5 8.2 L9 1 M5 8.2 L5 15",
+		'a': "M2.2 7.5 C3.5 5.6 8 5.6 8 8.2 L8 15 M8 10 C4.5 9.5 1.5 10.5 1.8 12.8 C2 15.2 6.5 15.4 8 13.4",
+		'd': "M8.5 1 L8.5 15 M8.5 9 C7.2 6 2 6.2 1.8 10.5 C1.8 14.8 7 15.5 8.5 12.8",
+		'e': "M1.8 10.5 L8.6 10.5 C8.6 6.2 2 6 1.8 10.5 C1.8 15 6.8 15.5 8.4 13.5",
+		'f': "M8.2 2.4 C6.8 0.5 4.2 1.2 4.2 4.5 L4.2 15 M1.8 7.5 L7.2 7.5",
+		'h': "M2 1 L2 15 M2 9.5 C3.2 6.2 8 6.2 8.2 9.8 L8.2 15",
+		'm': "M1 15 L1 7 M1 9.5 C2 6.4 4.8 6.4 5 9.6 L5 15 M5 9.5 C6 6.4 8.8 6.4 9 9.6 L9 15",
+		'n': "M2 15 L2 7 M2 9.6 C3.2 6.4 8 6.4 8.2 9.8 L8.2 15",
+		'r': "M2.4 15 L2.4 7 M2.4 10 C3.6 7 6.2 6.2 8.2 7.2",
+		't': "M4.5 2.5 L4.5 12.6 C4.5 15.2 6.8 15.5 8.6 14 M1.8 6.8 L7.6 6.8",
 		'3': "M1.5 3 C2.5 0.5 8.5 0.5 8.5 4.2 C8.5 7 6 7.8 4.2 7.8 C6.8 7.8 9 9.2 9 12 C9 15.8 2.5 16 1.2 13",
 		'4': "M7.2 15 L7.2 1 L1 10.5 L9.4 10.5",
 		'6': "M8.2 2.2 C6 0.2 1.5 1.5 1.5 8.5 C1.5 14 3.5 15.5 5.5 15.5 C8.5 15.5 9.2 12.5 9 10.2 C8.8 7.5 3.5 6.8 1.5 9",
@@ -121,7 +126,7 @@ func NewStore(ttl time.Duration, maxEntries int) *Store {
 	}
 }
 
-// Create generates a new 8-character CSPRNG challenge with a colorful inline SVG image.
+// Create generates a new 6-character case-sensitive CSPRNG challenge with a colorful inline SVG image.
 func (s *Store) Create() (Challenge, error) {
 	id, err := randomHex(16)
 	if err != nil {
@@ -160,7 +165,7 @@ func (s *Store) Create() (Challenge, error) {
 	}, nil
 }
 
-// Verify consumes a challenge ID and compares the normalized answer in constant time.
+// Verify consumes a challenge ID and compares the trimmed answer in constant time (case-sensitive).
 // Every lookup deletes the challenge entry so replay attempts always fail.
 func (s *Store) Verify(id, answer string) bool {
 	trimmedID := strings.TrimSpace(id)
@@ -179,11 +184,11 @@ func (s *Store) Verify(id, answer string) bool {
 	if !exists || now.After(item.expiresAt) {
 		return false
 	}
-	normalized := strings.ToUpper(strings.TrimSpace(answer))
-	if normalized == "" || len(normalized) != len(item.answer) {
+	trimmed := strings.TrimSpace(answer)
+	if trimmed == "" || len(trimmed) != len(item.answer) {
 		return false
 	}
-	return subtle.ConstantTimeCompare([]byte(normalized), []byte(item.answer)) == 1
+	return subtle.ConstantTimeCompare([]byte(trimmed), []byte(item.answer)) == 1
 }
 
 func (s *Store) evictExpiredLocked(now time.Time) {
@@ -220,17 +225,46 @@ func randomHex(nBytes int) (string, error) {
 	return hex.EncodeToString(buf), nil
 }
 
+func pickFrom(alphabet string) (byte, error) {
+	idx, err := rand.Int(rand.Reader, big.NewInt(int64(len(alphabet))))
+	if err != nil {
+		return 0, err
+	}
+	return alphabet[idx.Int64()], nil
+}
+
 func randomCode(length int) (string, error) {
-	var b strings.Builder
-	b.Grow(length)
-	for range length {
+	buf := make([]byte, 0, length)
+	classSets := []string{UpperAlphabet, LowerAlphabet, DigitAlphabet}
+	for _, set := range classSets {
+		for range 2 {
+			if len(buf) >= length {
+				break
+			}
+			ch, err := pickFrom(set)
+			if err != nil {
+				return "", err
+			}
+			buf = append(buf, ch)
+		}
+	}
+	for len(buf) < length {
 		idx, err := rand.Int(rand.Reader, alphabetLen)
 		if err != nil {
 			return "", err
 		}
-		b.WriteByte(Alphabet[idx.Int64()])
+		buf = append(buf, Alphabet[idx.Int64()])
 	}
-	return b.String(), nil
+	// CSPRNG Fisher-Yates shuffle so all character classes appear at unpredictable positions.
+	for i := len(buf) - 1; i > 0; i-- {
+		jBig, err := rand.Int(rand.Reader, big.NewInt(int64(i+1)))
+		if err != nil {
+			return "", err
+		}
+		j := int(jBig.Int64())
+		buf[i], buf[j] = buf[j], buf[i]
+	}
+	return string(buf), nil
 }
 
 func randomRange(lo, hi int) (int, error) {
@@ -334,8 +368,8 @@ func renderSVG(code string) (string, error) {
 	}
 
 	// Crisp rotated vector stroke glyphs (zero plaintext <text> elements in SVG XML).
-	step := 25
-	startX := 28
+	step := 34
+	startX := 35
 	for i := range len(code) {
 		ch := code[i]
 		d, ok := glyphVectorPaths[ch]

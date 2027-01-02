@@ -12,8 +12,8 @@ Bab ini dipakai saat provisioning host bare-metal baru Debian 13 (`trixie`, defa
 
 ## 3. Langkah GUI (GitHub Actions & Profil Installer GRUB)
 
-1. Untuk **offline pool / staging ISO**: buka GitHub Actions → **Build SparkVE Debian Custom ISO** (`build-iso.yml`) → pilih `target` (`trixie`, `forky`, atau `both`), `kernel_source` (`zabbly-7.3-lts`, `custom-korg-pve-7.3-lts`, atau `debian-stock`), serta opsi `include_dkms`, `latest_linux_firmware`, dan `sign_mok`.
-   Catatan: pada target `forky`, pilihan `zabbly-7.3-lts` otomatis fallback ke `custom-korg-pve-7.3-lts`.
+1. Untuk **offline pool / ISO & profil firmware**: buka GitHub Actions → **Build SparkVE Debian Custom ISO** (`build-iso.yml`) → pilih `target` (`trixie`, `forky`, atau `both`), `kernel_source` (`zabbly-7.3-lts`, `custom-korg-pve-7.3-lts`, atau `debian-stock`), **`firmware_profile` (`server-slim` default untuk memangkas blob GPU Radeon/AMDGPU sambil mempertahankan firmware NIC/storage/microcode server + `phanfw.bin`, atau `full-amd-gpu`)**, serta opsi `include_dkms`, `latest_linux_firmware`, dan `sign_mok`. Workflow juga menulis `iso-size-report.txt` (rincian byte base ISO, setiap `.deb`, `.iso`, `.iso.tar.xz`, `.img`, dan `.img.xz`).
+   Catatan: pada target `forky`, pilihan `zabbly-7.3-lts` otomatis fallback ke `custom-korg-pve-7.3-lts`. Ukuran ISO di atas `1 GiB` terutama berasal dari base `debian-13.8.0-amd64-netinst.iso` (`758 MiB`) / `debian-testing-amd64-netinst.iso` (`940 MiB`) yang sudah terkompresi XZ di upstream; rincian penuh tersedia di `docs/DEPLOYMENT_GUIDE.md`.
 2. Saat installer GRUB berjalan, pilih salah satu dari 5 profil yang dihasilkan:
    - `Standalone Mode (Single-Node, 7.3 LTS)` (`sparkve.mode=standalone`)
    - `2-Node Arbiter / Witness Mode` (`sparkve.mode=arbiter`)
@@ -28,10 +28,12 @@ Bab ini dipakai saat provisioning host bare-metal baru Debian 13 (`trixie`, defa
 # 1. Validasi checksum dan optional Cosign signature release
 ./deploy/packaging/verify-release.sh <ARTIFACT_DIR>
 
-# 2. Simulasi lalu instal host Debian 13 (standalone atau cluster)
+# 2. Simulasi lalu instal host Debian 13 (standalone atau cluster; opsional --official-repos)
 sudo ./deploy/installer/install-sparkve-debian13.sh --mode=standalone --dry-run
+sudo ./deploy/installer/setup-official-repos.sh --dry-run --codename trixie
 sudo ./deploy/installer/install-sparkve-debian13.sh \
   --mode=standalone \
+  --official-repos \
   --sparkved <PATH_TO_SPARKVED> \
   --cli <PATH_TO_SPARKVE_CLI>
 

@@ -1,6 +1,6 @@
 # SparkVE — Engineering Decision Records (ADRs)
 
-**Version:** `0.14.3` · **Reference Date:** `2027-01-02`
+**Version:** `0.15.0` · **Reference Date:** `2027-01-02`
 
 ## ADR-001: Zero Dummy Data & Fail-Closed `503` on Missing Hypervisor
 
@@ -28,7 +28,7 @@
 
 ## ADR-006: TypeScript / Go API Contract Convergence
 
-- **Decision (`v0.14.3`):** `docs/openapi.yaml` (OpenAPI `3.1.0`, `version: "0.14.3"`) covers **`138` unique Go API paths / `163` HTTP ops** (adding `POST /api/backups/swtpm/package` and `POST /api/cluster/locks/force-unlock`). `sparkved` wraps its HTTP mux with **Gin `v1.13.0`** (`gzip v1.2.12`, `cors v1.7.13`, `requestid v1.0.12`, `gin.Recovery()`), registers `SPARKVE_CLUSTER_TOKEN` as least-privilege `models.RoleAuditor` (`3fcdaf9`), enforces priority load-shedding (`PriorityLimiter`, `SPARKVE_BULK_MAX_CONCURRENT`, HTTP `503 LOAD_SHED_BULK` + `Retry-After: 2`), and emits **RFC 9457 Problem Details** (`application/problem+json`) plus **RFC 6585 `Retry-After`** headers (see [`SPARKVE_RFC_COMPLIANCE.md`](./SPARKVE_RFC_COMPLIANCE.md)). Both Go `sparkved` and dev-only `server.ts` enforce Bearer auth (`401`/`403`) without `X-SparkVE-Role`, start empty, and return `503` (never `501`) for unwired runtime actions.
+- **Decision (`v0.15.0`):** `docs/openapi.yaml` (OpenAPI `3.1.0`, `version: "0.15.0"`) covers **`139` unique Go API paths / `164` HTTP ops** (adding `POST /api/backups/swtpm/package` and `POST /api/cluster/locks/force-unlock`). `sparkved` wraps its HTTP mux with **Gin `v1.13.0`** (`gzip v1.2.12`, `cors v1.7.13`, `requestid v1.0.12`, `gin.Recovery()`), registers `SPARKVE_CLUSTER_TOKEN` as least-privilege `models.RoleAuditor` (`3fcdaf9`), enforces priority load-shedding (`PriorityLimiter`, `SPARKVE_BULK_MAX_CONCURRENT`, HTTP `503 LOAD_SHED_BULK` + `Retry-After: 2`), and emits **RFC 9457 Problem Details** (`application/problem+json`) plus **RFC 6585 `Retry-After`** headers (see [`SPARKVE_RFC_COMPLIANCE.md`](./SPARKVE_RFC_COMPLIANCE.md)). Both Go `sparkved` and dev-only `server.ts` enforce Bearer auth (`401`/`403`) without `X-SparkVE-Role`, start empty, and return `503` (never `501`) for unwired runtime actions.
 
 ## ADR-007: VM Runtime State Reconciliation Model
 

@@ -12,10 +12,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/sparkve/sparkved/internal/console"
 	"github.com/sparkve/sparkved/internal/hypervisor"
 	"github.com/sparkve/sparkved/internal/models"
 	"github.com/sparkve/sparkved/internal/observability"
@@ -39,8 +41,8 @@ func TestHealthAndStrictBearerAuth(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected 200 for health, got %d", rec.Code)
 	}
-	if !bytes.Contains(rec.Body.Bytes(), []byte(`"version":"0.14.3"`)) {
-		t.Fatalf("expected health version 0.14.3, got %s", rec.Body.String())
+	if !bytes.Contains(rec.Body.Bytes(), []byte(`"version":"0.15.0"`)) {
+		t.Fatalf("expected health version 0.15.0, got %s", rec.Body.String())
 	}
 	if bytes.Contains(rec.Body.Bytes(), []byte(`"endpoints"`)) || bytes.Contains(rec.Body.Bytes(), []byte(`"unhealthy"`)) {
 		t.Fatalf("public /api/health must not expose internal etcd endpoints: %s", rec.Body.String())
@@ -761,7 +763,7 @@ func TestObservabilityDRSAndHAAdmissionRoutes(t *testing.T) {
 		if rec.Code != http.StatusOK {
 			t.Fatalf("expected 200 for %s, got %d: %s", path, rec.Code, rec.Body.String())
 		}
-		if path == "/api/metrics" && !bytes.Contains(rec.Body.Bytes(), []byte("sparkve_build_info{version=\"0.14.3\"")) {
+		if path == "/api/metrics" && !bytes.Contains(rec.Body.Bytes(), []byte("sparkve_build_info{version=\"0.15.0\"")) {
 			t.Fatalf("expected Prometheus build info metric, got %s", rec.Body.String())
 		}
 		if path == "/api/cluster/drs/recommendations" && !bytes.Contains(rec.Body.Bytes(), []byte(`"mode":"advisory"`)) {
@@ -1254,7 +1256,7 @@ func TestV130Features(t *testing.T) {
 		t.Fatalf("expected 201 setup, got %d: %s", setupRec.Code, setupRec.Body.String())
 	}
 
-	// 1. CAPTCHA generation returns 8-char unambiguous challenge SVG
+	// 1. CAPTCHA generation returns 6-char unambiguous mixed-case challenge SVG
 	capReq := httptest.NewRequest(http.MethodGet, "/api/auth/captcha", nil)
 	capRec := httptest.NewRecorder()
 	router.ServeHTTP(capRec, capReq)
@@ -1270,7 +1272,7 @@ func TestV130Features(t *testing.T) {
 	if err := json.Unmarshal(capRec.Body.Bytes(), &capResp); err != nil {
 		t.Fatalf("decode captcha response: %v", err)
 	}
-	if capResp.CaptchaID == "" || capResp.Length != 8 || !strings.Contains(capResp.SVG, "<svg") || capResp.ExpiresAt == "" {
+	if capResp.CaptchaID == "" || capResp.Length != 6 || !strings.Contains(capResp.SVG, "<svg") || capResp.ExpiresAt == "" {
 		t.Fatalf("unexpected captcha payload: %+v", capResp)
 	}
 
@@ -1283,7 +1285,7 @@ func TestV130Features(t *testing.T) {
 	}
 
 	// Wrong CAPTCHA rejected with 400
-	badCapBody := `{"email":"v130@sparkve.test","password":"StrongV130Password!","captchaId":"` + capResp.CaptchaID + `","captchaAnswer":"ZZZZZZZZ"}`
+	badCapBody := `{"email":"v130@sparkve.test","password":"StrongV130Password!","captchaId":"` + capResp.CaptchaID + `","captchaAnswer":"ZZZZZZ"}`
 	loginBadCap := httptest.NewRequest(http.MethodPost, "/api/auth/login", bytes.NewBufferString(badCapBody))
 	recBadCap := httptest.NewRecorder()
 	router.ServeHTTP(recBadCap, loginBadCap)
@@ -1291,7 +1293,7 @@ func TestV130Features(t *testing.T) {
 		t.Fatalf("expected 400 for wrong captcha, got %d: %s", recBadCap.Code, recBadCap.Body.String())
 	}
 
-	// Hardened SVG CAPTCHA emits 8 vector <path> glyphs and zero plaintext <text> nodes.
+	// Hardened SVG CAPTCHA emits 6 vector <path> glyphs and zero plaintext <text> nodes.
 	t.Run("captcha-vector-svg-and-auth-gate", func(t *testing.T) {
 		freshReq := httptest.NewRequest(http.MethodGet, "/api/auth/captcha", nil)
 		freshRec := httptest.NewRecorder()
@@ -1309,10 +1311,10 @@ func TestV130Features(t *testing.T) {
 		if strings.Contains(fresh.SVG, "<text") {
 			t.Fatalf("CAPTCHA SVG leaked plaintext <text> node: %s", fresh.SVG)
 		}
-		if got := strings.Count(fresh.SVG, "<g transform="); got != 8 {
-			t.Fatalf("expected 8 vector glyph groups in captcha SVG, got %d", got)
+		if got := strings.Count(fresh.SVG, "<g transform="); got != 6 {
+			t.Fatalf("expected 6 vector glyph groups in captcha SVG, got %d", got)
 		}
-		badBody := `{"email":"v130@sparkve.test","password":"StrongV130Password!","captchaId":"` + fresh.CaptchaID + `","captchaAnswer":"WRONGANS"}`
+		badBody := `{"email":"v130@sparkve.test","password":"StrongV130Password!","captchaId":"` + fresh.CaptchaID + `","captchaAnswer":"WRONG1"}`
 		badRec := httptest.NewRecorder()
 		router.ServeHTTP(badRec, httptest.NewRequest(http.MethodPost, "/api/auth/login", bytes.NewBufferString(badBody)))
 		if badRec.Code != http.StatusBadRequest {
@@ -1646,5 +1648,204 @@ func TestV141HardeningAndFixes(t *testing.T) {
 	opened, err := env.Open(sealed)
 	if err != nil || opened != "JBSWY3DPEHPK3PXP" {
 		t.Fatalf("Open failed: %q %v", opened, err)
+	}
+}
+
+func TestV150CaptchaLockoutAndConsoleEndpoints(t *testing.T) {
+	t.Setenv("SPARKVE_CAPTCHA_REQUIRED", "1")
+	drv := &fakeLiveDriver{
+		vms: []models.VMInstance{
+			{ID: "vm-101", VMID: 101, Name: "vm-101", Status: models.VMRunning, VCPUs: 2, MemoryGB: 4},
+		},
+	}
+	store := NewStore(drv)
+	store.RegisterToken(adminToken, "admin@test.local", models.RoleSuperAdmin)
+	store.RegisterToken(auditorToken, "audit@test.local", models.RoleAuditor)
+	router := NewRouter(store)
+
+	// 1. 9 invalid CAPTCHAs return 400 INVALID_CAPTCHA with attemptsRemaining 9..1;
+	// 10th locks client IP for 15 minutes (429 CAPTCHA_LOCKED + Retry-After ~900s);
+	// 11th stays locked.
+	for attempt := 1; attempt <= 9; attempt++ {
+		req := httptest.NewRequest(http.MethodPost, "/api/auth/login", bytes.NewBufferString(`{"email":"admin@example.com","password":"dummy-password-123","captchaId":"missing","captchaAnswer":"wrong1"}`))
+		req.RemoteAddr = "198.51.100.10:40000"
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("attempt %d: expected 400, got %d: %s", attempt, rec.Code, rec.Body.String())
+		}
+		var resp struct {
+			Code              string `json:"code"`
+			AttemptsRemaining int    `json:"attemptsRemaining"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+			t.Fatalf("attempt %d decode: %v", attempt, err)
+		}
+		wantRem := 10 - attempt
+		if resp.Code != "INVALID_CAPTCHA" || resp.AttemptsRemaining != wantRem {
+			t.Fatalf("attempt %d: got code=%q rem=%d, want INVALID_CAPTCHA/%d", attempt, resp.Code, resp.AttemptsRemaining, wantRem)
+		}
+	}
+
+	for _, attempt := range []int{10, 11} {
+		req := httptest.NewRequest(http.MethodPost, "/api/auth/login", bytes.NewBufferString(`{"email":"admin@example.com","password":"dummy-password-123","captchaId":"missing","captchaAnswer":"wrong1"}`))
+		req.RemoteAddr = "198.51.100.10:40000"
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		if rec.Code != http.StatusTooManyRequests {
+			t.Fatalf("attempt %d: expected 429 CAPTCHA_LOCKED, got %d: %s", attempt, rec.Code, rec.Body.String())
+		}
+		retryHdr := rec.Header().Get("Retry-After")
+		retrySec, err := strconv.Atoi(retryHdr)
+		if err != nil || retrySec < 890 || retrySec > 905 {
+			t.Fatalf("attempt %d: expected Retry-After ~900s, got %q", attempt, retryHdr)
+		}
+		var resp struct {
+			Code              string `json:"code"`
+			RetryAfterSeconds int    `json:"retryAfterSeconds"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+			t.Fatalf("attempt %d decode: %v", attempt, err)
+		}
+		if resp.Code != "CAPTCHA_LOCKED" || resp.RetryAfterSeconds < 890 {
+			t.Fatalf("attempt %d: unexpected locked payload: %+v", attempt, resp)
+		}
+	}
+
+	// 2. console-ticket lowercases/trims kind and supports spice.
+	tktReq := httptest.NewRequest(http.MethodPost, "/api/instances/vm-101/console-ticket", bytes.NewBufferString(`{"kind":" SPICE "}`))
+	tktReq.Header.Set("Authorization", "Bearer "+adminToken)
+	tktRec := httptest.NewRecorder()
+	router.ServeHTTP(tktRec, tktReq)
+	if tktRec.Code != http.StatusOK {
+		t.Fatalf("expected 200 spice console-ticket, got %d: %s", tktRec.Code, tktRec.Body.String())
+	}
+	var tkt console.Ticket
+	if err := json.Unmarshal(tktRec.Body.Bytes(), &tkt); err != nil || tkt.Kind != console.KindSPICE || tkt.Token == "" {
+		t.Fatalf("unexpected ticket response: %+v err=%v", tkt, err)
+	}
+
+	// Per-kind console WS env resolution returns 503 naming the specific missing env var.
+	t.Setenv("SPARKVE_SPICE_TARGET", "")
+	t.Setenv("SPARKVE_CONSOLE_TARGET", "")
+	wsReq := httptest.NewRequest(http.MethodGet, "/api/instances/vm-101/console/ws?ticket="+tkt.Token, nil)
+	wsRec := httptest.NewRecorder()
+	router.ServeHTTP(wsRec, wsReq)
+	if wsRec.Code != http.StatusServiceUnavailable || !strings.Contains(wsRec.Body.String(), "SPARKVE_SPICE_TARGET") {
+		t.Fatalf("expected 503 referencing SPARKVE_SPICE_TARGET, got %d: %s", wsRec.Code, wsRec.Body.String())
+	}
+	t.Setenv("SPARKVE_SERIAL_TARGET", "127.0.0.1:5999")
+	t.Setenv("SPARKVE_VNC_TARGET", "127.0.0.1:5901")
+	t.Setenv("SPARKVE_SPICE_TARGET", "127.0.0.1:5931")
+	if got, name := resolveConsoleTarget(console.KindSerial); got != "127.0.0.1:5999" || name != "SPARKVE_SERIAL_TARGET" {
+		t.Fatalf("serial target mismatch: got=%q name=%q", got, name)
+	}
+	if got, name := resolveConsoleTarget(console.KindVNC); got != "127.0.0.1:5901" || name != "SPARKVE_VNC_TARGET" {
+		t.Fatalf("vnc target mismatch: got=%q name=%q", got, name)
+	}
+	if got, name := resolveConsoleTarget(console.KindSPICE); got != "127.0.0.1:5931" || name != "SPARKVE_SPICE_TARGET" {
+		t.Fatalf("spice target mismatch: got=%q name=%q", got, name)
+	}
+
+	// 3. virt-viewer (.vv) descriptor: RBAC, 503 when unset, 200 attachment when set, CRLF/bad-port rejection.
+	vvReq := httptest.NewRequest(http.MethodGet, "/api/instances/vm-101/console/virt-viewer", nil)
+	vvRec := httptest.NewRecorder()
+	router.ServeHTTP(vvRec, vvReq)
+	if vvRec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 unauth virt-viewer, got %d", vvRec.Code)
+	}
+	vvReq = httptest.NewRequest(http.MethodGet, "/api/instances/vm-101/console/virt-viewer", nil)
+	vvReq.Header.Set("Authorization", "Bearer "+auditorToken)
+	vvRec = httptest.NewRecorder()
+	router.ServeHTTP(vvRec, vvReq)
+	if vvRec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 auditor virt-viewer, got %d", vvRec.Code)
+	}
+
+	t.Setenv("SPARKVE_SPICE_HOST", "")
+	t.Setenv("SPARKVE_SPICE_PORT", "")
+	vvReq = httptest.NewRequest(http.MethodGet, "/api/instances/vm-101/console/virt-viewer", nil)
+	vvReq.Header.Set("Authorization", "Bearer "+adminToken)
+	vvRec = httptest.NewRecorder()
+	router.ServeHTTP(vvRec, vvReq)
+	if vvRec.Code != http.StatusServiceUnavailable || !strings.Contains(vvRec.Body.String(), "CONSOLE_UNAVAILABLE") {
+		t.Fatalf("expected 503 CONSOLE_UNAVAILABLE when spice host/port unset, got %d: %s", vvRec.Code, vvRec.Body.String())
+	}
+
+	t.Setenv("SPARKVE_SPICE_HOST", "203.0.113.10")
+	t.Setenv("SPARKVE_SPICE_PORT", "5900")
+	t.Setenv("SPARKVE_SPICE_TLS_PORT", "5901")
+	vvReq = httptest.NewRequest(http.MethodGet, "/api/instances/vm-101/console/virt-viewer?kind=spice", nil)
+	vvReq.Header.Set("Authorization", "Bearer "+adminToken)
+	vvRec = httptest.NewRecorder()
+	router.ServeHTTP(vvRec, vvReq)
+	if vvRec.Code != http.StatusOK {
+		t.Fatalf("expected 200 virt-viewer spice, got %d: %s", vvRec.Code, vvRec.Body.String())
+	}
+	if ct := vvRec.Header().Get("Content-Type"); ct != "application/x-virt-viewer; charset=utf-8" {
+		t.Fatalf("unexpected Content-Type: %q", ct)
+	}
+	if cd := vvRec.Header().Get("Content-Disposition"); cd != `attachment; filename="vm-101.vv"` {
+		t.Fatalf("unexpected Content-Disposition: %q", cd)
+	}
+	if cc := vvRec.Header().Get("Cache-Control"); cc != "no-store" {
+		t.Fatalf("unexpected Cache-Control: %q", cc)
+	}
+	bodyStr := vvRec.Body.String()
+	if strings.Contains(bodyStr, "\r") {
+		t.Fatalf("virt-viewer descriptor must not contain CR bytes: %q", bodyStr)
+	}
+	for _, line := range []string{"[virt-viewer]", "type=spice", "host=203.0.113.10", "port=5900", "tls-port=5901", "title=SparkVE vm-101"} {
+		if !strings.Contains(bodyStr, line) {
+			t.Fatalf("missing %q in virt-viewer descriptor:\n%s", line, bodyStr)
+		}
+	}
+
+	// VNC kind support.
+	t.Setenv("SPARKVE_VNC_HOST", "203.0.113.11")
+	t.Setenv("SPARKVE_VNC_PORT", "5902")
+	t.Setenv("SPARKVE_VNC_TLS_PORT", "")
+	vvReq = httptest.NewRequest(http.MethodGet, "/api/instances/vm-101/console/virt-viewer?kind=vnc", nil)
+	vvReq.Header.Set("Authorization", "Bearer "+adminToken)
+	vvRec = httptest.NewRecorder()
+	router.ServeHTTP(vvRec, vvReq)
+	if vvRec.Code != http.StatusOK || !strings.Contains(vvRec.Body.String(), "type=vnc\nhost=203.0.113.11\nport=5902\n") {
+		t.Fatalf("expected 200 vnc virt-viewer, got %d: %s", vvRec.Code, vvRec.Body.String())
+	}
+
+	// CRLF/whitespace host and invalid port must be rejected with 400.
+	t.Setenv("SPARKVE_SPICE_HOST", "203.0.113.10\r\nevil=1")
+	vvReq = httptest.NewRequest(http.MethodGet, "/api/instances/vm-101/console/virt-viewer?kind=spice", nil)
+	vvReq.Header.Set("Authorization", "Bearer "+adminToken)
+	vvRec = httptest.NewRecorder()
+	router.ServeHTTP(vvRec, vvReq)
+	if vvRec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for CRLF spice host, got %d: %s", vvRec.Code, vvRec.Body.String())
+	}
+
+	t.Setenv("SPARKVE_SPICE_HOST", "203.0.113.10")
+	t.Setenv("SPARKVE_SPICE_PORT", "70000")
+	vvReq = httptest.NewRequest(http.MethodGet, "/api/instances/vm-101/console/virt-viewer?kind=spice", nil)
+	vvReq.Header.Set("Authorization", "Bearer "+adminToken)
+	vvRec = httptest.NewRecorder()
+	router.ServeHTTP(vvRec, vvReq)
+	if vvRec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for out-of-range spice port, got %d: %s", vvRec.Code, vvRec.Body.String())
+	}
+
+	vvReq = httptest.NewRequest(http.MethodGet, "/api/instances/vm-101/console/virt-viewer?kind=rdp", nil)
+	vvReq.Header.Set("Authorization", "Bearer "+adminToken)
+	vvRec = httptest.NewRecorder()
+	router.ServeHTTP(vvRec, vvReq)
+	if vvRec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for invalid virt-viewer kind, got %d", vvRec.Code)
+	}
+
+	vvReq = httptest.NewRequest(http.MethodGet, "/api/instances/vm..1/console/virt-viewer?kind=spice", nil)
+	vvReq.Header.Set("Authorization", "Bearer "+adminToken)
+	vvRec = httptest.NewRecorder()
+	router.ServeHTTP(vvRec, vvReq)
+	if vvRec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for traversal VM ID, got %d", vvRec.Code)
 	}
 }

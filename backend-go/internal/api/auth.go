@@ -21,6 +21,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -152,6 +153,55 @@ func (l *LoginRateLimiter) Clear(key string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	delete(l.attempts, key)
+}
+
+// RemainingAttempts returns how many additional failures are permitted before key is locked out.
+func (l *LoginRateLimiter) RemainingAttempts(key string, now time.Time) int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.pruneLocked(now)
+	rem := l.maxAttempts - len(l.attempts[key])
+	if rem < 0 {
+		return 0
+	}
+	return rem
+}
+
+func writeCaptchaProblem(w http.ResponseWriter, r *http.Request, status int, code, detail string, attemptsRemaining *int, retryAfterSec *int) {
+	title := http.StatusText(status)
+	if title == "" {
+		title = "Error"
+	}
+	instance := ""
+	if r != nil && r.URL != nil {
+		instance = r.URL.Path
+	}
+	if retryAfterSec != nil {
+		retry := *retryAfterSec
+		if retry < 1 {
+			retry = 1
+		}
+		w.Header().Set("Retry-After", strconv.Itoa(retry))
+	}
+	body := struct {
+		ProblemDetails
+		AttemptsRemaining *int `json:"attemptsRemaining,omitempty"`
+		RetryAfterSeconds *int `json:"retryAfterSeconds,omitempty"`
+	}{
+		ProblemDetails: ProblemDetails{
+			Type:     problemTypeURI(code),
+			Title:    title,
+			Status:   status,
+			Detail:   detail,
+			Instance: instance,
+			Code:     code,
+		},
+		AttemptsRemaining: attemptsRemaining,
+		RetryAfterSeconds: retryAfterSec,
+	}
+	w.Header().Set("Content-Type", "application/problem+json; charset=utf-8")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(body)
 }
 
 // HashPasswordPBKDF2 hashes a password using Go stdlib PBKDF2-HMAC-SHA256 (600k iterations, OWASP 2024-2026).
@@ -1060,7 +1110,13 @@ func (s *Store) registerAuthRoutes(mux *http.ServeMux) {
 
 	mux.HandleFunc("POST /api/auth/login", func(w http.ResponseWriter, r *http.Request) {
 		now := time.Now().UTC()
-		key := "login:" + clientKey(r)
+		cKey := clientKey(r)
+		capLockKey := "captcha-lock:" + cKey
+		if allowed, retry := s.captchaFailLimiter.Check(capLockKey, now); !allowed {
+			writeCaptchaProblem(w, r, http.StatusTooManyRequests, "CAPTCHA_LOCKED", fmt.Sprintf("Locked for 15 minutes after 10 invalid CAPTCHA attempts. Retry in %ds.", retry), nil, &retry)
+			return
+		}
+		key := "login:" + cKey
 		if allowed, retry := s.limiter.Check(key, now); !allowed {
 			writeTooManyRequests(w, r, retry, fmt.Sprintf("Too many failed sign-in attempts. Retry in %ds.", retry))
 			return
@@ -1085,13 +1141,22 @@ func (s *Store) registerAuthRoutes(mux *http.ServeMux) {
 		host := agent.DiscoverHost().Hostname
 		if strings.TrimSpace(os.Getenv("SPARKVE_CAPTCHA_REQUIRED")) != "0" {
 			if !s.captcha.Verify(req.CaptchaID, req.CaptchaAnswer) {
-				s.limiter.RecordFailure(key, now)
+				s.captchaFailLimiter.RecordFailure(capLockKey, now)
+				if allowed, retry := s.captchaFailLimiter.Check(capLockKey, now); !allowed {
+					s.mu.Lock()
+					s.recordAuditLocked(emailLower, models.RoleAuditor, "auth:login", "session", host, "denied", "Locked for 15 minutes after 10 invalid CAPTCHA attempts")
+					s.mu.Unlock()
+					writeCaptchaProblem(w, r, http.StatusTooManyRequests, "CAPTCHA_LOCKED", fmt.Sprintf("Locked for 15 minutes after 10 invalid CAPTCHA attempts. Retry in %ds.", retry), nil, &retry)
+					return
+				}
+				rem := s.captchaFailLimiter.RemainingAttempts(capLockKey, now)
 				s.mu.Lock()
 				s.recordAuditLocked(emailLower, models.RoleAuditor, "auth:login", "session", host, "denied", "Invalid or expired CAPTCHA challenge")
 				s.mu.Unlock()
-				writeProblem(w, r, http.StatusBadRequest, "INVALID_CAPTCHA", "Invalid or expired CAPTCHA challenge.")
+				writeCaptchaProblem(w, r, http.StatusBadRequest, "INVALID_CAPTCHA", fmt.Sprintf("Invalid or expired CAPTCHA challenge. %d attempt(s) remaining before 15-minute lockout.", rem), &rem, nil)
 				return
 			}
+			s.captchaFailLimiter.Clear(capLockKey)
 		}
 
 		if envPw := envAdminPassword(); envPw != "" && (emailLower == "admin" || emailLower == "admin@sparkve.local" || emailLower == "superadmin") && safeStringEqual(req.Password, envPw) {

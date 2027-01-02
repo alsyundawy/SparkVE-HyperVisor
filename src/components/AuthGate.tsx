@@ -51,10 +51,17 @@ function parseCaptchaPayload(raw: unknown): CaptchaChallenge | null {
   const obj = raw as Record<string, unknown>;
   const captchaId = typeof obj.captchaId === 'string' ? obj.captchaId : '';
   const svg = typeof obj.svg === 'string' ? obj.svg : '';
-  const length = typeof obj.length === 'number' && Number.isFinite(obj.length) ? obj.length : 8;
+  const length = typeof obj.length === 'number' && Number.isFinite(obj.length) ? obj.length : 6;
   const expiresAt = typeof obj.expiresAt === 'string' ? obj.expiresAt : '';
   if (!captchaId || !svg) return null;
   return { captchaId, svg, length, expiresAt };
+}
+
+function formatLockCountdown(totalSeconds: number): string {
+  const clamped = Math.max(0, Math.floor(totalSeconds));
+  const mins = Math.floor(clamped / 60);
+  const secs = clamped % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
 export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
@@ -71,6 +78,8 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
   const [captchaAnswer, setCaptchaAnswer] = useState('');
   const [captchaLoading, setCaptchaLoading] = useState(false);
   const [captchaError, setCaptchaError] = useState('');
+  const [lockoutUntilMs, setLockoutUntilMs] = useState<number | null>(null);
+  const [lockoutRemainingSec, setLockoutRemainingSec] = useState(0);
 
   const loadCaptcha = useCallback(async (signal?: AbortSignal) => {
     setCaptchaLoading(true);
@@ -116,7 +125,25 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
     return () => controller.abort();
   }, [isSetup, loadCaptcha]);
 
-  const expectedLength = captcha?.length ?? 8;
+  useEffect(() => {
+    if (lockoutUntilMs === null) {
+      setLockoutRemainingSec(0);
+      return;
+    }
+    const tick = () => {
+      const rem = Math.max(0, Math.ceil((lockoutUntilMs - Date.now()) / 1000));
+      setLockoutRemainingSec(rem);
+      if (rem <= 0) {
+        setLockoutUntilMs(null);
+      }
+    };
+    tick();
+    const timer = window.setInterval(tick, 1000);
+    return () => window.clearInterval(timer);
+  }, [lockoutUntilMs]);
+
+  const isLockedOut = !isSetup && lockoutRemainingSec > 0;
+  const expectedLength = captcha?.length ?? 6;
   const captchaDataUri = captcha
     ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(captcha.svg)}`
     : '';
@@ -124,6 +151,10 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError('');
+    if (isLockedOut) {
+      setError(`Locked: ${formatLockCountdown(lockoutRemainingSec)} remaining after 10 invalid attempts.`);
+      return;
+    }
     if (isSetup) {
       if (name.trim().length < 2) {
         setError('Enter your display name.');
@@ -143,11 +174,11 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
         return;
       }
       if (!captcha) {
-        setError('Refresh and load the 8-character verification code first.');
+        setError(`Refresh and load the ${expectedLength}-character verification code first.`);
         return;
       }
       if (captchaAnswer.trim().length !== expectedLength) {
-        setError(`Enter the full ${expectedLength}-character verification code.`);
+        setError(`Enter the full ${expectedLength}-char case-sensitive code (A-Z, a-z, 0-9).`);
         return;
       }
     }
@@ -161,7 +192,7 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
             email: email.trim(),
             password,
             captchaId: captcha?.captchaId ?? '',
-            captchaAnswer: captchaAnswer.trim().toUpperCase(),
+            captchaAnswer: captchaAnswer.trim(),
           };
       const res = await fetch(endpoint, {
         method: 'POST',
@@ -172,24 +203,58 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
         error?: unknown;
         detail?: unknown;
         title?: unknown;
+        code?: unknown;
+        retryAfterSeconds?: unknown;
+        retryAfterSec?: unknown;
+        attemptsRemaining?: unknown;
         token?: unknown;
         user?: unknown;
       };
       if (!res.ok) {
-        const errMsg =
+        if (!isSetup && res.status === 429) {
+          const headerRetry = Number.parseInt(res.headers.get('Retry-After') ?? '', 10);
+          const rawRetry =
+            typeof body.retryAfterSeconds === 'number' && Number.isFinite(body.retryAfterSeconds)
+              ? body.retryAfterSeconds
+              : body.retryAfterSec;
+          const bodyRetry =
+            typeof rawRetry === 'number' && Number.isFinite(rawRetry)
+              ? Math.ceil(rawRetry)
+              : NaN;
+          const retrySec = Number.isFinite(bodyRetry) && bodyRetry > 0
+            ? bodyRetry
+            : Number.isFinite(headerRetry) && headerRetry > 0
+              ? headerRetry
+              : body.code === 'CAPTCHA_LOCKED'
+                ? 900
+                : 60;
+          setLockoutUntilMs(Date.now() + retrySec * 1000);
+          setLockoutRemainingSec(retrySec);
+        }
+        const baseMsg =
           (typeof body.error === 'string' && body.error) ||
           (typeof body.detail === 'string' && body.detail) ||
           (typeof body.title === 'string' && body.title) ||
           `Authentication failed (${res.status})`;
+        const errMsg =
+          res.status === 400 &&
+          typeof body.attemptsRemaining === 'number' &&
+          Number.isFinite(body.attemptsRemaining) &&
+          body.attemptsRemaining >= 0
+            ? `${baseMsg} (${body.attemptsRemaining} attempt${body.attemptsRemaining === 1 ? '' : 's'} remaining before 15m lock.)`
+            : baseMsg;
         throw new Error(errMsg);
       }
       if (typeof body.token !== 'string' || typeof body.user !== 'object' || body.user === null) {
         throw new Error('Authentication response is missing session details.');
       }
+      setLockoutUntilMs(null);
+      setLockoutRemainingSec(0);
       onAuthenticated(body.token, body.user as AuthUser);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to authenticate.');
       if (!isSetup) {
+        setCaptchaAnswer('');
         void loadCaptcha();
       }
     } finally {
@@ -292,13 +357,26 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
                   <p className="text-xs text-slate-600 dark:text-slate-400 break-words">
                     {isSetup
                       ? 'One-time SuperAdmin claim (locks once created)'
-                      : 'Server-verified Bearer authentication + 8-char CAPTCHA'}
+                      : 'Server-verified Bearer authentication + 6-char CAPTCHA'}
                   </p>
                 </div>
               </div>
             </div>
 
             <form onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-4">
+              {isLockedOut && (
+                <div
+                  role="alert"
+                  aria-live="polite"
+                  className="px-3 py-2.5 rounded-lg border border-amber-400/80 dark:border-amber-600/60 bg-amber-50 dark:bg-amber-950/45 text-xs font-mono text-amber-900 dark:text-amber-200 flex items-center gap-2 break-words"
+                >
+                  <i className="fa-solid fa-clock text-amber-600 dark:text-amber-400 shrink-0" aria-hidden="true" />
+                  <span className="tabular-nums">
+                    Locked: {formatLockCountdown(lockoutRemainingSec)} remaining after 10 invalid attempts
+                  </span>
+                </div>
+              )}
+
               {error && (
                 <div role="alert" className="px-3 py-2 rounded-lg border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 text-xs text-rose-700 dark:text-rose-300 break-words">
                   {error}
@@ -400,7 +478,7 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <label htmlFor="auth-captcha" className="text-xs font-semibold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
                       <i className="fa-solid fa-shield-halved text-indigo-500" aria-hidden="true" />
-                      Verification Code ({expectedLength} chars)
+                      {expectedLength}-char case-sensitive code (A-Z, a-z, 0-9)
                     </label>
                     <button
                       type="button"
@@ -421,7 +499,7 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
                     {captchaDataUri ? (
                       <img
                         src={captchaDataUri}
-                        alt="8-character verification code"
+                        alt="6-char case-sensitive code (A-Z, a-z, 0-9)"
                         width={240}
                         height={64}
                         className="max-w-full h-auto max-h-[72px] object-contain select-none"
@@ -437,15 +515,17 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
                   <input
                     id="auth-captcha"
                     type="text"
-                    maxLength={8}
+                    maxLength={expectedLength}
                     autoComplete="off"
+                    autoCapitalize="none"
                     spellCheck={false}
                     required
-                    aria-label="Enter 8-character captcha code"
+                    disabled={isLockedOut}
+                    aria-label="6-char case-sensitive code (A-Z, a-z, 0-9)"
                     value={captchaAnswer}
-                    onChange={(e) => setCaptchaAnswer(e.target.value.toUpperCase().replaceAll(/[^A-Z0-9]/g, '').slice(0, 8))}
-                    placeholder="ENTER 8-CHAR CODE"
-                    className="w-full min-w-0 px-3 py-2 text-sm font-mono uppercase tracking-[0.22em] text-center rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#121922] text-slate-900 dark:text-slate-100 placeholder:tracking-normal placeholder:text-xs"
+                    onChange={(e) => setCaptchaAnswer(e.target.value.replaceAll(/[^A-Za-z0-9]/g, '').slice(0, expectedLength))}
+                    placeholder="6-char case-sensitive code (A-Z, a-z, 0-9)"
+                    className="w-full min-w-0 px-3 py-2 text-sm font-mono tracking-[0.22em] text-center rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#121922] text-slate-900 dark:text-slate-100 placeholder:tracking-normal placeholder:text-xs disabled:opacity-50"
                   />
 
                   {captchaError && (
@@ -455,7 +535,7 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
                   )}
                   {captcha?.expiresAt && !captchaError && (
                     <p className="text-[10px] font-mono text-slate-500 dark:text-slate-400 truncate">
-                      Expires {new Date(captcha.expiresAt).toLocaleTimeString()} · non-ambiguous alphabet
+                      Expires {new Date(captcha.expiresAt).toLocaleTimeString()} · case-sensitive · 10x fail = 15m lock
                     </p>
                   )}
                 </div>
@@ -463,16 +543,18 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
 
               <button
                 type="submit"
-                disabled={submitting || (!isSetup && (captchaLoading || !captcha))}
+                disabled={submitting || isLockedOut || (!isSetup && (captchaLoading || !captcha))}
                 className="w-full py-2.5 px-4 text-sm font-semibold rounded-lg bg-gradient-to-r from-indigo-600 via-blue-600 to-cyan-600 hover:from-indigo-700 hover:via-blue-700 hover:to-cyan-700 text-white disabled:opacity-50 transition-all shadow-sm cursor-pointer"
               >
-                {submitting
-                  ? isSetup
-                    ? 'Creating Admin Account…'
-                    : 'Signing In…'
-                  : isSetup
-                    ? 'Claim SuperAdmin Account'
-                    : 'Sign In'}
+                {isLockedOut
+                  ? `Locked (${formatLockCountdown(lockoutRemainingSec)})`
+                  : submitting
+                    ? isSetup
+                      ? 'Creating Admin Account…'
+                      : 'Signing In…'
+                    : isSetup
+                      ? 'Claim SuperAdmin Account'
+                      : 'Sign In'}
               </button>
 
               <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed break-words">

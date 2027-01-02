@@ -1,9 +1,9 @@
 # SparkVE-HyperVisor — RFC Compliance Matrix
 
-**Release Version:** `v0.14.3`  
+**Release Version:** `v0.15.0`  
 **Reference Date:** `2027-01-02`
 
-This matrix maps applicable IETF RFCs to the SparkVE-HyperVisor `v0.14.3` (and baseline `v0.13.x`) implementation and exact repository files. Status definitions:
+This matrix maps applicable IETF RFCs to the SparkVE-HyperVisor `v0.15.0` (and baseline `v0.13.x` / `v0.14.x`) implementation and exact repository files. Status definitions:
 
 - **Compliant**: Implemented and enforced in the cited source files.
 - **Partial**: Implemented on `v0.13.0`/core routes with specific remaining legacy handlers or roadmap gaps noted explicitly.

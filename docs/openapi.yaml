@@ -1,23 +1,23 @@
 openapi: 3.1.0
 info:
   title: SparkVE-HyperVisor Control Plane API
-  version: "0.14.3"
+  version: "0.15.0"
   contact:
     name: SparkVE-HyperVisor Maintainers
     url: https://github.com/alsyundawy/SparkVE-HyperVisor
   description: 'Enterprise bare-metal hypervisor control-plane API (Go sparkved daemon with privilege-separated
     sparkved-helper and React 19 SPA parity). All non-public endpoints require server-side Authorization: Bearer
     authentication; client role headers are never trusted. Hypervisor, Ceph, CA, PostgreSQL, console, and
-    orchestrator runtime endpoints fail closed with HTTP 503 when backend drivers are unavailable. v0.14.3
-    adds typed sparkved-helper executors (pure-Go vma.extract plus SPARKVE_HELPER_ENABLE_APPLY=1-gated
-    network.apply/firewall.apply with systemd-run dead-man rollback and validated staging guards), swtpm
-    vTPM 2.0 NVRAM packaging (POST /api/backups/swtpm/package), SuperAdmin resource_locks force-unlock
-    (POST /api/cluster/locks/force-unlock), priority load-shedding protecting health/metrics/fence/maintenance
-    (SPARKVE_BULK_MAX_CONCURRENT, HTTP 503 LOAD_SHED_BULK + Retry-After: 2), migration-safe x86-64-v2-AES
-    cluster CPU default, keyless Sigstore Cosign signing (SHA256SUMS.txt.bundle), and draft-first ISO release
-    publishing (v0.14.1-iso.1), building on v0.14.0/v0.14.1 opsanalytics (9/9 domains), Dual-Plane SLA v2,
-    SPKVBKP2 backups, partitioned PostgreSQL 0004 rollups, and v0.13.x SVG CAPTCHA, boot splash, VMDK/OVA/CT
-    inspectors, deep telemetry, and PTY WebSocket terminal.'
+    orchestrator runtime endpoints fail closed with HTTP 503 when backend drivers are unavailable. v0.15.0
+    upgrades login CAPTCHA to 6-character case-sensitive mixed-case/digit vector SVG challenges with 10x/15m
+    lockout (400 INVALID_CAPTCHA with attemptsRemaining, 429 CAPTCHA_LOCKED with Retry-After and retryAfterSeconds),
+    adds Sec-WebSocket-Protocol binary negotiation and protocol-specific SPARKVE_{SERIAL,VNC,SPICE}_TARGET
+    routing on console/ws, adds GET /api/instances/{id}/console/virt-viewer (.vv SPICE/VNC descriptor download),
+    ships deploy/installer/setup-official-repos.sh for upstream Ceph/Docker/Podman/Vagrant/Kubernetes APT
+    repositories, and adds server-slim ISO firmware profiling with iso-size-report.txt. Builds on v0.14.x
+    typed sparkved-helper executors, swtpm packaging, resource lock force-unlock, bulk load-shedding,
+    x86-64-v2-AES cluster CPU default, Cosign-signed ISO/tar.xz/img/img.xz releases, opsanalytics (9/9
+    domains), Dual-Plane SLA v2, SPKVBKP2 backups, and partitioned PostgreSQL 0004 rollups.'
 servers:
   - url: https://sparkve.example.com
     description: Lab VIP control plane (Debian 13.8 / node1)
@@ -3195,13 +3195,47 @@ paths:
       operationId: relayConsoleWebSocket
       tags:
         - Instances
-      summary: WebSocket console relay authenticated via single-use query ticket
+      summary: WebSocket console relay authenticated via single-use query ticket (Sec-WebSocket-Protocol binary negotiation, SPARKVE_{SERIAL,VNC,SPICE}_TARGET routing)
       security: []
       responses:
         '101':
           description: 'Switching Protocols: WebSocket console relay established'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/instances/{id}/console/virt-viewer:
+    parameters:
+      - $ref: '#/components/parameters/IdParam'
+      - name: kind
+        in: query
+        required: false
+        description: Console protocol descriptor kind (defaults to spice).
+        schema:
+          type: string
+          enum:
+            - spice
+            - vnc
+          default: spice
+    get:
+      operationId: downloadConsoleVirtViewer
+      tags:
+        - Instances
+      summary: Download LF-only virt-viewer (.vv) descriptor for SPICE or VNC (vm:operate)
+      description: Returns an application/x-virt-viewer attachment when SPARKVE_{SPICE,VNC}_HOST and SPARKVE_{SPICE,VNC}_PORT are configured (optional TLS port). Fails closed with HTTP 503 when unset.
+      responses:
+        '200':
+          description: LF-only virt-viewer INI descriptor attachment (<id>.vv)
+          content:
+            application/x-virt-viewer:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
   /api/instances/{id}/migrate:
@@ -4997,11 +5031,12 @@ paths:
       operationId: getAuthCaptcha
       tags:
         - Auth
-      summary: Issue short-lived login CAPTCHA challenge (public, no-store)
+      summary: Issue short-lived 6-char case-sensitive mixed-case/digit login CAPTCHA SVG (public, no-store)
+      description: Returns a 240x64 vector SVG (<path> glyphs, zero <text>) with 2 uppercase, 2 lowercase, and 2 digits from unambiguous alphabets. Failed POST /api/auth/login attempts return 400 INVALID_CAPTCHA with attemptsRemaining (9 down to 1); attempt 10 locks the client IP for 15 minutes (429 CAPTCHA_LOCKED with Retry-After and retryAfterSeconds).
       security: []
       responses:
         '200':
-          description: CAPTCHA challenge payload (Cache-Control no-store)
+          description: 6-character case-sensitive CAPTCHA challenge payload (Cache-Control no-store)
           content:
             application/json:
               schema:

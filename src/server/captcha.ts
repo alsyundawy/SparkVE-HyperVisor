@@ -1,35 +1,41 @@
 import { randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 
-export const CAPTCHA_ALPHABET = 'ACDEFGHJKLMNPQRTUVWXY34679';
-export const CAPTCHA_CODE_LENGTH = 8;
+// 23 unambiguous glyphs: zero lookalikes (0/O/o, 1/I/i/l/L, 2/Z/z, 5/S/s, 8/B, g/q/9)
+// and distinct uppercase vs lowercase vector stroke silhouettes.
+export const CAPTCHA_UPPER = 'ADEFHMNRT';
+export const CAPTCHA_LOWER = 'adefhmnrt';
+export const CAPTCHA_DIGITS = '34679';
+export const CAPTCHA_ALPHABET = `${CAPTCHA_UPPER}${CAPTCHA_LOWER}${CAPTCHA_DIGITS}`;
+export const CAPTCHA_CODE_LENGTH = 6;
 const DEFAULT_TTL_MS = 5 * 60 * 1000;
 const DEFAULT_MAX_ENTRIES = 4096;
 
 const GLYPH_COLORS = ['#38bdf8', '#34d399', '#fbbf24', '#f472b6', '#a78bfa', '#fb7185', '#60a5fa', '#4ade80'];
 
-// Vector stroke paths in a 10x16 coordinate box for all 26 unambiguous Alphabet glyphs.
+// Vector stroke paths in a 10x16 coordinate box for all 23 unambiguous glyphs.
+// Uppercase occupies full cap height (y=1..15); lowercase uses distinct shapes and x-height (y=6..15).
 const GLYPH_VECTOR_PATHS: Record<string, string> = {
+  // Uppercase (9)
   A: 'M1 15 L5 1 L9 15 M2.6 10.5 L7.4 10.5',
-  C: 'M9 3 C7 0 2 0.5 1.5 8 C1.5 15.5 7 16 9 13',
   D: 'M1.5 1 L1.5 15 L5 15 C9 15 9.5 11.5 9.5 8 C9.5 4.5 9 1 5 1 Z',
   E: 'M9 1 L1.5 1 L1.5 15 L9 15 M1.5 8 L7.2 8',
   F: 'M9 1 L1.5 1 L1.5 15 M1.5 8 L7.2 8',
-  G: 'M9 3.5 C7 0 2 0.5 1.5 8 C1.5 15.5 7 16 9 13 L9 8.5 L5.5 8.5',
   H: 'M1.5 1 L1.5 15 M8.5 1 L8.5 15 M1.5 8 L8.5 8',
-  J: 'M8 1 L8 11.5 C8 15 3.5 16 1.5 13',
-  K: 'M1.5 1 L1.5 15 M8.8 1 L1.5 8.5 L9 15',
-  L: 'M1.5 1 L1.5 15 L9 15',
   M: 'M1 15 L1 1 L5 9.5 L9 1 L9 15',
   N: 'M1.5 15 L1.5 1 L8.5 15 L8.5 1',
-  P: 'M1.5 15 L1.5 1 L6 1 C9 1 9 8.2 6 8.2 L1.5 8.2',
-  Q: 'M5 1 C1.5 1 1 5 1 8 C1 11.5 1.5 15 5 15 C8.5 15 9 11.5 9 8 C9 5 8.5 1 5 1 M5.8 11.5 L9.5 15.8',
   R: 'M1.5 15 L1.5 1 L6 1 C9 1 9 8 6 8 L1.5 8 M5.2 8 L9 15',
   T: 'M0.8 1 L9.2 1 M5 1 L5 15',
-  U: 'M1.5 1 L1.5 11 C1.5 15.5 8.5 15.5 8.5 11 L8.5 1',
-  V: 'M1 1 L5 15 L9 1',
-  W: 'M0.5 1 L2.8 15 L5 7 L7.2 15 L9.5 1',
-  X: 'M1 1 L9 15 M9 1 L1 15',
-  Y: 'M1 1 L5 8.2 L9 1 M5 8.2 L5 15',
+  // Lowercase (9)
+  a: 'M2 7.5 C3.5 5.5 8 5.5 8 8.5 L8 15 M8 10.2 C4.5 10 1.5 10.5 1.5 12.8 C1.5 15 4.5 15.6 8 13.5',
+  d: 'M8.5 1 L8.5 15 M8.5 9 C6.5 5.5 1.5 6 1.5 10.5 C1.5 15 6.5 15.5 8.5 12',
+  e: 'M1.8 10.2 L8.5 10.2 C8.5 6.2 2 5.5 1.8 10.2 C1.8 15 6.5 15.8 8.4 13.2',
+  f: 'M8.2 2.2 C6.5 0.5 4.5 1.2 4.5 4 L4.5 15 M1.8 7.5 L7.4 7.5',
+  h: 'M1.8 1 L1.8 15 M1.8 9.2 C3.5 5.8 8.2 6 8.2 9.5 L8.2 15',
+  m: 'M1 15 L1 6.5 M1 9.2 C2 5.8 5 5.8 5 9 L5 15 M5 9.2 C6 5.8 9 5.8 9 9 L9 15',
+  n: 'M1.8 15 L1.8 6.5 M1.8 9.5 C3.5 5.8 8.2 6 8.2 9.5 L8.2 15',
+  r: 'M2.2 15 L2.2 6.5 M2.2 9.8 C3.6 6.2 6.5 5.8 8.4 7.2',
+  t: 'M4.6 2.5 L4.6 12.8 C4.6 15 6.5 15.6 8.2 14.4 M1.8 6.8 L7.8 6.8',
+  // Digits (5)
   '3': 'M1.5 3 C2.5 0.5 8.5 0.5 8.5 4.2 C8.5 7 6 7.8 4.2 7.8 C6.8 7.8 9 9.2 9 12 C9 15.8 2.5 16 1.2 13',
   '4': 'M7.2 15 L7.2 1 L1 10.5 L9.4 10.5',
   '6': 'M8.2 2.2 C6 0.2 1.5 1.5 1.5 8.5 C1.5 14 3.5 15.5 5.5 15.5 C8.5 15.5 9.2 12.5 9 10.2 C8.8 7.5 3.5 6.8 1.5 9',
@@ -49,6 +55,28 @@ export interface CaptchaChallenge {
   expiresAt: string;
 }
 
+/**
+ * Generates a 6-character challenge containing exactly 2 uppercase, 2 lowercase,
+ * and 2 digit characters shuffled using CSPRNG Fisher-Yates.
+ */
+export function generateCaptchaCode(): string {
+  const chars: string[] = [
+    CAPTCHA_UPPER[randomInt(0, CAPTCHA_UPPER.length)],
+    CAPTCHA_UPPER[randomInt(0, CAPTCHA_UPPER.length)],
+    CAPTCHA_LOWER[randomInt(0, CAPTCHA_LOWER.length)],
+    CAPTCHA_LOWER[randomInt(0, CAPTCHA_LOWER.length)],
+    CAPTCHA_DIGITS[randomInt(0, CAPTCHA_DIGITS.length)],
+    CAPTCHA_DIGITS[randomInt(0, CAPTCHA_DIGITS.length)],
+  ];
+  for (let i = chars.length - 1; i > 0; i--) {
+    const j = randomInt(0, i + 1);
+    const tmp = chars[i];
+    chars[i] = chars[j];
+    chars[j] = tmp;
+  }
+  return chars.join('');
+}
+
 export class CaptchaStore {
   private readonly entries = new Map<string, CaptchaEntry>();
   private readonly ttlMs: number;
@@ -66,10 +94,7 @@ export class CaptchaStore {
       if (oldest !== undefined) this.entries.delete(oldest);
     }
 
-    let code = '';
-    for (let i = 0; i < CAPTCHA_CODE_LENGTH; i++) {
-      code += CAPTCHA_ALPHABET[randomInt(0, CAPTCHA_ALPHABET.length)];
-    }
+    const code = generateCaptchaCode();
     const id = randomBytes(16).toString('hex');
     const expiresAtMs = nowMs + this.ttlMs;
     this.entries.set(id, { answer: code, expiresAtMs });
@@ -82,9 +107,13 @@ export class CaptchaStore {
     };
   }
 
+  /**
+   * Case-sensitive, constant-time, single-use verification.
+   * Always consumes the challenge entry regardless of outcome.
+   */
   public verify(captchaId: string, candidate: string, nowMs = Date.now()): boolean {
     const id = captchaId.trim();
-    const guess = candidate.trim().toUpperCase();
+    const guess = candidate.trim();
     if (!id || guess.length !== CAPTCHA_CODE_LENGTH) {
       if (id) this.entries.delete(id);
       return false;
@@ -126,6 +155,8 @@ function renderSvg(code: string): string {
       `<circle cx="${randomInt(10, 230)}" cy="${randomInt(8, 56)}" r="${randomInt(1, 3)}" fill="${color}" fill-opacity="0.22"/>`,
     );
   }
+  const startX = 35;
+  const step = 34;
   const chars: string[] = [];
   for (let i = 0; i < code.length; i++) {
     const ch = code[i];
@@ -134,7 +165,7 @@ function renderSvg(code: string): string {
     const jitteredD = d.replace(/-?\d+(?:\.\d+)?/g, (tok) =>
       (Number(tok) + randomInt(-3, 4) / 10).toFixed(1),
     );
-    const gx = 28 + i * 25 + randomInt(-2, 3);
+    const gx = startX + i * step + randomInt(-2, 3);
     const gy = 32 + randomInt(-3, 4);
     const rot = randomInt(-15, 16);
     const scale = (randomInt(145, 169) / 100).toFixed(2);

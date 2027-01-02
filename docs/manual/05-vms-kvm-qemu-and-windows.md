@@ -28,7 +28,7 @@ Bab ini mencakup provisioning VM KVM/QEMU via `go-libvirt`, injeksi konfigurasi 
 | `H` | `win7-legacy` | Opsional | Opsional | Opsional | `e1000` / `sata` | EOL: isolasi ketat (`CVE-2026-144214`) |
 
 1. Buka **MAIN MENU → Snapshots** (`#snapshots`) untuk kebijakan snapshot dan rollback.
-2. Gunakan konsol VM melalui tombol console (ticket satu kali → WebSocket `/api/instances/{id}/console/ws`).
+2. Gunakan konsol VM melalui panel konsol bertab: **Serial (`xterm.js` WS)** (`Sec-WebSocket-Protocol: binary`, `SPARKVE_SERIAL_TARGET`), **VNC**, atau **SPICE** (tiket satu kali → `/api/instances/{id}/console/ws` atau unduh descriptor LF-only `.vv` via `GET /api/instances/{id}/console/virt-viewer?kind=spice|vnc`, fail-closed HTTP `503` bila `SPARKVE_{SPICE,VNC}_{HOST,PORT}` belum diset). Untuk konsol server/host, **Terminal** menyediakan **Snippets Drawer** (`42` snippet bawaan lintas `7` kategori + CRUD `localStorage` + ekspor/impor JSON), kontrol ukuran font `11–18px`, copy/paste/unduh transkrip `.txt`, fullscreen, timer sesi, dan reconnect.
 
 ## 4. Langkah CLI (`sparkve-cli`) & HTTP API
 
@@ -49,7 +49,8 @@ sparkve-cli vfio-xml 0000:<BUS>:<DEV>.<FN>
 | `GET /api/instances`, `GET /api/instances/{id}` | `vm:read` | Inventaris & detail VM |
 | `POST /api/instances`, `POST /api/instances/cloudinit` | `vm:create` | Deploy VM & Cloud-Init NoCloud ISO |
 | `PUT /api/instances/{id}`, `POST /api/instances/{id}/action` | `vm:operate` | Ubah konfigurasi & aksi lifecycle |
-| `POST /api/instances/{id}/console-ticket`, `GET /api/instances/{id}/console/ws` | `vm:operate` / ticket | Tiket & relay WebSocket konsol VM |
+| `POST /api/instances/{id}/console-ticket`, `GET /api/instances/{id}/console/ws` | `vm:operate` / ticket | Tiket & relay WebSocket konsol VM (`binary` subprotocol, `SPARKVE_{SERIAL,VNC,SPICE}_TARGET`) |
+| `GET /api/instances/{id}/console/virt-viewer?kind=spice\|vnc` | `vm:operate` | Unduh descriptor LF-only `virt-viewer` (`.vv`), fail-closed `503` bila host/port belum diset |
 | `POST /api/instances/{id}/qga` | `vm:read` | Kueri QEMU Guest Agent |
 | `POST /api/instances/hotplug/validate`, `.../snapshots/validate-chain` | `vm:operate` / `vm:read` | Validasi hotplug QMP & rantai snapshot |
 | `POST /api/instances/{id}/snapshots/{snapId}/rollback` | `vm:operate` | Rollback snapshot |

@@ -1,6 +1,6 @@
-# SparkVE-HyperVisor — Actionable TODO Checklist (`v0.14.3` → `v1.0`)
+# SparkVE-HyperVisor — Actionable TODO Checklist (`v0.15.0` → `v1.0`)
 
-**Canonical Plan:** [`SPARKVE-HYPERVISOR-2027-MASTER_TASK_LIST_PLAN.md`](./SPARKVE-HYPERVISOR-2027-MASTER_TASK_LIST_PLAN.md) · **Roadmap:** [`ROADMAP.md`](./ROADMAP.md) · **PRR Scorecard:** [`docs/dev/PRR_SCORECARD_v0.14.3.md`](./docs/dev/PRR_SCORECARD_v0.14.3.md) · **RFC Compliance:** [`docs/SPARKVE_RFC_COMPLIANCE.md`](./docs/SPARKVE_RFC_COMPLIANCE.md) · **Admin Manual:** [`docs/manual/README.md`](./docs/manual/README.md)
+**Canonical Plan:** [`SPARKVE-HYPERVISOR-2027-MASTER_TASK_LIST_PLAN.md`](./SPARKVE-HYPERVISOR-2027-MASTER_TASK_LIST_PLAN.md) · **Roadmap:** [`ROADMAP.md`](./ROADMAP.md) · **PRR Scorecard:** [`docs/dev/PRR_SCORECARD_v0.15.0.md`](./docs/dev/PRR_SCORECARD_v0.15.0.md) · **RFC Compliance:** [`docs/SPARKVE_RFC_COMPLIANCE.md`](./docs/SPARKVE_RFC_COMPLIANCE.md) · **Admin Manual:** [`docs/manual/README.md`](./docs/manual/README.md)
 
 ## Completed in `v0.14.3` (All 6 Helper Executors, AppArmor `enforce`, Bare-Metal Kernel, Greenfield UEFI 3-Node Cluster & Peer Token Fix)
 
@@ -13,7 +13,7 @@
 
 - [x] **Prior Releases Recorded (`v0.14.1` @ `4668dee` & `v0.14.1-iso.1`)** — `v0.14.1` tagged and released; draft-first `.github/workflows/publish-iso-release.yml` (run `53229265542`) published [`v0.14.1-iso.1`](https://github.com/alsyundawy/SparkVE-HyperVisor/releases/tag/v0.14.1-iso.1) (`15` assets incl. Debian 13 `trixie` & Debian 14 `forky` ISOs); keyless Sigstore `cosign sign-blob` (`v3.1.5`) emits `SHA256SUMS.txt.bundle` (`11K`) in `ci.yml`; `4` cluster ops analytics tabs mounted (`e6d3ec0`).
 - [x] **Backend Hardening & APIs (`v0.14.2` Track 1)** — `POST /api/backups/swtpm/package` (`backup:manage`, dry-run default, atomic `.spkvbkp2`), `POST /api/cluster/locks/force-unlock` (`SuperAdmin`, `confirm: true`, immutable audit) + live `sparkve-cli lock force-unlock` remote call, pure-Go `vma.extract`, `SPARKVE_HELPER_ENABLE_APPLY=1`-gated `network.apply`/`firewall.apply` (`systemd-run` dead-man rollback) & typed staging guards for `sdn.apply`/`lxc.*`/`virtv2v.run`/`storage.mount`/`apt.apply`, priority load-shedding (`SPARKVE_BULK_MAX_CONCURRENT`, `503 LOAD_SHED_BULK` + `Retry-After: 2`), and `ResolveGuestCPUXML()` `x86-64-v2-AES` cluster default.
-- [x] **UI, OpenAPI & Docs (`v0.14.2` Tracks 2 & 3)** — Track 2 bumped `package.json`/`server.ts`/`src/utils/version.ts` to `0.14.2` with `ConfirmButton` (`12` view components), empty states, and `handleTabListKeyDown` ARIA tablists (`10` components; `tsc 0`, `41/41`, `vite build 1.55s`). Track 3 bumped `docs/openapi.yaml` (`0.14.2`, `138` paths / `163` ops), `deploy/ansible/playbook.yml`, `deploy/observability/prometheus.yml`, `docs/manual/{README,01,06,07,08,10}`, `docs/DEPLOYMENT_GUIDE.md`, `docs/dev/PRR_SCORECARD_v0.14.2.md`, and living docs.
+- [x] **UI, OpenAPI & Docs (`v0.14.2` Tracks 2 & 3)** — Track 2 bumped `package.json`/`server.ts`/`src/utils/version.ts` to `0.14.2` with `ConfirmButton` (`12` view components), empty states, and `handleTabListKeyDown` ARIA tablists (`10` components; `tsc 0`, `44/44`, `vite build 1.55s`). Track 3 bumped `docs/openapi.yaml` (`0.14.2`, `139` paths / `164` ops), `deploy/ansible/playbook.yml`, `deploy/observability/prometheus.yml`, `docs/manual/{README,01,06,07,08,10}`, `docs/DEPLOYMENT_GUIDE.md`, `docs/dev/PRR_SCORECARD_v0.14.2.md`, and living docs.
 
 ## Completed in `v0.14.0`–`v0.14.1` (Live Rollout, Kernel/ISO CI & PRR Gap Remediation)
 
@@ -95,9 +95,9 @@
 - [x] **`OBS-01`–`02`, `MIG-03`, `HA-02`, `WIN-01`–`02`, `VM-01`–`04`, `BKP-01`–`03` Core, `IAM-01`–`03` Core, `LXC-01`, `NW-01`–`04` Core, `HOSTSEC-01`–`02`, `SC-01`–`02`, `ECO-02`–`03` Starter** — All core packages verified in VM/CI.
 - [x] **`DOC-01`–`02`** — Recorded `ADR-001`–`ADR-011` and reconciled all `25` `.md` docs.
 
-## Remaining Runtime & External Work (`v0.14.3` → `v1.0.0`)
+## Remaining Runtime & External Work (`v0.15.0` → `v1.0.0`)
 
-- [ ] **Open External & Runtime Gates (`PRR_SCORECARD_v0.14.3.md`)** — Staged Ceph `18.2.7 → 20.2.6 → 21.2.2` `cephadm` migration, `5` physical/independent GA gates, DR rebuild, `pprof` soak, `UPS`/degraded-boot, `MTU 9000` PMTUD + dead-man rollback live tests, and `swtpm` live archive/restore drill.
+- [ ] **Open External & Runtime Gates (`PRR_SCORECARD_v0.15.0.md`)** — Staged Ceph `18.2.7 → 20.2.6 → 21.2.2` `cephadm` migration, `5` physical/independent GA gates, DR rebuild, `pprof` soak, `UPS`/degraded-boot, `MTU 9000` PMTUD + dead-man rollback live tests, and `swtpm` live archive/restore drill.
 
 - [~] **`ARCH-01`** — Optional split of dev-only `server.ts` (`2,358`L) and `App.tsx` (`1,103`L).
 - [ ] **`HYP-01`/`VM-01`–`02`** — Live QMP/libvirt hotplug & linked-clone orchestration.

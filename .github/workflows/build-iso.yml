@@ -44,6 +44,14 @@ on:
         required: false
         type: boolean
         default: true
+      firmware_profile:
+        description: 'Upstream linux-firmware bundle profile (server-slim omits Radeon/AMDGPU blobs)'
+        required: false
+        type: choice
+        options:
+          - server-slim
+          - full-amd-gpu
+        default: server-slim
       sign_mok:
         description: 'Sign custom kernel/EFI payload using MOK_SIGNING_KEY / MOK_SIGNING_CERT secrets'
         required: false
@@ -252,6 +260,7 @@ jobs:
           KERNEL_SOURCE: ${{ inputs.kernel_source }}
           INCLUDE_DKMS: ${{ inputs.include_dkms }}
           LATEST_FIRMWARE: ${{ inputs.latest_linux_firmware }}
+          FIRMWARE_PROFILE: ${{ inputs.firmware_profile }}
           SIGN_MOK: ${{ inputs.sign_mok }}
         run: |
           set -euo pipefail
@@ -279,6 +288,7 @@ jobs:
             echo "EMBEDDED_KERNEL_RELEASE=${krel_label}"
             echo "INCLUDE_DKMS=${INCLUDE_DKMS}"
             echo "LATEST_LINUX_FIRMWARE=${LATEST_FIRMWARE}"
+            echo "FIRMWARE_PROFILE=${FIRMWARE_PROFILE}"
             echo "SIGN_MOK=${SIGN_MOK}"
             echo "INSTALLER_PROFILES=standalone,arbiter,cluster,safe-stock,rescue"
           } > iso-out/meta/build-manifest.env
@@ -321,6 +331,7 @@ jobs:
           SUITE: ${{ matrix.suite }}
           KERNEL_SOURCE: ${{ inputs.kernel_source }}
           LATEST_FIRMWARE: ${{ inputs.latest_linux_firmware }}
+          FIRMWARE_PROFILE: ${{ inputs.firmware_profile }}
           APT_SIGN_GPG_KEY: ${{ secrets.APT_SIGN_GPG_KEY }}
         run: |
           set -euo pipefail
@@ -353,6 +364,7 @@ jobs:
           docker run --rm \
             -e SUITE="${SUITE}" \
             -e LATEST_FIRMWARE="${LATEST_FIRMWARE}" \
+            -e FIRMWARE_PROFILE="${FIRMWARE_PROFILE}" \
             -e HAS_APT_SIGN_KEY="${HAS_APT_SIGN_KEY}" \
             -v "${GITHUB_WORKSPACE}:/repo:ro" \
             -v "${GITHUB_WORKSPACE}/iso-out:/out" \
@@ -395,11 +407,16 @@ jobs:
                 echo "${expected_fw_sha}  ${FW_WORK}/${fw_tar}" | sha256sum -c -
                 mkdir -p "${FW_WORK}/src" "${FW_WORK}/pkg/DEBIAN" "${FW_WORK}/pkg/lib/firmware/updates"
                 tar -xf "${FW_WORK}/${fw_tar}" -C "${FW_WORK}/src" --strip-components=1
-                for subdir in \
-                  intel/ice intel/ixgbe intel/e100 \
-                  rtl_nic mellanox bnx2 bnx2x brcm qlogic qed \
-                  netronome marvell cxgb3 cxgb4 liquidio solarflare \
-                  tigon myricom cavium amd amd-ucode intel-ucode; do
+                fw_subdirs=(
+                  intel/ice intel/ixgbe intel/e100
+                  rtl_nic mellanox bnx2 bnx2x brcm qlogic qed
+                  netronome marvell cxgb3 cxgb4 liquidio solarflare
+                  tigon myricom cavium amd-ucode intel-ucode
+                )
+                if [ "${FIRMWARE_PROFILE:-server-slim}" = "full-amd-gpu" ]; then
+                  fw_subdirs+=(amd)
+                fi
+                for subdir in "${fw_subdirs[@]}"; do
                   if [ -d "${FW_WORK}/src/${subdir}" ]; then
                     mkdir -p "${FW_WORK}/pkg/lib/firmware/updates/$(dirname "${subdir}")"
                     cp -a "${FW_WORK}/src/${subdir}" "${FW_WORK}/pkg/lib/firmware/updates/${subdir}"
@@ -415,7 +432,7 @@ jobs:
                   "Priority: optional" \
                   "Architecture: all" \
                   "Maintainer: SparkVE-HyperVisor Maintainers <noreply@alsyundawy.com>" \
-                  "Description: Curated upstream linux-firmware ${fw_tag} NIC/storage/CPU overrides (/lib/firmware/updates) for SparkVE (${SUITE})" \
+                  "Description: Curated upstream linux-firmware ${fw_tag} NIC/storage/CPU overrides (profile=${FIRMWARE_PROFILE:-server-slim}, /lib/firmware/updates) for SparkVE (${SUITE})" \
                   > "${FW_WORK}/pkg/DEBIAN/control"
                 dpkg-deb --root-owner-group --build "${FW_WORK}/pkg" "/out/pool/sparkve/sparkve-nic-firmware_${fw_tag}-${SUITE}1_all.deb"
                 rm -rf "${FW_WORK}"
@@ -459,6 +476,7 @@ jobs:
       - name: Remaster bootable hybrid BIOS/UEFI ISO (${{ matrix.suite }})
         env:
           SUITE: ${{ matrix.suite }}
+          FIRMWARE_PROFILE: ${{ inputs.firmware_profile }}
         run: |
           set -euo pipefail
           VERSION="$(jq -r '.version' package.json)"
@@ -565,6 +583,8 @@ jobs:
           sha256sum "${out_img}" > "${out_img}.sha256"
           img_bytes="$(stat -c%s "${out_img}")"
           echo "Built bootable raw IMG ${out_img}: ${img_bytes} bytes"
+          base_iso_bytes="$(stat -c%s "${BASE_DIR}/${base_iso}")"
+          work_dir_human="$(du -sh "${WORK_DIR}" | awk '{print $1}')"
 
           # High-compression archive of the ISO (.iso.tar.xz) using multi-threaded LZMA2 preset -9.
           out_iso_arc="iso-publish/sparkve-debian-${SUITE}-v${VERSION}-amd64.iso.tar.xz"
@@ -590,6 +610,27 @@ jobs:
             exit 1
           fi
           sha256sum "${out_img_xz}" > "${out_img_xz}.sha256"
+
+          iso_red_pct="$(awk -v raw="${size_bytes}" -v comp="${arc_bytes}" 'BEGIN { if (raw > 0) printf "%.2f", (1 - (comp / raw)) * 100; else print "0.00" }')"
+          img_red_pct="$(awk -v raw="${img_bytes}" -v comp="${img_xz_bytes}" 'BEGIN { if (raw > 0) printf "%.2f", (1 - (comp / raw)) * 100; else print "0.00" }')"
+          {
+            echo "SparkVE ISO Size Report (${SUITE} v${VERSION})"
+            echo "firmware_profile=${FIRMWARE_PROFILE:-server-slim}"
+            echo "base_iso=${base_iso} bytes=${base_iso_bytes}"
+            echo "work_dir_size=${work_dir_human}"
+            echo "--- pool/sparkve/*.deb ---"
+            for deb_path in iso-out/pool/sparkve/*.deb; do
+              [ -f "${deb_path}" ] || continue
+              deb_bytes="$(stat -c%s "${deb_path}")"
+              echo "$(basename "${deb_path}") bytes=${deb_bytes}"
+            done
+            echo "--- final artifacts ---"
+            echo "$(basename "${out_iso}") bytes=${size_bytes}"
+            echo "$(basename "${out_iso_arc}") bytes=${arc_bytes} reduction_pct=${iso_red_pct}%"
+            echo "$(basename "${out_img}") bytes=${img_bytes}"
+            echo "$(basename "${out_img_xz}") bytes=${img_xz_bytes} reduction_pct=${img_red_pct}%"
+          } > iso-publish/iso-size-report.txt
+          cat iso-publish/iso-size-report.txt
 
           ln -sf "$(basename "${out_iso}")" "iso-publish/sparkve-debian-${SUITE}-amd64.iso"
           ln -sf "$(basename "${out_img}")" "iso-publish/sparkve-debian-${SUITE}-amd64.img"

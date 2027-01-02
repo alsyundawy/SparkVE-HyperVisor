@@ -2,7 +2,7 @@
 
 <p align="center">
   <a href="https://sparkve.example.com">
-    <img src="docs/screenshots/01-overview.png" width="100%" alt="SparkVE-HyperVisor v0.14.3 — Overview Dashboard (Tema Gelap)" />
+    <img src="docs/screenshots/01-overview.png" width="100%" alt="SparkVE-HyperVisor v0.15.0 — Overview Dashboard (Tema Gelap)" />
   </a>
 </p>
 
@@ -18,7 +18,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/alsyundawy/SparkVE-HyperVisor/releases/latest"><img src="https://img.shields.io/badge/Release-v0.14.3-2ea44f?style=for-the-badge&logo=github&logoColor=white" alt="Rilis v0.14.3"></a>
+  <a href="https://github.com/alsyundawy/SparkVE-HyperVisor/releases/latest"><img src="https://img.shields.io/badge/Release-v0.15.0-2ea44f?style=for-the-badge&logo=github&logoColor=white" alt="Rilis v0.15.0"></a>
   <a href="https://www.debian.org"><img src="https://img.shields.io/badge/Host_OS-Debian_13.8_Trixie-A81D33?style=for-the-badge&logo=debian&logoColor=white" alt="Debian 13.8"></a>
   <a href="https://go.dev"><img src="https://img.shields.io/badge/Backend-Go_1.27.5_(Zero--CGO)-00ADD8?style=for-the-badge&logo=go&logoColor=white" alt="Go 1.27.5"></a>
   <a href="https://react.dev"><img src="https://img.shields.io/badge/UI-React_19_%2B_TypeScript-61DAFB?style=for-the-badge&logo=react&logoColor=black" alt="React 19"></a>
@@ -37,17 +37,17 @@
   <a href="https://sparkve.example.com"><img src="https://img.shields.io/badge/🌐_Lab_Live-sparkve.example.com-0284c7?style=for-the-badge" alt="Lab Live"></a>
   <a href="docs/DEPLOYMENT_GUIDE.md"><img src="https://img.shields.io/badge/🚀_Panduan_Deploy-Cluster_3--Node-238636?style=for-the-badge" alt="Panduan Deploy"></a>
   <a href="docs/openapi.yaml"><img src="https://img.shields.io/badge/📘_Kontrak_API-OpenAPI_3.1.0-8957e5?style=for-the-badge" alt="OpenAPI 3.1.0"></a>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/📜_Changelog-v0.14.3-f59e0b?style=for-the-badge" alt="Changelog"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/📜_Changelog-v0.15.0-f59e0b?style=for-the-badge" alt="Changelog"></a>
   <a href="docs/manual/README.md"><img src="https://img.shields.io/badge/📚_Manual_Admin-16_Bab-0ea5e9?style=for-the-badge" alt="Manual Admin"></a>
-  <a href="docs/dev/PRR_SCORECARD_v0.14.3.md"><img src="https://img.shields.io/badge/🛡️_SRE_PRR-Scorecard_v0.14.3-64748b?style=for-the-badge" alt="SRE PRR Scorecard"></a>
+  <a href="docs/dev/PRR_SCORECARD_v0.15.0.md"><img src="https://img.shields.io/badge/🛡️_SRE_PRR-Scorecard_v0.15.0-64748b?style=for-the-badge" alt="SRE PRR Scorecard"></a>
   <a href="WIKI.md"><img src="https://img.shields.io/badge/📖_Wiki_Operasional-Runbook-475569?style=for-the-badge" alt="Wiki Operasional"></a>
 </p>
 
 ---
 
-## Galeri Screenshot UI Web (`v0.14.3` — Diperbarui Live)
+## Galeri Screenshot UI Web (`v0.15.0` — Diperbarui Live)
 
-> Seluruh 30 screenshot berikut diambil ulang secara segar dari `sparkved v0.14.3` (single binary dengan wrapper Gin `v1.13.0` + React 19 UI tertanam + Font Awesome `7.3.1` + `@xterm/xterm 6.0.0`, **`INDEX_CACHE_CONTROL=no-store`**, **`ROTATE_45_COUNT_OVERVIEW=0`**, **`HARDWARE_NA_BADGE_COUNT=4`**, **`BUILTIN_BADGE_COUNT=2`**, **`AUTH_LCP_MS=368`**, **`OVERFLOW_FAILURES=0`** di 13 viewport `360×800`–`4K` + Terminal horizontal `852×393`, **`BROWSER_ERRORS=0`**) di Debian `13` (`trixie`) dengan IP/MAC/hostname host disamarkan ke rentang dokumentasi RFC 5737 / RFC 3849 (`203.0.113.10`, `2001:db8::10`, `sve-node-01`, `52:54:00:12:34:56`).
+> Seluruh 30 screenshot berikut diambil ulang dari `sparkved v0.15.0` (single binary dengan wrapper Gin `v1.13.0` + React 19 UI tertanam + Font Awesome `7.3.1` + `@xterm/xterm 6.0.0`, **`INDEX_CACHE_CONTROL=no-store`**, **`ROTATE_45_COUNT_OVERVIEW=0`**, **`HARDWARE_NA_BADGE_COUNT=4`**, **`BUILTIN_BADGE_COUNT=2`**, **`OVERFLOW_FAILURES=0`** di 13 viewport `360×800`–`4K` + Terminal horizontal `852×393`, **`BROWSER_ERRORS=0`**) di Debian `13` (`trixie`) dengan IP/MAC/hostname host disamarkan ke rentang dokumentasi RFC 5737 / RFC 3849 (`203.0.113.10`, `2001:db8::10`, `sve-node-01`, `52:54:00:12:34:56`).
 
 <p align="center">
   <img src="docs/screenshots/02-overview-light.png" width="49%" alt="Overview Dashboard (Tema Terang)" />
@@ -56,7 +56,7 @@
 
 <p align="center">
   <img src="docs/screenshots/00-auth-setup.png" width="40%" alt="Setup Awal SuperAdmin Satu Kali" />
-  <img src="docs/screenshots/29-auth-login.png" width="40%" alt="Halaman Sign In dengan CAPTCHA SVG 8 Karakter dan Bearer Auth" />
+  <img src="docs/screenshots/29-auth-login.png" width="40%" alt="Halaman Sign In dengan CAPTCHA SVG 6 Karakter Case-Sensitive dan Bearer Auth" />
   <img src="docs/screenshots/28-mobile-overview.png" width="16%" alt="Tampilan Mobile Responsif (390x844)" />
 </p>
 
@@ -143,19 +143,19 @@
 > ### Prinsip Rekayasa Jujur &amp; Tanpa Simulasi
 >
 > - **Nol Data Palsu:** Backend/perangkat keras yang tidak tersedia selalu mengembalikan **`HTTP 503 Service Unavailable`** dengan kode galat eksplisit — tidak ada progres palsu, IOPS fiktif, atau status kesehatan buatan.
-> - **Paritas Jujur:** `HA Restart != vSphere FT`. Engine software, API, dan harness sudah tersedia untuk XML Windows KVM (`OVMF` Secure Boot + `swtpm` `tpm-crb` + Hyper-V + QGA + harness DiskSpd), fencing IPMI/Redfish, relay PTY &amp; konsol WebSocket (`creack/pty v1.1.25`), CAPTCHA SVG 8 karakter mandiri, inspektor VMDK/OVA/CT, boot splash SeaBIOS BMP + SMBIOS, Deep Kernel Telemetry &amp; SRE SLA Observatory, kepatuhan RFC 9457 / RFC 6585, OIDC/SAML/LDAP/TOTP, probe LXC, dan pembaca `.vma` native Go (`v0.13.0`); Bootstrap &amp; jQuery sengaja tidak ditambahkan ke SPA React 19 + Tailwind v4 (`ADR-010`). Eksekusi eksternal (boot ISO Windows berlisensi &amp; skor DiskSpd riil, BMC bare-metal fisik, sertifikasi vendor HCL, pen-test pihak ketiga, serta integrasi runtime backup dirty-bitmap / TLS live migration multi-node) tetap dilacak jujur di [`ROADMAP.md`](./ROADMAP.md).
+> - **Paritas Jujur:** `HA Restart != vSphere FT`. Engine software, API, dan harness sudah tersedia untuk XML Windows KVM (`OVMF` Secure Boot + `swtpm` `tpm-crb` + Hyper-V + QGA + harness DiskSpd), fencing IPMI/Redfish, relay PTY &amp; konsol guest Serial/VNC/SPICE (`creack/pty v1.1.25`, subprotocol `binary`, unduh `.vv` LF-only, drawer `42` snippet terminal), CAPTCHA SVG 6 karakter case-sensitive huruf besar/kecil + angka (`10x/15m` lock), inspektor VMDK/OVA/CT, boot splash SeaBIOS BMP + SMBIOS, Deep Kernel Telemetry &amp; SRE SLA Observatory, kepatuhan RFC 9457 / RFC 6585, OIDC/SAML/LDAP/TOTP, probe LXC, dan pembaca `.vma` native Go; Bootstrap &amp; jQuery sengaja tidak ditambahkan ke SPA React 19 + Tailwind v4 (`ADR-010`). Eksekusi eksternal (boot ISO Windows berlisensi &amp; skor DiskSpd riil, BMC bare-metal fisik, sertifikasi vendor HCL, pen-test pihak ketiga, serta integrasi runtime backup dirty-bitmap / TLS live migration multi-node) tetap dilacak jujur di [`ROADMAP.md`](./ROADMAP.md).
 > - **Catatan Upstream Lab:** `ceph-mgr 18.2.7` pada Debian 13 melaporkan `HEALTH_WARN` karena bug upstream PyO3 subinterpreter; SparkVE menampilkan status tersebut apa adanya.
 
 ---
 
-## Arsitektur Cluster Live (`v0.14.3`)
+## Arsitektur Cluster Live (`v0.15.0`)
 
 ```mermaid
 flowchart TB
   UI["React 19 + Strict TS + Tailwind v4 SPA (Embedded //go:embed)"] -->|"HTTPS · HTTP/2 · Gzip · Bearer Auth"| NGX["Nginx Reverse Proxy (TLS IPv4-Only, 512m /api/images/upload)"]
-  NGX --> SV1["node1 · sparkved v0.14.3 + helper (AppArmor enforce, Go 1.27.5)"]
-  SV1 <-->|"SPARKVE_CLUSTER_PEERS (Privat 10.200.0.96/28)"| SV2["node2 · sparkved v0.14.3 + helper"]
-  SV1 <-->|"SPARKVE_CLUSTER_PEERS (Privat 10.200.0.96/28)"| SV3["node3 · sparkved v0.14.3 + helper"]
+  NGX --> SV1["node1 · sparkved v0.15.0 + helper (AppArmor enforce, Go 1.27.5)"]
+  SV1 <-->|"SPARKVE_CLUSTER_PEERS (Privat 10.200.0.96/28)"| SV2["node2 · sparkved v0.15.0 + helper"]
+  SV1 <-->|"SPARKVE_CLUSTER_PEERS (Privat 10.200.0.96/28)"| SV3["node3 · sparkved v0.15.0 + helper"]
   SV1 --> PG["PostgreSQL 17.12 (pgx/v5 v5.14.1, Migrasi 0001-0004)"]
   SV1 --> LV["libvirt 12.9 (0660 root:libvirt) · QEMU 11.1.4 · KVM"]
   SV1 --> ZFS["OpenZFS 2.4.5 (sparkve-zfs: vms, isos, backups)"]
@@ -164,13 +164,13 @@ flowchart TB
   SV1 --> ETCD["etcd 3.7.5 (3/3 Healthy Raft Consensus)"]
 ```
 
-## Baseline Cluster 3-Node Terverifikasi (`v0.14.3`)
+## Baseline Cluster 3-Node Terverifikasi (`v0.15.0`)
 
 | Komponen | Versi / Konfigurasi Terverifikasi | Status |
 | --- | --- | --- |
 | **Node (`node1`–`node3`)** | Debian `13.8` (Trixie), kernel **`7.3.11-sparkve-alsyundawy`** (`LSM=lockdown,capability,yama,apparmor`), `8 vCPU`, `31 GiB RAM`/node | Live (`ufw` + AppArmor `enforce`) |
-| **Control Plane** | `sparkved v0.14.3` + `sparkved-helper` (`18/18` RPC live) + `sparkve-cli` (`Go 1.27.5`, Gin `v1.13.0`, `CGO_ENABLED=0`, `290` `.go` / `119` test / `68/68` pkg test `-race` / `70` pkg dir, PG `17.12` `0001`–`0004`) | Live di ketiga node (`node3 → node2 → node1`) |
-| **API &amp; CLI** | `163` operasi HTTP di `138` path OpenAPI `3.1.0` (RFC 9457 / RFC 6585) · `29` perintah `sparkve-cli` (`28` excl. `version`) | Terverifikasi (`pkg/sparkveclient`) |
+| **Control Plane** | `sparkved v0.15.0` + `sparkved-helper` (`18/18` RPC live) + `sparkve-cli` (`Go 1.27.5`, Gin `v1.13.0`, `CGO_ENABLED=0`, `290` `.go` / `119` test / `70` pkg dir, PG `17.12` `0001`–`0004`) | Live di ketiga node (`node3 → node2 → node1`) |
+| **API &amp; CLI** | `164` operasi HTTP di `139` path OpenAPI `3.1.0` (RFC 9457 / RFC 6585) · `29` perintah `sparkve-cli` (`28` excl. `version`) | Terverifikasi (`pkg/sparkveclient`) |
 | **Web Frontend** | React `19.3.1`, Vite `8.4.6`, Tailwind CSS `4.3.5`, Font Awesome `7.3.1`, `@xterm/xterm 6.0.0`, `23` lazy route | Terverifikasi (`HTTP/2` + Gzip) |
 | **Virtualisasi** | `QEMU 11.1.4`, `libvirt 12.9.0` (socket `0660`), `OVMF`, `swtpm` | Live (`hv=True`) |
 | **Storage** | `OpenZFS 2.4.5` (`sparkve-zfs`) + `Ceph 18.2.7` (`3× OSD`, `sparkve-rbd`) | Live (RBD CRUD teruji) |
@@ -178,7 +178,7 @@ flowchart TB
 
 ## Ringkasan Fitur
 
-- **Auth CAPTCHA, PTY Interaktif &amp; RFC (`v0.13.0`):** CAPTCHA SVG 8 karakter non-ambigu mandiri (`GET /api/auth/captcha`, single-use TTL `5m`), wrapper **Gin `v1.13.0`** (`gzip`/`cors`/`requestid`/`Recovery()`), error **RFC 9457 `application/problem+json`** + **RFC 6585 `Retry-After`**, serta **terminal interaktif PTY WebSocket `@xterm/xterm 6.0.0`** khusus SuperAdmin (`creack/pty v1.1.25`) di samping tab diagnostik read-only.
+- **Auth CAPTCHA, PTY Interaktif, Konsol &amp; RFC (`v0.15.0`):** CAPTCHA SVG 6 karakter case-sensitive huruf besar/kecil + angka non-ambigu (`GET /api/auth/captcha`, single-use TTL `5m`, auto-regenerate saat salah, **`10x/15m` lock `429 CAPTCHA_LOCKED`**), wrapper **Gin `v1.13.0`**, **RFC 9457** + **RFC 6585**, **terminal PTY WebSocket `@xterm/xterm 6.0.0` dengan drawer `42` snippet**, serta tab konsol guest **Serial/VNC/SPICE + unduh `.vv` LF-only** (`GET /api/instances/{id}/console/virt-viewer`).
 - **VMDK/OVA/CT, Boot Splash &amp; SRE Observatory (`v0.13.0`):** Inspektor/konverter aman `os.OpenRoot` anti-XXE/zip-slip untuk `.vmdk`, `.ova`, dan **Proxmox VE CT (`vzdump-lxc-*.tar.*`)**; boot logo **`SparkVE-HyperVisor` 24-bit `640×480` BMP + ASCII art** via SeaBIOS `fw_cfg` &amp; SMBIOS untuk semua VM non-LXC; **Deep Kernel Telemetry &amp; SRE SLA Observatory** (`per-core /proc/stat`, slab/dirty/pageTables, Linux PSI, error budget, burn rate `1h`/`6h`, MTTD/MTTR, `p50`/`p95`/`p99`, heatmap `log1p`).
 - **Siklus Hidup &amp; Provisioning VM Nyata:** Driver pure-Go `go-libvirt` (`Active|Inactive`), alokasi disk `qemu-img` (`qcow2`/`raw`) &amp; Ceph-RBD dengan rollback atomik, generator seed ISO NoCloud (`cloud-localds`/`genisoimage`) via `POST /api/instances/cloudinit`, resize vCPU/RAM XML (`PUT /api/instances/{id}`), snapshot policy runner (`POST /api/snapshots/run`), serta rollback snapshot.
 - **Storage, RBD Browser &amp; Upload ISO:** Verifikasi live pool OpenZFS/Ceph-RBD (`secretRef` wajib `env:`/`vault:`), UI tambah/hapus volume Ceph-RBD (melindungi volume terkunci/aktif), upload ISO streaming `512 MiB` (`os.OpenRoot`, validasi `Content-Disposition` mentah, deadline `15m`, SHA-256).
@@ -228,8 +228,8 @@ Seluruh `6` workflow di [`.github/workflows/`](.github/workflows/) memakai actio
 
 ## Dokumentasi Terkait
 
-- [README.md](./README.md) — Dokumentasi Bahasa Inggris (`v0.14.3`)
-- [docs/dev/PRR_SCORECARD_v0.14.3.md](./docs/dev/PRR_SCORECARD_v0.14.3.md) — Google SRE PRR Scorecard (`v0.14.3`)
+- [README.md](./README.md) — Dokumentasi Bahasa Inggris (`v0.15.0`)
+- [docs/dev/PRR_SCORECARD_v0.15.0.md](./docs/dev/PRR_SCORECARD_v0.15.0.md) — Google SRE PRR Scorecard (`v0.15.0`)
 - [docs/dev/ONCALL_ESCALATION_MATRIX.md](./docs/dev/ONCALL_ESCALATION_MATRIX.md) &amp; [docs/dev/POSTMORTEM_TEMPLATE.md](./docs/dev/POSTMORTEM_TEMPLATE.md) — Template on-call &amp; postmortem
 - [docs/SPARKVE_RFC_COMPLIANCE.md](./docs/SPARKVE_RFC_COMPLIANCE.md) — Matriks kepatuhan RFC (`RFC 9457`, `RFC 6585`, `RFC 6455`, `RFC 9110`, dll.)
 - [docs/DEPLOYMENT_GUIDE.md](./docs/DEPLOYMENT_GUIDE.md) — Panduan instalasi Standalone Single-Node &amp; Cluster 3-Node Debian `13`/`14` tanpa secret

@@ -56,6 +56,7 @@ func (store *Store) registerV040Routes(mux *http.ServeMux) {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json payload"})
 			return
 		}
+		req.Kind = strings.ToLower(strings.TrimSpace(req.Kind))
 		if req.Kind == "" {
 			req.Kind = string(console.KindVNC)
 		}

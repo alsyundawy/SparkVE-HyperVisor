@@ -16,7 +16,16 @@ import {
   PlayCircle,
   StopCircle,
   PauseCircle,
+  Copy,
+  Trash2,
+  Plug,
+  PowerOff,
+  Download,
 } from 'lucide-react';
+import { Terminal as XTerm, type IDisposable } from '@xterm/xterm';
+import '@xterm/xterm/css/xterm.css';
+import { FitAddon } from '@xterm/addon-fit';
+import { WebLinksAddon } from '@xterm/addon-web-links';
 import type { ClusterNode, NetworkBridge, Role, VMInstance } from '../types/sparkve';
 import { filterInstances, formatUptime, hasPermission } from '../utils/sparkve';
 import { exportTableToPdf } from '../utils/pdfExport';
@@ -24,11 +33,33 @@ import { RibbonKpiCard } from './RibbonKpiCard';
 import { StatusText } from './StatusText';
 import { ConfirmButton } from './ConfirmButton';
 
+type ConsoleProtocol = 'serial' | 'vnc' | 'spice';
+type SerialWsState = 'DISCONNECTED' | 'CONNECTING' | 'CONNECTED' | 'UNAVAILABLE';
+
+const SERIAL_STATE_CLASSES: Record<SerialWsState, string> = {
+  CONNECTED: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40',
+  CONNECTING: 'bg-amber-500/15 text-amber-300 border-amber-500/40',
+  DISCONNECTED: 'bg-slate-500/15 text-slate-300 border-slate-600/40',
+  UNAVAILABLE: 'bg-rose-500/15 text-rose-300 border-rose-500/40',
+};
+
+function stripConsoleControl(input: string): string {
+  let out = '';
+  for (let i = 0; i < input.length; i++) {
+    const code = input.charCodeAt(i);
+    if (code >= 0x20 && code !== 0x7f && (code < 0x80 || code > 0x9f)) {
+      out += input[i];
+    }
+  }
+  return out;
+}
+
 interface InstancesViewProps {
   instances: VMInstance[];
   nodes: ClusterNode[];
   networks: NetworkBridge[];
   role: Role;
+  authToken?: string;
   apiFetch?: <T,>(url: string, options?: RequestInit) => Promise<T>;
   onAction: (vmId: string, action: 'start' | 'stop' | 'reboot' | 'pause' | 'snapshot') => Promise<void>;
   onUpdateVM: (vmId: string, payload: Partial<Pick<VMInstance, 'name' | 'vcpus' | 'memoryGb' | 'diskGb' | 'networkBridge' | 'vlan' | 'haEnabled' | 'tpm2Enabled' | 'description'>>) => Promise<void>;
@@ -42,6 +73,7 @@ export function InstancesView({
   nodes,
   networks,
   role,
+  authToken,
   apiFetch,
   onAction,
   onUpdateVM,
@@ -53,10 +85,9 @@ export function InstancesView({
   const [statusFilter, setStatusFilter] = useState('all');
   const [nodeFilter, setNodeFilter] = useState('all');
   const [consoleVm, setConsoleVm] = useState<VMInstance | null>(null);
+  const [consoleTab, setConsoleTab] = useState<ConsoleProtocol>('serial');
   const [detailVmId, setDetailVmId] = useState<string | null>(null);
   const [detailTab, setDetailTab] = useState<'edit' | 'snapshots' | 'json'>('edit');
-  const [terminalCmd, setTerminalCmd] = useState('');
-  const [terminalLines, setTerminalLines] = useState<Record<string, string[]>>({});
 
   const [editName, setEditName] = useState('');
   const [editVcpus, setEditVcpus] = useState(2);
@@ -74,6 +105,18 @@ export function InstancesView({
   const [chainLoading, setChainLoading] = useState(false);
   const [wsRelayStatus, setWsRelayStatus] = useState<{ ok: boolean; message: string } | null>(null);
   const [wsChecking, setWsChecking] = useState(false);
+  const [vvLoading, setVvLoading] = useState(false);
+  const [vvStatus, setVvStatus] = useState<{ ok: boolean; message: string } | null>(null);
+  const [serialState, setSerialState] = useState<SerialWsState>('DISCONNECTED');
+  const [serialNotice, setSerialNotice] = useState('');
+  const [serialDims, setSerialDims] = useState<{ cols: number; rows: number } | null>(null);
+
+  const serialContainerRef = useRef<HTMLDivElement | null>(null);
+  const serialTermRef = useRef<XTerm | null>(null);
+  const serialFitRef = useRef<FitAddon | null>(null);
+  const serialWsRef = useRef<WebSocket | null>(null);
+  const serialConnectSeqRef = useRef(0);
+  const mountedRef = useRef(true);
 
   const dirtyRef = useRef(false);
   const initializedVmIdRef = useRef<string | null>(null);
@@ -167,18 +210,246 @@ export function InstancesView({
     }
   };
 
-  const handleCheckConsoleRelay = async (vm: VMInstance) => {
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const closeSerialSocket = (nextState: SerialWsState = 'DISCONNECTED') => {
+    const ws = serialWsRef.current;
+    serialWsRef.current = null;
+    if (ws) {
+      ws.onopen = null;
+      ws.onmessage = null;
+      ws.onerror = null;
+      ws.onclose = null;
+      if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) {
+        ws.close(1000, 'Client disconnected');
+      }
+    }
+    if (mountedRef.current) {
+      setSerialState(nextState);
+    }
+  };
+
+  useEffect(() => {
+    setWsRelayStatus(null);
+    setVvStatus(null);
+    setSerialNotice('');
+  }, [consoleVm?.id, consoleTab]);
+
+  // Mount and cleanly dispose guest serial xterm.js viewport when Serial tab is active
+  useEffect(() => {
+    if (!consoleVm || consoleTab !== 'serial') return;
+    const container = serialContainerRef.current;
+    if (!container) return;
+
+    const term = new XTerm({
+      cursorBlink: true,
+      convertEol: false,
+      scrollback: 4000,
+      fontSize: 13,
+      fontFamily: '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace',
+      theme: {
+        background: '#070b12',
+        foreground: '#e2e8f0',
+        cursor: '#22d3ee',
+        cursorAccent: '#070b12',
+        selectionBackground: 'rgba(59, 130, 246, 0.35)',
+      },
+    });
+    const fitAddon = new FitAddon();
+    const webLinksAddon = new WebLinksAddon();
+    term.loadAddon(fitAddon);
+    term.loadAddon(webLinksAddon);
+    term.open(container);
+    serialTermRef.current = term;
+    serialFitRef.current = fitAddon;
+
+    term.writeln(`\x1b[1;36mGuest Serial Console — ${stripConsoleControl(consoleVm.name)} (${stripConsoleControl(consoleVm.nodeId)})\x1b[0m`);
+    term.writeln('\x1b[90mClick "Connect" to request a single-use serial ticket (kind=serial).\x1b[0m');
+    term.writeln('\x1b[90mFail-closed WebSocket relay: requires SPARKVE_SERIAL_TARGET (or SPARKVE_CONSOLE_TARGET) on sparkved.\x1b[0m\r\n');
+
+    const sendResize = (cols: number, rows: number) => {
+      const ws = serialWsRef.current;
+      if (ws && ws.readyState === WebSocket.OPEN && cols > 0 && rows > 0) {
+        ws.send(JSON.stringify({ type: 'resize', cols, rows }));
+      }
+    };
+
+    const dataSub: IDisposable = term.onData((data) => {
+      const ws = serialWsRef.current;
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(data);
+      }
+    });
+
+    const resizeSub: IDisposable = term.onResize(({ cols, rows }) => {
+      if (mountedRef.current) setSerialDims({ cols, rows });
+      sendResize(cols, rows);
+    });
+
+    let rafId = 0;
+    const scheduleFit = () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0;
+        if (container.clientWidth > 0 && container.clientHeight > 0) {
+          try {
+            fitAddon.fit();
+            if (mountedRef.current) setSerialDims({ cols: term.cols, rows: term.rows });
+            sendResize(term.cols, term.rows);
+          } catch {
+            // Skip fit while hidden
+          }
+        }
+      });
+    };
+
+    const observer = new ResizeObserver(scheduleFit);
+    observer.observe(container);
+    scheduleFit();
+
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      observer.disconnect();
+      dataSub.dispose();
+      resizeSub.dispose();
+      serialConnectSeqRef.current += 1;
+      closeSerialSocket('DISCONNECTED');
+      term.dispose();
+      serialTermRef.current = null;
+      serialFitRef.current = null;
+    };
+  }, [consoleVm, consoleTab]);
+
+  const handleConnectSerial = async (vm: VMInstance) => {
+    if (!apiFetch) {
+      setSerialNotice('API client not attached — cannot request serial console ticket.');
+      setSerialState('UNAVAILABLE');
+      return;
+    }
+    const seq = ++serialConnectSeqRef.current;
+    closeSerialSocket('DISCONNECTED');
+    setSerialState('CONNECTING');
+    setSerialNotice('');
+    serialTermRef.current?.writeln('\x1b[33m[*] Requesting single-use serial console ticket…\x1b[0m');
+
+    try {
+      const tkt = await apiFetch<{ ticket?: string; token?: string; expiresAt?: string }>(
+        `/api/instances/${encodeURIComponent(vm.id)}/console-ticket`,
+        { method: 'POST', body: JSON.stringify({ kind: 'serial' }) },
+      );
+      if (!mountedRef.current || serialConnectSeqRef.current !== seq) return;
+      const ticket = (typeof tkt.ticket === 'string' && tkt.ticket.trim())
+        ? tkt.ticket.trim()
+        : (typeof tkt.token === 'string' ? tkt.token.trim() : '');
+      if (!ticket) {
+        throw new Error('Server did not return a serial console ticket. Check SPARKVE_CONSOLE_TARGET.');
+      }
+
+      const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const wsUrl = `${proto}//${window.location.host}/api/instances/${encodeURIComponent(vm.id)}/console/ws?ticket=${encodeURIComponent(ticket)}`;
+      const ws = new WebSocket(wsUrl, ['binary']);
+      ws.binaryType = 'arraybuffer';
+      serialWsRef.current = ws;
+
+      ws.onopen = () => {
+        if (!mountedRef.current || serialWsRef.current !== ws || serialConnectSeqRef.current !== seq) return;
+        setSerialState('CONNECTED');
+        setSerialNotice('');
+        serialTermRef.current?.writeln('\x1b[32m[+] Guest serial WebSocket connected.\x1b[0m');
+        serialTermRef.current?.focus();
+        const term = serialTermRef.current;
+        if (term && serialFitRef.current) {
+          try {
+            serialFitRef.current.fit();
+            setSerialDims({ cols: term.cols, rows: term.rows });
+            ws.send(JSON.stringify({ type: 'resize', cols: term.cols, rows: term.rows }));
+          } catch {
+            // Ignore resize errors on initial open
+          }
+        }
+      };
+
+      ws.onmessage = (event: MessageEvent<unknown>) => {
+        if (!mountedRef.current || serialWsRef.current !== ws) return;
+        const term = serialTermRef.current;
+        if (!term) return;
+        if (typeof event.data === 'string') term.write(event.data);
+        else if (event.data instanceof ArrayBuffer) term.write(new Uint8Array(event.data));
+      };
+
+      ws.onerror = () => {
+        if (!mountedRef.current || serialWsRef.current !== ws) return;
+        const msg = 'Serial relay unavailable or rejected WebSocket upgrade. Configure SPARKVE_SERIAL_TARGET (or SPARKVE_CONSOLE_TARGET) on sparkved.';
+        setSerialNotice(msg);
+        setSerialState('UNAVAILABLE');
+        serialTermRef.current?.writeln(`\r\n\x1b[31m[!] ${stripConsoleControl(msg)}\x1b[0m`);
+      };
+
+      ws.onclose = (ev: CloseEvent) => {
+        if (!mountedRef.current || serialWsRef.current !== ws) return;
+        serialWsRef.current = null;
+        const safeReason = ev.reason ? ` (${stripConsoleControl(ev.reason)})` : '';
+        if (ev.code !== 1000 && ev.code !== 1005) {
+          setSerialNotice(`Serial WebSocket closed (code ${ev.code})${safeReason}. Ensure SPARKVE_SERIAL_TARGET (or SPARKVE_CONSOLE_TARGET) is configured.`);
+          setSerialState('UNAVAILABLE');
+          serialTermRef.current?.writeln(`\r\n\x1b[33m[-] Closed: code ${ev.code}${safeReason}\x1b[0m`);
+        } else {
+          setSerialState('DISCONNECTED');
+          serialTermRef.current?.writeln(`\r\n\x1b[90m[-] Serial session disconnected${safeReason}.\x1b[0m`);
+        }
+      };
+    } catch (err) {
+      if (!mountedRef.current || serialConnectSeqRef.current !== seq) return;
+      const msg = `${err instanceof Error ? err.message : 'Serial console unavailable'} — configure SPARKVE_SERIAL_TARGET (or SPARKVE_CONSOLE_TARGET) on sparkved.`;
+      setSerialNotice(msg);
+      setSerialState('UNAVAILABLE');
+      serialTermRef.current?.writeln(`\x1b[31m[!] ${stripConsoleControl(msg)}\x1b[0m`);
+    }
+  };
+
+  const handleCopySerial = async () => {
+    const term = serialTermRef.current;
+    if (!term) return;
+    let text = term.getSelection();
+    if (!text) {
+      const buf = term.buffer.active;
+      const lines: string[] = [];
+      for (let i = 0; i < buf.length; i++) {
+        const line = buf.getLine(i);
+        if (line) lines.push(line.translateToString(true));
+      }
+      text = lines.join('\n').trimEnd();
+    }
+    if (!text) {
+      setSerialNotice('Serial buffer is empty.');
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      setSerialNotice(term.hasSelection() ? 'Selected text copied.' : 'Serial buffer copied.');
+    } catch {
+      setSerialNotice('Clipboard copy unavailable in this browser context.');
+    }
+  };
+
+  const handleCheckConsoleRelay = async (vm: VMInstance, kind: 'vnc' | 'spice') => {
     if (!apiFetch) return;
     setWsChecking(true);
     setWsRelayStatus(null);
     try {
-      const tkt = await apiFetch<{ token: string; vmId: string; kind: string; expiresAt: string }>(
+      const tkt = await apiFetch<{ token?: string; ticket?: string; vmId: string; kind: string; expiresAt: string }>(
         `/api/instances/${encodeURIComponent(vm.id)}/console-ticket`,
-        { method: 'POST', body: JSON.stringify({ kind: 'vnc' }) },
+        { method: 'POST', body: JSON.stringify({ kind }) },
       );
+      const targetEnv = kind === 'vnc' ? 'SPARKVE_VNC_TARGET' : 'SPARKVE_SPICE_TARGET';
       setWsRelayStatus({
         ok: true,
-        message: `Ticket issued for GET /api/instances/${encodeURIComponent(vm.id)}/console/ws (kind=${tkt.kind}, expires ${tkt.expiresAt.replace('T', ' ').slice(0, 19)}Z). Single-use relay requires SPARKVE_CONSOLE_TARGET.`,
+        message: `Ticket issued for GET /api/instances/${encodeURIComponent(vm.id)}/console/ws (kind=${tkt.kind || kind}, expires ${tkt.expiresAt.replace('T', ' ').slice(0, 19)}Z). Live relay requires ${targetEnv} (or SPARKVE_CONSOLE_TARGET).`,
       });
     } catch (err) {
       setWsRelayStatus({
@@ -187,6 +458,69 @@ export function InstancesView({
       });
     } finally {
       setWsChecking(false);
+    }
+  };
+
+  const triggerBlobDownload = (blob: Blob, filename: string) => {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleDownloadVirtViewer = async (vm: VMInstance, kind: 'vnc' | 'spice') => {
+    const endpoint = `/api/instances/${encodeURIComponent(vm.id)}/console/virt-viewer?kind=${encodeURIComponent(kind)}`;
+    const fallbackName = `${vm.name.replaceAll(/[^a-zA-Z0-9._-]/g, '_')}-${kind}.vv`;
+    const envGuide =
+      kind === 'vnc'
+        ? 'SPARKVE_VNC_HOST / SPARKVE_VNC_PORT / SPARKVE_VNC_TARGET (or SPARKVE_CONSOLE_TARGET)'
+        : 'SPARKVE_SPICE_HOST / SPARKVE_SPICE_PORT / SPARKVE_SPICE_TARGET (or SPARKVE_CONSOLE_TARGET)';
+    setVvLoading(true);
+    setVvStatus(null);
+    try {
+      if (authToken) {
+        const res = await fetch(endpoint, {
+          method: 'GET',
+          headers: { Authorization: `Bearer ${authToken}` },
+        });
+        if (!res.ok) {
+          const errJson = (await res.json().catch(() => ({}))) as { error?: unknown; detail?: unknown };
+          const msg =
+            (typeof errJson.error === 'string' && errJson.error) ||
+            (typeof errJson.detail === 'string' && errJson.detail) ||
+            `HTTP ${res.status} (${kind.toUpperCase()} descriptor unavailable)`;
+          throw new Error(msg);
+        }
+        const blob = await res.blob();
+        triggerBlobDownload(blob, fallbackName);
+        setVvStatus({ ok: true, message: `Downloaded ${fallbackName}. Open with remote-viewer / virt-viewer.` });
+        return;
+      }
+      if (!apiFetch) {
+        throw new Error('API client not attached.');
+      }
+      const body = await apiFetch<{ content?: unknown; filename?: unknown }>(endpoint, { method: 'GET' });
+      if (typeof body.content === 'string' && body.content.length > 0) {
+        const fname = typeof body.filename === 'string' && body.filename ? body.filename : fallbackName;
+        triggerBlobDownload(new Blob([body.content], { type: 'application/x-virt-viewer;charset=utf-8' }), fname);
+        setVvStatus({ ok: true, message: `Downloaded ${fname}. Open with remote-viewer / virt-viewer.` });
+      } else {
+        setVvStatus({
+          ok: false,
+          message: `Descriptor endpoint returned non-JSON .vv stream without a direct Bearer token prop. Verify ${envGuide}.`,
+        });
+      }
+    } catch (err) {
+      setVvStatus({
+        ok: false,
+        message: `${err instanceof Error ? err.message : `${kind.toUpperCase()} .vv unavailable`} · Operator env: ${envGuide}.`,
+      });
+    } finally {
+      setVvLoading(false);
     }
   };
 
@@ -204,52 +538,6 @@ export function InstancesView({
   const canDelete = hasPermission(role, 'vm:delete');
 
   const filtered = filterInstances(instances, query, statusFilter, nodeFilter);
-
-  const runConsoleCommand = async (vm: VMInstance) => {
-    const cmd = terminalCmd.trim();
-    if (!cmd) return;
-    if (cmd === 'clear') {
-      setTerminalLines((prev) => ({ ...prev, [vm.id]: [] }));
-      setTerminalCmd('');
-      return;
-    }
-    setTerminalCmd('');
-    if (!apiFetch) {
-      const output =
-        'Interactive QMP/QEMU Guest Agent console unavailable: API client not attached.';
-      setTerminalLines((prev) => ({
-        ...prev,
-        [vm.id]: [...(prev[vm.id] ?? []), `${vm.name}> ${cmd}`, output],
-      }));
-      return;
-    }
-    try {
-      const res = await apiFetch<{ operation?: string; reply?: unknown; output?: string }>(
-        `/api/instances/${encodeURIComponent(vm.id)}/qga`,
-        {
-          method: 'POST',
-          body: JSON.stringify({ operation: cmd }),
-        },
-      );
-      const rendered =
-        typeof res.output === 'string'
-          ? res.output
-          : JSON.stringify(res.reply ?? res, null, 2);
-      setTerminalLines((prev) => ({
-        ...prev,
-        [vm.id]: [...(prev[vm.id] ?? []), `${vm.name}> ${cmd}`, rendered],
-      }));
-    } catch (err) {
-      const msg =
-        err instanceof Error
-          ? err.message
-          : 'QEMU Guest Agent console unavailable on this host.';
-      setTerminalLines((prev) => ({
-        ...prev,
-        [vm.id]: [...(prev[vm.id] ?? []), `${vm.name}> ${cmd}`, `[unavailable] ${msg}`],
-      }));
-    }
-  };
 
   const handleSaveEdit = async (e: FormEvent) => {
     e.preventDefault();
@@ -513,8 +801,11 @@ export function InstancesView({
                         <button
                           type="button"
                           aria-label={`Console ${vm.name}`}
-                          title="Open Serial/noVNC Console"
-                          onClick={() => setConsoleVm(vm)}
+                          title="Open Serial / VNC / SPICE Console"
+                          onClick={() => {
+                            setConsoleVm(vm);
+                            setConsoleTab('serial');
+                          }}
                           className="p-1.5 rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200"
                         >
                           <Terminal className="w-3.5 h-3.5" />
@@ -538,71 +829,193 @@ export function InstancesView({
       {consoleVm && (
         <section
           aria-label={`Console for ${consoleVm.name}`}
-          className="rounded-lg bg-[#0A0F14] border border-slate-800 text-slate-200 overflow-hidden"
+          className="rounded-lg bg-[#0A0F14] border border-slate-800 text-slate-200 overflow-hidden min-w-0"
         >
-          <div className="px-4 py-2.5 bg-[#121922] border-b border-slate-800 flex items-center justify-between gap-2 text-xs">
+          <div className="px-4 py-2.5 bg-[#121922] border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs min-w-0">
             <div className="font-mono min-w-0 truncate">
-              noVNC / Serial Console — <span className="text-slate-100 font-semibold">{consoleVm.name}</span> ({consoleVm.nodeId} · {consoleVm.ipAddress})
+              VM Console — <span className="text-slate-100 font-semibold">{consoleVm.name}</span> ({consoleVm.nodeId} · {consoleVm.ipAddress})
             </div>
             <button
               type="button"
-              onClick={() => setConsoleVm(null)}
+              onClick={() => {
+                serialConnectSeqRef.current += 1;
+                closeSerialSocket('DISCONNECTED');
+                setConsoleVm(null);
+              }}
               aria-label="Close console"
-              className="p-1 text-slate-400 hover:text-white"
+              className="p-1 text-slate-400 hover:text-white cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
-          <div className="p-4 font-mono text-xs space-y-1 max-h-56 overflow-y-auto">
-            <div className="text-amber-300">
-              Live QEMU Guest Agent / QMP serial console requires <span className="font-semibold">sparkved</span> attached to KVM/libvirt on {consoleVm.name}. WebSocket relay endpoint: <span className="font-mono text-slate-200">GET /api/instances/{consoleVm.id}/console/ws?ticket=&lt;single-use&gt;</span>.
-            </div>
-            {apiFetch && (
-              <div className="flex flex-wrap items-center gap-2 pt-1">
-                <button
-                  type="button"
-                  disabled={!canOperate || wsChecking}
-                  onClick={() => void handleCheckConsoleRelay(consoleVm)}
-                  className="px-2.5 py-1 text-[11px] font-medium rounded border border-blue-500/70 text-blue-300 hover:bg-blue-500/15 disabled:opacity-45 cursor-pointer"
-                >
-                  {wsChecking ? 'Checking Relay…' : 'Issue Ticket & Check WS Relay'}
-                </button>
-                {wsRelayStatus && (
-                  <span role="status" className={wsRelayStatus.ok ? 'text-emerald-300' : 'text-rose-300'}>
-                    {wsRelayStatus.message}
-                  </span>
-                )}
-              </div>
-            )}
-            {(terminalLines[consoleVm.id] ?? []).map((line, i) => (
-              <div key={i} className={line.startsWith(`${consoleVm.name}>`) ? 'text-blue-400' : 'text-amber-200/90'}>
-                {line}
-              </div>
+
+          <div
+            role="tablist"
+            aria-label="Guest console protocols"
+            onKeyDown={(e) => {
+              const order: ConsoleProtocol[] = ['serial', 'vnc', 'spice'];
+              const idx = order.indexOf(consoleTab);
+              if (e.key === 'ArrowRight') {
+                e.preventDefault();
+                setConsoleTab(order[(idx + 1) % order.length]);
+              } else if (e.key === 'ArrowLeft') {
+                e.preventDefault();
+                setConsoleTab(order[(idx + order.length - 1) % order.length]);
+              }
+            }}
+            className="px-3 py-2 bg-[#0E141C] border-b border-slate-800 flex flex-wrap gap-1.5"
+          >
+            {([
+              ['serial', 'Serial (xterm.js WS)'],
+              ['vnc', 'VNC (noVNC / .vv)'],
+              ['spice', 'SPICE (virt-viewer .vv)'],
+            ] as const).map(([proto, label]) => (
+              <button
+                key={proto}
+                id={`vm-console-tab-${proto}`}
+                type="button"
+                role="tab"
+                aria-controls={`vm-console-panel-${proto}`}
+                aria-selected={consoleTab === proto}
+                onClick={() => setConsoleTab(proto)}
+                className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                  consoleTab === proto
+                    ? 'bg-cyan-600 text-white shadow-xs'
+                    : 'text-slate-300 bg-slate-800/70 hover:bg-slate-700'
+                }`}
+              >
+                {label}
+              </button>
             ))}
           </div>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              runConsoleCommand(consoleVm);
-            }}
-            className="flex items-center gap-2 px-4 py-2.5 border-t border-slate-800 bg-[#0E141C]"
-          >
-            <span className="font-mono text-xs text-amber-400 shrink-0">{consoleVm.name}&gt;</span>
-            <input
-              type="text"
-              value={terminalCmd}
-              onChange={(e) => setTerminalCmd(e.target.value)}
-              placeholder="Unavailable until KVM daemon connected"
-              aria-label="Console command"
-              className="flex-1 bg-transparent font-mono text-xs text-slate-100 rounded-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-            />
-            <button
-              type="submit"
-              className="px-2.5 py-1 text-xs font-medium rounded bg-slate-800 hover:bg-slate-700 text-slate-100"
+
+          {consoleTab === 'serial' ? (
+            <div id="vm-console-panel-serial" role="tabpanel" aria-labelledby="vm-console-tab-serial" className="min-w-0">
+              <div className="px-3 py-2 bg-[#0B1119] border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <div className="flex flex-wrap items-center gap-2 min-w-0">
+                  <span className={`inline-flex items-center px-2 py-0.5 rounded-full border font-mono font-semibold ${SERIAL_STATE_CLASSES[serialState]}`}>
+                    {serialState}
+                  </span>
+                  {serialDims && (
+                    <span className="font-mono text-slate-400 tabular-nums">
+                      {serialDims.cols}×{serialDims.rows}
+                    </span>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {serialState === 'DISCONNECTED' || serialState === 'UNAVAILABLE' ? (
+                    <button
+                      type="button"
+                      disabled={!canOperate}
+                      onClick={() => void handleConnectSerial(consoleVm)}
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-semibold disabled:opacity-40 cursor-pointer"
+                    >
+                      <Plug className="w-3 h-3" aria-hidden="true" />
+                      {serialState === 'UNAVAILABLE' ? 'Reconnect' : 'Connect'}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        serialConnectSeqRef.current += 1;
+                        closeSerialSocket('DISCONNECTED');
+                        serialTermRef.current?.writeln('\r\n\x1b[90m[*] Disconnected by operator.\x1b[0m');
+                      }}
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded border border-rose-500/50 bg-rose-950/40 text-rose-200 hover:bg-rose-900/50 cursor-pointer"
+                    >
+                      <PowerOff className="w-3 h-3" aria-hidden="true" />
+                      Disconnect
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => void handleCopySerial()}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-700 bg-slate-800/80 text-slate-200 hover:bg-slate-700 cursor-pointer"
+                  >
+                    <Copy className="w-3 h-3" aria-hidden="true" />
+                    Copy
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => serialTermRef.current?.clear()}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-700 bg-slate-800/80 text-slate-200 hover:bg-slate-700 cursor-pointer"
+                  >
+                    <Trash2 className="w-3 h-3" aria-hidden="true" />
+                    Clear
+                  </button>
+                </div>
+              </div>
+
+              {serialNotice && (
+                <div role="alert" className="px-4 py-2 bg-amber-950/45 border-b border-amber-700/40 text-xs font-mono text-amber-200 break-words">
+                  {serialNotice}
+                </div>
+              )}
+
+              <div
+                ref={serialContainerRef}
+                className="sparkve-xterm-host w-full min-w-0 h-[clamp(220px,42dvh,380px)] overflow-hidden bg-[#070b12]"
+                aria-label={`Serial WebSocket terminal for ${consoleVm.name}`}
+              />
+            </div>
+          ) : (
+            <div
+              id={`vm-console-panel-${consoleTab}`}
+              role="tabpanel"
+              aria-labelledby={`vm-console-tab-${consoleTab}`}
+              className="p-4 space-y-3 text-xs min-w-0"
             >
-              Run
-            </button>
-          </form>
+              <div className="rounded-lg border border-amber-600/40 bg-amber-950/30 px-3.5 py-2.5 text-amber-200 space-y-1 break-words">
+                <div className="font-semibold">
+                  {consoleTab === 'vnc' ? 'VNC Display Relay (Fail-Closed)' : 'SPICE Display Descriptor (Fail-Closed)'}
+                </div>
+                <p className="font-mono text-[11px] leading-relaxed text-amber-100/90">
+                  No graphical display is mocked or simulated. Configure{' '}
+                  {consoleTab === 'vnc'
+                    ? 'SPARKVE_VNC_HOST, SPARKVE_VNC_PORT, and SPARKVE_VNC_TARGET (or SPARKVE_CONSOLE_TARGET)'
+                    : 'SPARKVE_SPICE_HOST, SPARKVE_SPICE_PORT, and SPARKVE_SPICE_TARGET (or SPARKVE_CONSOLE_TARGET)'}{' '}
+                  on <span className="font-semibold">sparkved</span> attached to KVM/libvirt.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={!apiFetch || !canOperate || wsChecking}
+                  onClick={() => void handleCheckConsoleRelay(consoleVm, consoleTab)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border border-blue-500/70 text-blue-200 hover:bg-blue-500/15 disabled:opacity-45 cursor-pointer"
+                >
+                  <Plug className="w-3.5 h-3.5" aria-hidden="true" />
+                  {wsChecking ? 'Checking Relay…' : 'Issue Ticket & Check Relay'}
+                </button>
+                <button
+                  type="button"
+                  disabled={(!apiFetch && !authToken) || !canOperate || vvLoading}
+                  onClick={() => void handleDownloadVirtViewer(consoleVm, consoleTab)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md bg-cyan-600 hover:bg-cyan-500 text-white disabled:opacity-45 cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                  {vvLoading ? 'Requesting .vv…' : 'Download .vv (virt-viewer)'}
+                </button>
+              </div>
+
+              {wsRelayStatus && (
+                <p role="status" className={`font-mono text-[11px] break-words ${wsRelayStatus.ok ? 'text-emerald-300' : 'text-rose-300'}`}>
+                  {wsRelayStatus.message}
+                </p>
+              )}
+              {vvStatus && (
+                <p role={vvStatus.ok ? 'status' : 'alert'} className={`font-mono text-[11px] break-words ${vvStatus.ok ? 'text-emerald-300' : 'text-rose-300'}`}>
+                  {vvStatus.message}
+                </p>
+              )}
+
+              <p className="font-mono text-[11px] text-slate-400 break-words">
+                Endpoints: <span className="text-slate-200">POST /api/instances/{consoleVm.id}/console-ticket</span> ·{' '}
+                <span className="text-slate-200">GET /api/instances/{consoleVm.id}/console/virt-viewer?kind={consoleTab}</span>
+              </p>
+            </div>
+          )}
         </section>
       )}
 

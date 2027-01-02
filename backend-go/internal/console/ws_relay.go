@@ -105,6 +105,17 @@ func WriteServerFrame(w io.Writer, opcode byte, payload []byte) error {
 	return err
 }
 
+func negotiateSubprotocol(headerValues []string) string {
+	for _, raw := range headerValues {
+		for _, part := range strings.Split(raw, ",") {
+			if strings.EqualFold(strings.TrimSpace(part), "binary") {
+				return "binary"
+			}
+		}
+	}
+	return ""
+}
+
 // DialAndRelay upgrades an HTTP request to WebSocket and relays binary frames to a strictly validated backend target.
 func DialAndRelay(ctx context.Context, w http.ResponseWriter, r *http.Request, target string) error {
 	if err := ValidateBackendTarget(target); err != nil {
@@ -117,6 +128,7 @@ func DialAndRelay(ctx context.Context, w http.ResponseWriter, r *http.Request, t
 	if err != nil {
 		return err
 	}
+	subprotocol := negotiateSubprotocol(r.Header.Values("Sec-WebSocket-Protocol"))
 	network, addr := "tcp", target
 	if strings.HasPrefix(target, "unix://") {
 		network = "unix"
@@ -143,7 +155,11 @@ func DialAndRelay(ctx context.Context, w http.ResponseWriter, r *http.Request, t
 	resp := "HTTP/1.1 101 Switching Protocols\r\n" +
 		"Upgrade: websocket\r\n" +
 		"Connection: Upgrade\r\n" +
-		"Sec-WebSocket-Accept: " + accept + "\r\n\r\n"
+		"Sec-WebSocket-Accept: " + accept + "\r\n"
+	if subprotocol != "" {
+		resp += "Sec-WebSocket-Protocol: " + subprotocol + "\r\n"
+	}
+	resp += "\r\n"
 	if _, err := clientRW.WriteString(resp); err != nil {
 		return fmt.Errorf("%w: %w", ErrPostHijack, err)
 	}

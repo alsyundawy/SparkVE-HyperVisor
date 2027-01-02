@@ -35,7 +35,7 @@ import (
 
 // Version reports the semantic release version of sparkved.
 const (
-	Version         = "0.14.3"
+	Version         = "0.15.0"
 	genesisHash     = "0000000000000000000000000000000000000000000000000000000000000000"
 	maxAuditEntries = 500
 )
@@ -101,7 +101,8 @@ var endpointCapabilities = []models.EndpointCapability{
 	{Method: "POST/GET", Path: "/api/auth/mfa/totp/enroll, /confirm, /api/auth/mfa/status", Permission: "cluster:read", Mode: "live-host", Note: "Per-user TOTP enrollment with replay protection & recovery codes"},
 	{Method: "POST", Path: "/api/cluster/migrate/command-preview", Permission: "vm:migrate", Mode: "durable-config", Note: "Shell-free rbd cp & TLS-only virt-v2v argv builder"},
 	{Method: "GET", Path: "/api/system/updates/pending", Permission: "cluster:read", Mode: "live-host", Note: "Read-only apt-get --just-print upgrade parser"},
-	{Method: "GET", Path: "/api/instances/{id}/console/ws", Permission: "single-use ticket", Mode: "live-host", Note: "RFC 6455 WebSocket console relay (503 when target unset)"},
+	{Method: "GET", Path: "/api/instances/{id}/console/ws", Permission: "single-use ticket", Mode: "live-host", Note: "RFC 6455 WebSocket console relay with per-kind target routing (503 when target unset)"},
+	{Method: "GET", Path: "/api/instances/{id}/console/virt-viewer", Permission: "vm:operate", Mode: "live-host", Note: "Downloads LF-only virt-viewer (.vv) descriptor for SPICE/VNC (503 when host/port unset)"},
 	{Method: "POST", Path: "/api/host/vfio-xml", Permission: "cluster:read", Mode: "durable-config", Note: "Validated libvirt VFIO PCI hostdev XML generator"},
 	{Method: "POST", Path: "/api/tenants/quota/check", Permission: "cluster:read", Mode: "durable-config", Note: "Multi-tenant hard ceiling check & monthly showback estimator"},
 	{Method: "POST", Path: "/api/network/dry-run", Permission: "network:manage", Mode: "live-host", Note: "Read-only /etc/network/interfaces diff preview (appliedToHost: false)"},
@@ -156,7 +157,7 @@ var endpointCapabilities = []models.EndpointCapability{
 	{Method: "GET/POST/DELETE", Path: "/api/migrations", Permission: "vm:migrate", Mode: "durable-config", Note: "Migration/import plan queue"},
 	{Method: "GET", Path: "/api/system/updates", Permission: "cluster:read", Mode: "live-host", Note: "Read-only apt-get/dpkg availability check"},
 	{Method: "GET/POST", Path: "/api/terminal/status, /api/terminal/run-diagnostic", Permission: "cluster:read", Mode: "live-host", Note: "Allowlisted read-only host diagnostics & PTY availability"},
-	{Method: "GET", Path: "/api/auth/captcha", Permission: "public", Mode: "live-host", Note: "Rate-limited 8-char SVG CAPTCHA challenge for login"},
+	{Method: "GET", Path: "/api/auth/captcha", Permission: "public", Mode: "live-host", Note: "Rate-limited 6-char case-sensitive SVG CAPTCHA challenge for login"},
 	{Method: "GET", Path: "/api/meta/boot-logo", Permission: "cluster:read", Mode: "live-host", Note: "ASCII boot splash banner & interactive PTY availability"},
 	{Method: "POST", Path: "/api/images/inspect-vmdk", Permission: "storage:manage", Mode: "live-host", Note: "os.OpenRoot-confined VMDK header validation & qemu-img argv builder"},
 	{Method: "POST", Path: "/api/images/inspect-ova", Permission: "storage:manage", Mode: "live-host", Note: "os.OpenRoot-confined OVA archive inspector (anti-XXE, zip-slip guarded)"},
@@ -206,6 +207,7 @@ type Store struct {
 	pgErrors            atomic.Int64
 	limiter             *LoginRateLimiter
 	captchaLimiter      *LoginRateLimiter
+	captchaFailLimiter  *LoginRateLimiter
 	totpLimiter         *LoginRateLimiter
 	stateDir            string
 	hmacKey             string
@@ -254,44 +256,45 @@ func NewStore(driver hypervisor.Driver) *Store {
 	ct, _ := console.NewTicketStore(512)
 	pt, _ := console.NewTicketStore(64)
 	return &Store{
-		driver:            driver,
-		collector:         col,
-		tsdb:              hist,
-		events:            events.NewHub(256),
-		consoleTickets:    ct,
-		ptyTickets:        pt,
-		captcha:           captcha.NewStore(5*time.Minute, 2048),
-		totpStore:         totp.NewEnrollmentStore(),
-		authChallenges:    newAuthChallengeStore(),
-		httpLatency:       NewHTTPLatencyTracker(0, 0),
-		opsReg:            newDefaultOpsRegistry(),
-		apiTokenLastTouch: make(map[string]time.Time),
-		pgQueue:           make(chan pgWriteOp, 512),
-		limiter:           NewLoginRateLimiter(12, time.Minute, maxLimiterKeys),
-		captchaLimiter:    NewLoginRateLimiter(30, time.Minute, maxLimiterKeys),
-		totpLimiter:       NewLoginRateLimiter(12, time.Minute, maxLimiterKeys),
-		tokens:            make(map[string]tokenPrincipal),
-		users:             make([]models.StoredUser, 0),
-		sessions:          make([]models.StoredSession, 0),
-		apiTokens:         make([]models.StoredAPIToken, 0),
-		envSessions:       make(map[string]envSession),
-		storages:          make([]models.StoragePool, 0),
-		networks:          make([]models.NetworkBridge, 0),
-		images:            make([]models.OSImage, 0),
-		ciTpls:            make([]models.CloudInitTemplate, 0),
-		ipPools:           make([]models.IPPool, 0),
-		backups:           make([]models.BackupJob, 0),
-		archives:          make([]models.BackupArchive, 0),
-		orchestrators:     make([]models.OrchestratorPlan, 0),
-		cephPlans:         make([]models.CephClusterPlan, 0),
-		firewallRules:     make([]models.FirewallRule, 0),
-		snapshotPolicies:  make([]models.SnapshotPolicy, 0),
-		integrations:      make([]models.IntegrationConnection, 0),
-		migrationPlans:    make([]models.MigrationPlan, 0),
-		auditLog:          make([]models.AuditEvent, 0, 64),
-		maintenanceNodes:  make(map[string]bool),
-		revokedSerials:    make(map[string]bool),
-		desiredVMs:        make([]reconcile.DesiredSpec, 0),
+		driver:             driver,
+		collector:          col,
+		tsdb:               hist,
+		events:             events.NewHub(256),
+		consoleTickets:     ct,
+		ptyTickets:         pt,
+		captcha:            captcha.NewStore(5*time.Minute, 2048),
+		totpStore:          totp.NewEnrollmentStore(),
+		authChallenges:     newAuthChallengeStore(),
+		httpLatency:        NewHTTPLatencyTracker(0, 0),
+		opsReg:             newDefaultOpsRegistry(),
+		apiTokenLastTouch:  make(map[string]time.Time),
+		pgQueue:            make(chan pgWriteOp, 512),
+		limiter:            NewLoginRateLimiter(12, time.Minute, maxLimiterKeys),
+		captchaLimiter:     NewLoginRateLimiter(30, time.Minute, maxLimiterKeys),
+		captchaFailLimiter: NewLoginRateLimiter(10, 15*time.Minute, maxLimiterKeys),
+		totpLimiter:        NewLoginRateLimiter(12, time.Minute, maxLimiterKeys),
+		tokens:             make(map[string]tokenPrincipal),
+		users:              make([]models.StoredUser, 0),
+		sessions:           make([]models.StoredSession, 0),
+		apiTokens:          make([]models.StoredAPIToken, 0),
+		envSessions:        make(map[string]envSession),
+		storages:           make([]models.StoragePool, 0),
+		networks:           make([]models.NetworkBridge, 0),
+		images:             make([]models.OSImage, 0),
+		ciTpls:             make([]models.CloudInitTemplate, 0),
+		ipPools:            make([]models.IPPool, 0),
+		backups:            make([]models.BackupJob, 0),
+		archives:           make([]models.BackupArchive, 0),
+		orchestrators:      make([]models.OrchestratorPlan, 0),
+		cephPlans:          make([]models.CephClusterPlan, 0),
+		firewallRules:      make([]models.FirewallRule, 0),
+		snapshotPolicies:   make([]models.SnapshotPolicy, 0),
+		integrations:       make([]models.IntegrationConnection, 0),
+		migrationPlans:     make([]models.MigrationPlan, 0),
+		auditLog:           make([]models.AuditEvent, 0, 64),
+		maintenanceNodes:   make(map[string]bool),
+		revokedSerials:     make(map[string]bool),
+		desiredVMs:         make([]reconcile.DesiredSpec, 0),
 	}
 }
 
