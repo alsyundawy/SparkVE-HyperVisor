@@ -308,6 +308,21 @@ jobs:
               ./scripts/config --module CONFIG_BLK_DEV_RBD
               ./scripts/config --module CONFIG_BLK_DEV_NBD
               ./scripts/config --module CONFIG_BLK_DEV_UBLK
+              ./scripts/config --enable CONFIG_BLK_DEV_INTEGRITY
+              ./scripts/config --enable CONFIG_CRC_T10DIF
+              ./scripts/config --enable CONFIG_RAS
+              ./scripts/config --enable CONFIG_MEMORY_FAILURE
+              ./scripts/config --enable CONFIG_X86_PLATFORM_DEVICES
+              ./scripts/config --enable CONFIG_X86_PLATFORM_DRIVERS_DELL
+              ./scripts/config --enable CONFIG_X86_PLATFORM_DRIVERS_HP
+              ./scripts/config --enable CONFIG_ACPI_WMI
+              ./scripts/config --enable CONFIG_IPMI_DMI_DECODE
+              ./scripts/config --enable CONFIG_IPMI_PLAT_DATA
+              ./scripts/config --enable CONFIG_DELL_SMBIOS_SMM
+              ./scripts/config --enable CONFIG_DELL_SMBIOS_WMI
+              ./scripts/config --enable CONFIG_QED_SRIOV
+              ./scripts/config --module CONFIG_BROADCOM_PHY
+              ./scripts/config --module CONFIG_REALTEK_PHY
               ./scripts/config --module CONFIG_BLK_DEV_NVME
               ./scripts/config --module CONFIG_VMD
               ./scripts/config --enable CONFIG_FUSION
@@ -508,6 +523,7 @@ jobs:
               ./scripts/config --disable CONFIG_DEBUG_INFO_BTF
               ./scripts/config --disable CONFIG_RUST
               make olddefconfig
+              missing_syms=""
               for req_sym in \
                 CONFIG_VMWARE_PVSCSI CONFIG_VMXNET3 CONFIG_BLK_DEV_DM CONFIG_DM_THIN_PROVISIONING \
                 CONFIG_OVERLAY_FS CONFIG_BTRFS_FS CONFIG_XFS_FS CONFIG_FUSE_FS CONFIG_CIFS \
@@ -530,14 +546,19 @@ jobs:
                 CONFIG_NETXEN_NIC CONFIG_BE2NET CONFIG_QED CONFIG_QEDE CONFIG_MLX4_EN \
                 CONFIG_IPMI_HANDLER CONFIG_IPMI_DEVICE_INTERFACE CONFIG_IPMI_SI \
                 CONFIG_IPMI_WATCHDOG CONFIG_HP_ILO CONFIG_HP_WATCHDOG CONFIG_DCDBAS \
-                CONFIG_DELL_SMBIOS CONFIG_EDAC_I7CORE CONFIG_EDAC_SBRIDGE CONFIG_EDAC_SKX \
+                CONFIG_DELL_SMBIOS CONFIG_DELL_RBU CONFIG_DELL_WMI \
+                CONFIG_EDAC_I7CORE CONFIG_EDAC_SBRIDGE CONFIG_EDAC_SKX \
                 CONFIG_EDAC_I10NM CONFIG_EDAC_AMD64 CONFIG_SENSORS_CORETEMP \
                 CONFIG_FW_LOADER_COMPRESS CONFIG_FW_LOADER_COMPRESS_XZ CONFIG_FW_LOADER_COMPRESS_ZSTD; do
                 if ! grep -qE "^${req_sym}=(y|m)$" .config; then
                   echo "CRITICAL: required kernel symbol ${req_sym} is not enabled after olddefconfig" >&2
-                  exit 1
+                  missing_syms="${missing_syms} ${req_sym}"
                 fi
               done
+              if [ -n "${missing_syms}" ]; then
+                echo "Missing symbols:${missing_syms}" >&2
+                exit 1
+              fi
 
               JOBS="$(nproc)"
               make -j "${JOBS}" KDEB_PKGVERSION="${PKGVER}" KDEB_CHANGELOG_DIST="${SUITE}" bindeb-pkg
