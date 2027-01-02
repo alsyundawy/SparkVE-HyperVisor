@@ -1,6 +1,6 @@
 # SPARKVE-HYPERVISOR-2027 — Master Engineering Plan & Task List
 
-> **Single source of truth (`v0.14.2`, updated `2027-01-02`).** Historical `v0.13.x` milestones remain recorded below; `v0.14.0` live rollout, `v0.14.1` (`4668dee`) + [`v0.14.1-iso.1`](https://github.com/alsyundawy/SparkVE-HyperVisor/releases/tag/v0.14.1-iso.1) (`15` assets), `v0.14.0-kernel.1` (`13` assets), and `v0.14.2` helper/API/CI/UI closure are summarized in Sections 1 & 4. Task status legend:
+> **Single source of truth (`v0.14.3`, updated `2027-01-02`).** Historical `v0.13.x` milestones remain recorded below; `v0.14.3` clean public history (`8f24c14` / `v0.14.3-clean`), `6/6` live `sparkved-helper` executors (`18/18` RPCs/node under AppArmor `enforce`), bare-metal `7.3.11-sparkve-alsyundawy` kernel (`build-kernel.yml` run `53262739565`), greenfield UEFI `256/512/512` 3-node rollout, and `SPARKVE_CLUSTER_TOKEN` least-privilege `RoleAuditor` fix (`3fcdaf9`) are summarized in Sections 1 & 4. Task status legend:
 >
 > - **`[x] VERIFIED`**: Software engine, API, CLI/UI, automated tests (`-race` / unit / HTTP / CI), and/or live rollout complete and verified.
 > - **`[~] PARTIAL`**: Core subsystem implemented and tested; deeper daemon mutation, federation, or rollback automation remains iterative.
@@ -10,28 +10,28 @@
 
 - **Project:** `SparkVE-HyperVisor` (internal package: `sparkve`, Go daemon: `github.com/sparkve/sparkved`)
 - **Branch / Visibility:** `main` (`https://github.com/alsyundawy/SparkVE-HyperVisor.git`, **`PUBLIC`**)
-- **Repository Version:** **`0.14.2`** *(prior `v0.14.1` @ `4668dee`; live cluster `node3 → node2 → node1` running `v0.14.0`; companion releases [`v0.14.1-iso.1`](https://github.com/alsyundawy/SparkVE-HyperVisor/releases/tag/v0.14.1-iso.1) & [`v0.14.0-kernel.1`](https://github.com/alsyundawy/SparkVE-HyperVisor/releases/tag/v0.14.0-kernel.1) published)*
+- **Repository Version:** **`0.14.3`** *(clean history `8f24c14` / `v0.14.3-clean`, live head `3fcdaf9`, live greenfield UEFI cluster `node3 → node2 → node1` running `v0.14.3` + `7.3.11-sparkve-alsyundawy`; companion release [`v0.14.3-iso.1`](https://github.com/alsyundawy/SparkVE-HyperVisor/releases/tag/v0.14.3-iso.1) `15` assets)*
 - **Target Production OS:** Debian `13` Stable (`trixie`) & Debian `14` (`forky` preview/canary) (`x86_64`) + QEMU/KVM + `libvirt` + PostgreSQL (`17.12` live / `19` target, `0001`–`0004`) + Corosync + etcd
 - **Functional Benchmarks:** Proxmox VE `9.3`, VMware vSphere/ESX `9.1.2` (`ESXi 8.0` EoGS Oct 11, 2027), Citrix XenServer `9` *(functional reference only; 100% open-source implementation)*
 - **Build / Lint Policy:** **100% Zero-Local-Build** on macOS; all verification runs on Debian `13` VM **`build-vm`** (`.env.vm` + `~/.gemini/config/scripts/vm-exec.sh`) and automatic GitHub Actions.
 
 ---
 
-## 1. Empirical Repository Inventory (`v0.14.2`, `2027-01-02`)
+## 1. Empirical Repository Inventory (`v0.14.3`, `2027-01-02`)
 
 | Layer / Category | Path | Verified Count / Baseline | Notes |
 | --- | --- | --- | --- |
 | **Go Source & Tests** | `backend-go/` | `290` `.go` (`119` `*_test.go`, `70` pkg dirs), incl. `sparkved-helper` (pure-Go `vma.extract`, `SPARKVE_HELPER_ENABLE_APPLY=1` executors), `9/9` `opsanalytics/*`, `swtpm.go`, `priority_limit.go`, `sdnotify`, `secrets`, `webauthn` | `go-libvirt` pure Go, `pgx/v5 v5.14.1`, `creack/pty v1.1.25`, Gin `v1.13.0`, `//go:embed all:dist`, `CGO_ENABLED=0` |
 | **Go REST / WS API** | `backend-go/internal/api/` | Gin `v1.13.0` (`gzip`/`cors`/`requestid`/`Recovery()`), RFC 9457 / RFC 6585, `PriorityLimiter` | Adds `POST /api/backups/swtpm/package`, `POST /api/cluster/locks/force-unlock`, `/api/ops/summary`, `/api/ops/{domain}/{telemetry,analytics}`, Dual-Plane SLA v2, `VerifySchemaVersion` boot check |
 | **Go CLI & SDK** | `backend-go/cmd/sparkve-cli/`, `backend-go/pkg/sparkveclient/` | **`29` commands (`28` excl. `version`)** reusing `pkg/sparkveclient` | Adds `support-bundle`, `cluster promote`, `lock force-unlock` (remote API when `--dry-run=false` + `SPARKVE_URL`); TLS 1.2+, env token, no redirects, `16 MiB` cap |
-| **Observability Assets** | `internal/metrics/`, `deploy/observability/` | **`111` distinct `sparkve_*` metrics**, **`29` alert rules (`29/29` `runbook:` deep-links)**, **`42` Grafana panels** | `SparkVESLABurnRateTicket` (`3d+6h >= 1x`) included; `prometheus.yml` `v0.14.2` |
+| **Observability Assets** | `internal/metrics/`, `deploy/observability/` | **`110` non-meta `sparkve_*` metrics (`+ 2` meta gauges)**, **`29` alert rules (`29/29` `runbook:` deep-links)**, **`42` Grafana entries (`36` panels + `6` rows)** | `SparkVESLABurnRateTicket` (`3d+6h >= 1x`) included |
 | **React / TypeScript SPA** | `src/` | React `19.3.1`, Vite `8.4.6`, Tailwind `4.3.5`, Font Awesome `7.3.1`, `@xterm/xterm 6.0.0`, TypeScript `7.1.2` | `4` mounted cluster ops tabs (`e6d3ec0`), `ConfirmButton` (`12` views), ARIA tablists (`10` components), `9/9` `ops-analytics` panels, Dual-Plane SLA v2, `chartsOnAuth=false`, no Bootstrap / no jQuery |
 | **Dev/Preview Harness** | `server.ts`, `src/server/` | Express 5 harness | **`DEV/PREVIEW ONLY`** (`ADR-008`); vector `<path>` CAPTCHA + HTTP tests (`src/server/server.test.ts`) |
 | **SQL Migrations** | `backend-go/migrations/` | **`8`** files (`0001`–`0004` + `*.down.sql`) | Partitioned `metric_rollups_{5m,1h,1d}`, `sla_targets`, non-retroactive `maintenance_windows`, `sla_incidents`, immutable `sla_reports`, `resource_locks`, `tasks`, `webauthn_credentials` |
-| **OpenAPI Specification** | `docs/openapi.yaml` | OpenAPI `3.1.0` (`version: "0.14.2"`, **`138` unique paths / `163` HTTP ops**) | Documents `POST /api/backups/swtpm/package` and `POST /api/cluster/locks/force-unlock` |
+| **OpenAPI Specification** | `docs/openapi.yaml` | OpenAPI `3.1.0` (`version: "0.14.3"`, **`138` unique paths / `163` HTTP ops**) | Documents `POST /api/backups/swtpm/package` and `POST /api/cluster/locks/force-unlock` |
 | **Lockfiles & Supply Chain** | `bun.lock`, `backend-go/go.sum` | `1` JS lockfile (`package-lock.json` removed) | Keyless Cosign `SHA256SUMS.txt.bundle`; `bun audit` `0` vuln, `govulncheck` `0` vuln |
-| **CI Workflows** | `.github/workflows/` | **`6`** (`ci`, `mega-linter`, `codeql`, `build-iso`, `build-kernel`, **`publish-iso-release`**) | SHA-pinned, keyless Cosign `v3.1.5` in `ci.yml`, draft-first immutable ISO release publisher (`v0.14.1-iso.1`, `15` assets) |
-| **Manual & PRR Docs** | `docs/manual/`, `docs/dev/` | `17` manual `.md` (`README.md` + `01`–`16`), `PRR_SCORECARD_v0.14.{0,1}.md`, **`PRR_SCORECARD_v0.14.2.md`**, `ONCALL_ESCALATION_MATRIX.md`, `POSTMORTEM_TEMPLATE.md` | Honest zero-fabrication readiness tracking |
+| **CI Workflows** | `.github/workflows/` | **`6`** (`ci`, `mega-linter`, `codeql`, `build-iso`, `build-kernel`, **`publish-iso-release`**) + `.github/dependabot.yml` (`bun`) | SHA-pinned, keyless Cosign `v3.1.5` in `ci.yml`, draft-first immutable ISO release publisher (`v0.14.3-iso.1`, `15` assets), bare-metal kernel run `53262739565` |
+| **Manual & PRR Docs** | `docs/manual/`, `docs/dev/` | `17` manual `.md` (`README.md` + `01`–`16`), `PRR_SCORECARD_v0.14.{0,1,2}.md`, **`PRR_SCORECARD_v0.14.3.md`**, `ONCALL_ESCALATION_MATRIX.md`, `POSTMORTEM_TEMPLATE.md` | Honest zero-fabrication readiness tracking |
 | **UI Screenshots** | `docs/screenshots/` | **`30`** PNGs (`00-auth-setup.png`–`29-auth-login.png`) | `v0.14.0` RFC 5737 / RFC 3849-redacted live gallery |
 
 ---

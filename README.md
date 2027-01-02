@@ -178,7 +178,7 @@ flowchart TB
 
 ## Feature Matrix
 
-| Domain | Capabilities Implemented &amp; Verified (`v0.14.2`) |
+| Domain | Capabilities Implemented &amp; Verified (`v0.14.3`) |
 | --- | --- |
 | **Auth, PTY &amp; RFC (`v0.13.0`)** | Self-hosted **8-char non-ambiguous SVG CAPTCHA** (`GET /api/auth/captcha`, single-use `5m` TTL), **Gin `v1.13.0`** wrapper (`gzip`/`cors`/`requestid`/`Recovery()`), **RFC 9457 `application/problem+json`** + **RFC 6585 `Retry-After`**, and SuperAdmin-only **interactive `@xterm/xterm 6.0.0` PTY WebSocket** (`creack/pty v1.1.25`, `POST /api/terminal/ticket` + `GET /api/terminal/ws`) alongside read-only diagnostics |
 | **VMDK/OVA/CT &amp; Boot Splash (`v0.13.0`)** | `os.OpenRoot` anti-XXE / zip-slip-safe inspection &amp; conversion engines for **`.vmdk`**, **`.ova`**, and **Proxmox VE CT (`vzdump-lxc-*.tar.*`)**; pure-Go 24-bit `640×480` BMP **`SparkVE-HyperVisor` ASCII boot logo** injected via SeaBIOS `fw_cfg` + SMBIOS `manufacturer=SparkVE-HyperVisor` for all non-LXC VMs (`GET /api/meta/boot-logo`) |

@@ -116,12 +116,21 @@ Optional orchestration/migration CLIs (detected automatically via `sparkved` `PA
 
 ### 3.5 Pre-Clone System Tuning, Hardening & IPv4-Only Baseline
 
-1. **libvirt socket hardening (`/etc/libvirt/libvirtd.conf`):**
+1. **libvirt socket hardening (Debian `13` socket activation + daemon config):**
+   - `/etc/libvirt/libvirtd.conf`:
 
-   ```ini
-   unix_sock_group = "libvirt"
-   unix_sock_rw_perms = "0660"
-   ```
+     ```ini
+     unix_sock_group = "libvirt"
+     unix_sock_rw_perms = "0660"
+     ```
+
+   - `/etc/systemd/system/libvirtd{,-ro}.socket.d/10-sparkve-perms.conf` *(required on Debian `13` systemd socket activation so `/run/libvirt/libvirt-sock` is `0660 root:libvirt` instead of `0666`, mitigating `CVE-2026-15268`)*:
+
+     ```ini
+     [Socket]
+     SocketGroup=libvirt
+     SocketMode=0660
+     ```
 
 2. **Sysctl tuning:**
    - `/etc/sysctl.d/30-ceph-osd.conf`:
@@ -140,12 +149,12 @@ Optional orchestration/migration CLIs (detected automatically via `sparkved` `PA
    - Apply `deploy/sysctl/99-sparkve.conf` to `/etc/sysctl.d/99-sparkve.conf`.
 
 3. **IPv4-only configuration (persistent across reboot):**
-   - `/etc/sysctl.d/99-disable-ipv6.conf`:
+   - `/etc/sysctl.d/99-disable-ipv6.conf` *(leading `-` prevents `systemd-sysctl` errors once `ipv6.disable=1` removes the procfs keys)*:
 
      ```ini
-     net.ipv6.conf.all.disable_ipv6 = 1
-     net.ipv6.conf.default.disable_ipv6 = 1
-     net.ipv6.conf.lo.disable_ipv6 = 1
+     -net.ipv6.conf.all.disable_ipv6 = 1
+     -net.ipv6.conf.default.disable_ipv6 = 1
+     -net.ipv6.conf.lo.disable_ipv6 = 1
      ```
 
    - `/etc/ssh/sshd_config.d/99-ipv4-only.conf`:
@@ -276,9 +285,9 @@ systemctl is-active libvirtd zfs-zed chrony ssh        # all active
 
 ### 6.1 Corosync `3.1.9`, `etcd` `3.7.5`, Ceph `18.2.7` & PostgreSQL `17.12`
 
-- **Corosync (`knet`, `aes256`/`sha256`, `secauth: on`):** bind `ring0_addr` strictly to `10.200.0.101`–`103` (`quorum: 2/3`).
+- **Corosync (`knet`, `aes256`/`sha256`, `secauth: on`):** bind `ring0_addr` strictly to `10.200.0.101`–`103` (`quorum: 2/3`), and add `/etc/corosync/uidgid.d/sparkve` (`uidgid { uid: sparkve gid: sparkve }`) so non-root `sparkved` can query CMAP quorum status.
 - **`etcd` `3.7.5`:** create `/etc/systemd/system/etcd.service` (hardened `User=etcd`, `ProtectSystem=strict`, `NoNewPrivileges=true`), listening on `10.200.0.<101|102|103>:2380` (peer) and `10.200.0.<101|102|103>:2379,127.0.0.1:2379` (client).
-- **Ceph `18.2.7` (Reef, Debian `13`):** bind `public_network` & `cluster_network` to `10.200.0.96/28`, set `ms_bind_ipv6 = false`, `ms_bind_ipv4 = true`, `osd_pool_default_size = 3`, `osd_pool_default_min_size = 2`, bootstrap `3 MON / 3 OSD` using raw `sdc` (`512 GB`).
+- **Ceph `18.2.7` (Reef, Debian `13`):** bind `public_network` & `cluster_network` to `10.200.0.96/28`, set `ms_bind_ipv6 = false`, `ms_bind_ipv4 = true`, `osd_pool_default_size = 3`, `osd_pool_default_min_size = 2`, run `ceph config set mon auth_allow_insecure_global_id_reclaim false`, and bootstrap `3 MON / 3 MGR / 3 OSD` using raw `sdc` (`512 GB`).
   - *Note:* Upstream `debian-squid/trixie` (`19.2`) and `debian-tentacle/trixie` (`20.2`) return HTTP `404`; direct jump Reef `18.2` → Umbrella `21.2` is unsupported by Ceph. Keep Reef `18.2.7` until staged `cephadm` migration (`18.2.7 → 20.2.6 → 21.2.2`).
 - **PostgreSQL `17.12` (Primary `node1`):**
   - `listen_addresses = '127.0.0.1,10.200.0.101'` in `/etc/postgresql/17/main/postgresql.conf`.
@@ -318,23 +327,26 @@ Use `/etc/sparkve/sparkved.env` directly (`0600 root:root`; do **not** create le
   SPARKVE_PTY_ENABLED=1
   ```
 
-- **Workers (`node2`, `node3`):** bind `SPARKVE_LISTEN_ADDR=10.200.0.<102|103>:8080`, keep the shared `SPARKVE_CLUSTER_TOKEN`, `SPARKVE_STATE_DIR`, `SPARKVE_STATE_HMAC_KEY`, and **omit** `SPARKVE_DATABASE_URL` (Primary–Worker pattern).
+- **Workers (`node2`, `node3`):** bind `SPARKVE_LISTEN_ADDR=10.200.0.<102|103>:8080`, keep the shared `SPARKVE_CLUSTER_TOKEN` (automatically registered with least-privilege `RoleAuditor` for peer `GET /api/telemetry?local=1`), `SPARKVE_STATE_DIR`, `SPARKVE_STATE_HMAC_KEY`, and **omit** `SPARKVE_DATABASE_URL` (Primary–Worker pattern).
 - **Helper opt-in (`/etc/sparkve/sparkved-helper.env`, `0600 root:root`):**
 
   ```ini
   SPARKVE_HELPER_ENABLE_APPLY=1
   ```
 
-- **AppArmor `enforce` (both profiles):**
+- **AppArmor `enforce` (both profiles + `libvirtd` peer rule):**
 
   ```bash
   sudo install -m 0644 deploy/apparmor/usr.local.bin.sparkved /etc/apparmor.d/usr.local.bin.sparkved
   sudo install -m 0644 deploy/apparmor/usr.local.bin.sparkved-helper /etc/apparmor.d/usr.local.bin.sparkved-helper
+  printf 'ptrace (read) peer=/usr/local/bin/sparkved,\n' | sudo tee /etc/apparmor.d/local/usr.sbin.libvirtd
   sudo rm -f /etc/apparmor.d/force-complain/usr.local.bin.sparkve*
-  sudo apparmor_parser -r -W /etc/apparmor.d/usr.local.bin.sparkved /etc/apparmor.d/usr.local.bin.sparkved-helper
+  sudo apparmor_parser -r -W /etc/apparmor.d/usr.local.bin.sparkved /etc/apparmor.d/usr.local.bin.sparkved-helper /etc/apparmor.d/usr.sbin.libvirtd
   ```
 
   Verify `0` denials in `journalctl -k | grep -i apparmor`.
+
+- **Bare-Metal Dell `Rx1x`+ & HPE `Gen7`+ Driver Coverage (`build-kernel.yml` run `53262739565`):** includes `FUSION`/`FUSION_SAS`/`FUSION_SPI`, `MEGARAID_SAS`, `SCSI_MPT3SAS`, `SCSI_HPSA`, `SCSI_SMARTPQI`, `SCSI_ISCI`, `SCSI_AACRAID`, `SCSI_QLA_FC`, `SCSI_LPFC`, `VMD`, `MD_RAID{0,1,10,456}`, `DM_RAID`, `BNX2`/`BNX2X`+SR-IOV, `BNXT`, `TIGON3`+HWMON, `QLCNIC`, `NETXEN_NIC` (`phanfw.bin` in `sparkve-nic-firmware`), `BE2NET`, `QED`/`QEDE`+SR-IOV, `MLX4_EN`, `MLX5_CORE`, `IPMI_*`, `HP_ILO`/`HP_WATCHDOG`, `DCDBAS`, `DELL_SMBIOS_{SMM,WMI}`/`DELL_RBU`/`DELL_WMI`, `I6300ESB_WDT`/`ITCO_WDT`, `DRM_{AST,MGAG200,RADEON,AMDGPU,NOUVEAU}`, `EDAC_*`, `SENSORS_{CORETEMP,K10TEMP}`, `POWERCAP`/`INTEL_RAPL`, and `FW_LOADER_COMPRESS_{XZ,ZSTD}` (legacy pre-`P410` `cciss` is omitted in Linux `7.3`).
 
 - **Nginx IPv4-Only Reverse Proxy:** copy `deploy/nginx/sparkve.conf` (`client_max_body_size 512m;` on `/api/images/upload`), comment out `listen [::]:80;` and `listen [::]:443 ssl;` on IPv4-only hosts, remove `/etc/nginx/sites-enabled/default`, run `nginx -t`, and issue TLS via `certbot --nginx -d sparkve.example.com --redirect`.
 

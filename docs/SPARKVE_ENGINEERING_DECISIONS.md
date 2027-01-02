@@ -1,6 +1,6 @@
 # SparkVE — Engineering Decision Records (ADRs)
 
-**Version:** `0.14.2` · **Reference Date:** `2027-01-02`
+**Version:** `0.14.3` · **Reference Date:** `2027-01-02`
 
 ## ADR-001: Zero Dummy Data & Fail-Closed `503` on Missing Hypervisor
 
@@ -28,7 +28,7 @@
 
 ## ADR-006: TypeScript / Go API Contract Convergence
 
-- **Decision (`v0.14.2`):** `docs/openapi.yaml` (OpenAPI `3.1.0`, `version: "0.14.2"`) covers **`138` unique Go API paths / `163` HTTP ops** (adding `POST /api/backups/swtpm/package` and `POST /api/cluster/locks/force-unlock`). `sparkved` wraps its HTTP mux with **Gin `v1.13.0`** (`gzip v1.2.12`, `cors v1.7.13`, `requestid v1.0.12`, `gin.Recovery()`), priority load-shedding (`PriorityLimiter`, `SPARKVE_BULK_MAX_CONCURRENT`, HTTP `503 LOAD_SHED_BULK` + `Retry-After: 2`), and emits **RFC 9457 Problem Details** (`application/problem+json`) plus **RFC 6585 `Retry-After`** headers (see [`SPARKVE_RFC_COMPLIANCE.md`](./SPARKVE_RFC_COMPLIANCE.md)). Both Go `sparkved` and dev-only `server.ts` enforce Bearer auth (`401`/`403`) without `X-SparkVE-Role`, start empty, and return `503` (never `501`) for unwired runtime actions.
+- **Decision (`v0.14.3`):** `docs/openapi.yaml` (OpenAPI `3.1.0`, `version: "0.14.3"`) covers **`138` unique Go API paths / `163` HTTP ops** (adding `POST /api/backups/swtpm/package` and `POST /api/cluster/locks/force-unlock`). `sparkved` wraps its HTTP mux with **Gin `v1.13.0`** (`gzip v1.2.12`, `cors v1.7.13`, `requestid v1.0.12`, `gin.Recovery()`), registers `SPARKVE_CLUSTER_TOKEN` as least-privilege `models.RoleAuditor` (`3fcdaf9`), enforces priority load-shedding (`PriorityLimiter`, `SPARKVE_BULK_MAX_CONCURRENT`, HTTP `503 LOAD_SHED_BULK` + `Retry-After: 2`), and emits **RFC 9457 Problem Details** (`application/problem+json`) plus **RFC 6585 `Retry-After`** headers (see [`SPARKVE_RFC_COMPLIANCE.md`](./SPARKVE_RFC_COMPLIANCE.md)). Both Go `sparkved` and dev-only `server.ts` enforce Bearer auth (`401`/`403`) without `X-SparkVE-Role`, start empty, and return `503` (never `501`) for unwired runtime actions.
 
 ## ADR-007: VM Runtime State Reconciliation Model
 
@@ -36,7 +36,7 @@
 
 ## ADR-008: Single-Binary Go Control Plane + Embedded React UI (`server.ts` Dev-Only)
 
-- **Decision:** Production bare-metal hosts run static zero-CGO `sparkved` (`-tags embedui` `//go:embed all:dist`, with `sparkve-agent` in-process at `backend-go/internal/agent/`), privilege-separated `sparkved-helper` (`SO_PEERCRED` over `/run/sparkve-helper/helper.sock`, `Type=notify`, `CPUQuota=100%`, pure-Go `vma.extract`, `SPARKVE_HELPER_ENABLE_APPLY=1`-gated `network.apply`/`firewall.apply` dead-man rollback + validated staging guards), and `sparkve-cli` (`29` commands / `28` excl. `version`, reusing `pkg/sparkveclient`). `ResolveGuestCPUXML()` defaults to migration-safe `x86-64-v2-AES` in `SPARKVE_MODE=cluster` (`host-passthrough` in `standalone`; override via `SPARKVE_CPU_MODE`). Express `server.ts` is strictly **dev/preview only**.
+- **Decision:** Production bare-metal hosts run static zero-CGO `sparkved` (`-tags embedui` `//go:embed all:dist`, with `sparkve-agent` in-process at `backend-go/internal/agent/`), privilege-separated `sparkved-helper` (`SO_PEERCRED` over `/run/sparkve-helper/helper.sock`, `Type=notify`, `CPUQuota=100%`, pure-Go `vma.extract`, `SPARKVE_HELPER_ENABLE_APPLY=1`-gated `network.apply`/`firewall.apply` dead-man rollback, and all `6` live argv-only executors `sdn.apply`/`lxc.exec`/`lxc.usernsexec`/`virtv2v.run`/`storage.mount`/`apt.apply`), and `sparkve-cli` (`29` commands / `28` excl. `version`, reusing `pkg/sparkveclient`). `ResolveGuestCPUXML()` defaults to migration-safe `x86-64-v2-AES` in `SPARKVE_MODE=cluster` (`host-passthrough` in `standalone`; override via `SPARKVE_CPU_MODE`). Express `server.ts` is strictly **dev/preview only**.
 - **Language Boundary:** No Rust or C/C++ in `v0.1`–`v1.0`; optional post-`v1.0` evaluation only for chunk-dedup backup engines or eBPF dataplanes.
 - **Honest Parity Policy:** **`HA Restart != vSphere FT`**. DRS starts in **advisory** mode.
 

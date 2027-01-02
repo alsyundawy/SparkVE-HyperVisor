@@ -1,6 +1,13 @@
-# SparkVE-HyperVisor — Actionable TODO Checklist (`v0.14.2` → `v1.0`)
+# SparkVE-HyperVisor — Actionable TODO Checklist (`v0.14.3` → `v1.0`)
 
-**Canonical Plan:** [`SPARKVE-HYPERVISOR-2027-MASTER_TASK_LIST_PLAN.md`](./SPARKVE-HYPERVISOR-2027-MASTER_TASK_LIST_PLAN.md) · **Roadmap:** [`ROADMAP.md`](./ROADMAP.md) · **PRR Scorecard:** [`docs/dev/PRR_SCORECARD_v0.14.2.md`](./docs/dev/PRR_SCORECARD_v0.14.2.md) · **RFC Compliance:** [`docs/SPARKVE_RFC_COMPLIANCE.md`](./docs/SPARKVE_RFC_COMPLIANCE.md) · **Admin Manual:** [`docs/manual/README.md`](./docs/manual/README.md)
+**Canonical Plan:** [`SPARKVE-HYPERVISOR-2027-MASTER_TASK_LIST_PLAN.md`](./SPARKVE-HYPERVISOR-2027-MASTER_TASK_LIST_PLAN.md) · **Roadmap:** [`ROADMAP.md`](./ROADMAP.md) · **PRR Scorecard:** [`docs/dev/PRR_SCORECARD_v0.14.3.md`](./docs/dev/PRR_SCORECARD_v0.14.3.md) · **RFC Compliance:** [`docs/SPARKVE_RFC_COMPLIANCE.md`](./docs/SPARKVE_RFC_COMPLIANCE.md) · **Admin Manual:** [`docs/manual/README.md`](./docs/manual/README.md)
+
+## Completed in `v0.14.3` (All 6 Helper Executors, AppArmor `enforce`, Bare-Metal Kernel, Greenfield UEFI 3-Node Cluster & Peer Token Fix)
+
+- [x] **6/6 Privileged `sparkved-helper` Executors Live** — Implemented `sdn.apply`, `lxc.exec`, `lxc.usernsexec`, `virtv2v.run`, `storage.mount`, and `apt.apply` (zero `NOT_CONFIGURED` stubs, `os.OpenRoot`, shell/interpreter blocklist, `SPARKVE_HELPER_ENABLE_APPLY=1` opt-in). Hardened AppArmor `enforce` profiles (+ `libvirtd` `ptrace (read)` override); verified `18/18` live RPCs on all 3 nodes (`0` denials).
+- [x] **Custom Bare-Metal Kernel `7.3.11-sparkve-alsyundawy` (`build-kernel.yml` run `53262739565`)** — Enabled UEFI FB/DRM/VMWGFX (`1f26abf`), MBR/GPT/EFI/initramfs/microcode (`c0e0cd2`), full Dell `Rx1x`+ & HPE `Gen7`+ storage/NIC/IPMI/GPU/EDAC/firmware drivers + Kconfig parent switches + `phanfw.bin` (`8fb347e`, `252974c`). Verified live `BAREMETAL_SYM_CHECK_BAD=0`, `MISS_MOD=0` (`43/43` modules), MOK-signed OpenZFS `2.4.5` (`7.3.11-zabbly+` fallback).
+- [x] **Greenfield 3-Node UEFI `256/512/512` Cluster & `SPARKVE_CLUSTER_TOKEN` Fix (`3fcdaf9`)** — Reset clone identities, ordered `/etc/hosts`, `-net.ipv6.conf.*` (`SYSCTL_V6_ERR=0`, `IP6=0`), `libvirtd.socket` `0660 root:libvirt`, `/etc/corosync/uidgid.d/sparkve`, `auth_allow_insecure_global_id_reclaim=false`, fresh Let's Encrypt TLS, Corosync `3/3`, `etcd 3/3`, Ceph `18.2.7` `3` MON/MGR/OSD (`32 active+clean`), PG `17.12` (`0001`–`0004`), `registerEnvTokens` least-privilege `RoleAuditor` (`federated /api/telemetry` `3/3`, mutating `POST` `403`).
+- [x] **Clean Public Repo (`8f24c14` / `v0.14.3-clean`) & Dependabot Fix** — Scrubbed real hostnames/IPs to RFC dummy values (legacy immutable releases archived privately); fixed `.github/dependabot.yml` `"npm"` → `"bun"` matching `bun.lock` (run `53254493173`).
 
 ## Completed in `v0.14.2` (Helper Executors, `swtpm` Packaging, Live Force-Unlock, Load-Shedding, Cosign & Draft-First ISO Publisher)
 

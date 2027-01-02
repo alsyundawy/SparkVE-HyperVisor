@@ -18,6 +18,12 @@ include <tunables/global>
   # Read-only host telemetry & discovery (incl. v0.13.x/v0.14.x deep telemetry & Linux PSI)
   /usr/local/bin/sparkved r,
   /dev/kvm rw,
+  # Required by OpenZFS userspace (/usr/sbin/zpool list) ioctl queries; non-root
+  # sparkved lacks CAP_SYS_ADMIN so mutating pool operations remain kernel-denied.
+  /dev/zfs rw,
+  /sys/module/zfs/** r,
+  /proc/sys/kernel/spl/hostid r,
+  /etc/hostid r,
   /proc/stat r,
   /proc/meminfo r,
   /proc/vmstat r,

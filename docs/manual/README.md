@@ -1,13 +1,13 @@
-# Buku Manual Administrator SparkVE-HyperVisor (`v0.14.2` — Bagian M)
+# Buku Manual Administrator SparkVE-HyperVisor (`v0.14.3` — Bagian M)
 
-Panduan operasional ringkas dan berbasis kode aktual (`v0.14.2`, setelah rilis `v0.14.1` @ `4668dee`, companion ISO [`v0.14.1-iso.1`](https://github.com/alsyundawy/SparkVE-HyperVisor/releases/tag/v0.14.1-iso.1) `15` aset, dan `v0.14.0-kernel.1`) untuk mengoperasikan **SparkVE-HyperVisor** pada host Debian 13 (`trixie`, default stabil) dan Debian 14 (`forky`, preview/canary). Seluruh prosedur mengikuti prinsip **zero-simulation / fail-closed**: subsistem atau daemon yang belum tersedia mengembalikan HTTP `503` atau status `unavailable` / `standalone_na` tanpa data sintetis.
+Panduan operasional ringkas dan berbasis kode aktual (`v0.14.3`, rilis bersih `8f24c14` / `v0.14.3-clean`, companion ISO [`v0.14.3-iso.1`](https://github.com/alsyundawy/SparkVE-HyperVisor/releases/tag/v0.14.3-iso.1) `15` aset, kernel bare-metal `7.3.11-sparkve-alsyundawy` dari `build-kernel.yml` run `53262739565`) untuk mengoperasikan **SparkVE-HyperVisor** pada host Debian 13 (`trixie`, default stabil) dan Debian 14 (`forky`, preview/canary). Seluruh prosedur mengikuti prinsip **zero-simulation / fail-closed**: subsistem atau daemon yang belum tersedia mengembalikan HTTP `503` atau status `unavailable` / `standalone_na` tanpa data sintetis.
 
 ## Struktur Bab
 
 | Bab | File | Cakupan Utama |
 | --- | --- | --- |
 | 01 | [01-architecture-and-modes.md](01-architecture-and-modes.md) | Arsitektur `sparkved` + `sparkved-helper`, mode `standalone`/`cluster`, DB `0001`–`0004` |
-| 02 | [02-installation-and-iso.md](02-installation-and-iso.md) | Installer Debian 13/14, `.deb`, `build-iso.yml`, `build-kernel.yml` (`v0.14.0-kernel.1`), ZFS mirror dual-ESP |
+| 02 | [02-installation-and-iso.md](02-installation-and-iso.md) | Installer Debian 13/14, `.deb`, `build-iso.yml`, `build-kernel.yml` (`7.3.11-sparkve-alsyundawy`, `v0.14.3-iso.1`), ZFS mirror dual-ESP |
 | 03 | [03-first-login-iam-and-mfa.md](03-first-login-iam-and-mfa.md) | First-run setup, CAPTCHA, TOTP, WebAuthn, OIDC/SAML/LDAP, RBAC/ABAC & scope pool |
 | 04 | [04-datacenter-and-cluster-ha.md](04-datacenter-and-cluster-ha.md) | Corosync `knet`/`qnetd`, etcd v3.7, Patroni v4.0, Keepalived, watchdog & `G.6` |
 | 05 | [05-vms-kvm-qemu-and-windows.md](05-vms-kvm-qemu-and-windows.md) | KVM/QEMU/libvirt, Cloud-Init, hotplug QMP, Windows Profiles (`A`–`H`), VFIO/IOMMU |
@@ -16,7 +16,7 @@ Panduan operasional ringkas dan berbasis kode aktual (`v0.14.2`, setelah rilis `
 | 08 | [08-networking-sdn-and-firewall.md](08-networking-sdn-and-firewall.md) | Linux bridge, VLAN, OVS/VXLAN/FRR, IPAM, `nftables`, WireGuard, Nginx proxy |
 | 09 | [09-backup-restore-and-prune.md](09-backup-restore-and-prune.md) | Format `SPKVBKP2` (`SPKVBKP1` compat), GFS prune simulator, RPO check, PG backup |
 | 10 | [10-migration-vmdk-ova-vma-ct.md](10-migration-vmdk-ova-vma-ct.md) | Migrasi VMware VMDK/OVA, Proxmox VMA, CT archive, preflight & `VIR_MIGRATE_TLS` |
-| 11 | [11-monitoring-telemetry-and-alerts.md](11-monitoring-telemetry-and-alerts.md) | Deep telemetry `/proc` & PSI, TSDB ring, `111` metrik `/api/metrics`, `29` alert rules (`runbook:`), `42` panel Grafana |
+| 11 | [11-monitoring-telemetry-and-alerts.md](11-monitoring-telemetry-and-alerts.md) | Deep telemetry `/proc` & PSI, TSDB ring, `110` metrik non-meta (+ `2` meta) `/api/metrics`, `29` alert rules (`runbook:`), `42` entri Grafana (`36` panel + `6` row) |
 | 12 | [12-sla-reports-and-analytics.md](12-sla-reports-and-analytics.md) | Dual-plane SLA v2, `sla_reports` append-only, TOPSIS CRS, forecast & showback |
 | 13 | [13-operations-domain-modules.md](13-operations-domain-modules.md) | 9 domain `opsanalytics/*`: Cluster, Cluster Ops, Docker, Podman, Vagrant, K8s, Migration, VMware, Proxmox |
 | 14 | [14-upgrades-kernel-and-maintenance.md](14-upgrades-kernel-and-maintenance.md) | `50unattended-upgrades-sparkve`, rolling upgrade, kernel `7.3.x` LTS, cold restart QEMU |
@@ -25,7 +25,7 @@ Panduan operasional ringkas dan berbasis kode aktual (`v0.14.2`, setelah rilis `
 
 ## Glosarium VMware vSphere/vCenter ↔ Proxmox VE ↔ SparkVE-HyperVisor
 
-| Konsep | VMware vSphere / vCenter | Proxmox VE | SparkVE-HyperVisor (`v0.14.2`) |
+| Konsep | VMware vSphere / vCenter | Proxmox VE | SparkVE-HyperVisor (`v0.14.3`) |
 | --- | --- | --- | --- |
 | Management Daemon | `vpxd` / `hostd` | `pvedaemon` / `pveproxy` | `sparkved` (Go `1.27.5`, `CGO_ENABLED=0`, embedded React 19 UI) |
 | Privileged Boundary | Root host daemon | `pvedaemon` (root Perl) | `sparkved-helper` (Unix socket `/run/sparkve-helper/helper.sock`, peercred) |
@@ -48,4 +48,4 @@ Panduan operasional ringkas dan berbasis kode aktual (`v0.14.2`, setelah rilis `
 - Ganti seluruh token `<PLACEHOLDER>` (`<NODE_IP>`, `<SPARKVE_URL>`, `<WITNESS_IP>`, `<CLUSTER_VIP>`, `<SSH_PORT>`) sebelum eksekusi.
 - Token API dikirim melalui environment variable `SPARKVE_TOKEN`, **bukan** argumen CLI atau URL query string.
 - Alamat contoh `10.200.0.96/28` merujuk ke subnet privat interconnect RFC 1918 pada template `deploy/`.
-- Dokumen terkait di repositori: [docs/DEPLOYMENT_GUIDE.md](../DEPLOYMENT_GUIDE.md), [docs/openapi.yaml](../openapi.yaml), [docs/dev/PRR_SCORECARD_v0.14.2.md](../dev/PRR_SCORECARD_v0.14.2.md), [docs/dev/ONCALL_ESCALATION_MATRIX.md](../dev/ONCALL_ESCALATION_MATRIX.md), dan [docs/SPARKVE_SECURITY_ARCHITECTURE.md](../SPARKVE_SECURITY_ARCHITECTURE.md).
+- Dokumen terkait di repositori: [docs/DEPLOYMENT_GUIDE.md](../DEPLOYMENT_GUIDE.md), [docs/openapi.yaml](../openapi.yaml), [docs/dev/PRR_SCORECARD_v0.14.3.md](../dev/PRR_SCORECARD_v0.14.3.md), [docs/dev/ONCALL_ESCALATION_MATRIX.md](../dev/ONCALL_ESCALATION_MATRIX.md), dan [docs/SPARKVE_SECURITY_ARCHITECTURE.md](../SPARKVE_SECURITY_ARCHITECTURE.md).

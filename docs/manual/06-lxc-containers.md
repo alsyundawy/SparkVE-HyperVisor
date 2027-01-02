@@ -39,11 +39,11 @@ grep -E '^[a-z0-9_-]+:' /etc/subuid /etc/subgid
 
 - Boundary `internal/lxc/confinement.go` (`OpenContainerRoot`, `ReadRootFSFile`, `ValidateMountEntry`) menolak path traversal, symlink escape, serta bind-mount direktori host sensitif.
 - Profil AppArmor `sparkved` hanya mengizinkan `lxc-info` dan `lxc-ls` (`ix`). Binary mutasi (`lxc-start`, `lxc-stop`, `lxc-copy`, `lxc-destroy`, `lxc-attach`, `lxc-usernsexec`, `newuidmap`, `newgidmap`) berada pada boundary `sparkved-helper`.
-- Catatan status aktual (`v0.14.2`): metode RPC `lxc.exec` dan `lxc.usernsexec` pada `sparkved-helper` memvalidasi argumen ketat (`uidMap`/`gidMap`, path absolut tanpa `/tmp`/`NUL`), mensyaratkan `SPARKVE_HELPER_ENABLE_APPLY=1` (`APPLY_DISABLED` bila nonaktif) dan keberadaan binary LXC (`BINARY_MISSING`), lalu mengembalikan `NOT_CONFIGURED` hingga eksekusi bertahap diaktifkan pada host.
+- Status aktual (`v0.14.3`): metode RPC `lxc.exec` dan `lxc.usernsexec` pada `sparkved-helper` telah diimplementasikan penuh (`start`/`stop`/`freeze`/`unfreeze`/`snapshot`/`info`, blocklist shell/interpreter, validasi `uidMap`/`gidMap`, path absolut tanpa `/tmp`/`NUL`, `os.OpenRoot`) dengan opt-in `SPARKVE_HELPER_ENABLE_APPLY=1` (`APPLY_DISABLED` bila nonaktif, `BINARY_MISSING` bila binary LXC tidak terpasang). Terverifikasi live (`lxc.exec info` + `18/18` RPC) di bawah AppArmor `enforce`.
 - Skema rollup PostgreSQL (`metric_rollups_{5m,1h,1d}`) sudah mendukung `scope='ct'`, dan `backup_jobs`/`backup_archives` mendukung `guest_kind='ct'`.
 
 ## 6. Troubleshooting & Rollback
 
-- **Daftar LXC kosong atau `NOT_CONFIGURED`**: pastikan paket `lxc` terpasang dan `/var/lib/lxc` dapat diakses oleh helper.
+- **Daftar LXC kosong atau `BINARY_MISSING`**: pastikan paket `lxc` terpasang dan `/var/lib/lxc` dapat diakses oleh helper.
 - **Impor arsip CT ditolak validasi subuid/subgid**: periksa konsistensi rentang UID/GID antara `/etc/subuid` dan `/etc/subgid`, lalu ulangi `POST /api/images/inspect-ct`.
-- **Operasi `lxc.exec` mengembalikan `NOT_CONFIGURED`**: gunakan CLI native `lxc-attach` dari konsol SSH `root` bila perlu intervensi darurat, sambil mempertahankan kebijakan confinement dan mencatat tindakan pada log perubahan.
+- **Operasi `lxc.exec` mengembalikan `APPLY_DISABLED`**: pastikan `/etc/sparkve/sparkved-helper.env` menetapkan `SPARKVE_HELPER_ENABLE_APPLY=1` dan restart `sparkved-helper`. Untuk intervensi darurat dari konsol `root`, gunakan `lxc-attach` dengan tetap mencatat tindakan pada log perubahan.

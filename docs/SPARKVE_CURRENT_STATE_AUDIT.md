@@ -1,20 +1,20 @@
 # SparkVE — Current State Repository Audit
 
 **Reference Date:** `2027-01-02`
-**Audited Version:** `0.14.2` *(prior `v0.14.1` @ `4668dee`; live cluster `v0.14.0` `node3 → node2 → node1`; companion releases [`v0.14.1-iso.1`](https://github.com/alsyundawy/SparkVE-HyperVisor/releases/tag/v0.14.1-iso.1) `15` assets & [`v0.14.0-kernel.1`](https://github.com/alsyundawy/SparkVE-HyperVisor/releases/tag/v0.14.0-kernel.1) `13` assets; privilege-separated `sparkved` + `sparkved-helper` + `sparkve-cli` `29` commands (`28` excl. `version`); `290` `.go` / `119` `*_test.go` / `70` pkg dirs; `0001`–`0004` migrations; `111` distinct `sparkve_*` metrics; `29` runbook-linked alert rules; `42` Grafana panels; `6` CI workflows)*
+**Audited Version:** `0.14.3` *(clean public history `8f24c14` / `v0.14.3-clean`, live head `3fcdaf9`, live greenfield UEFI cluster `node3 → node2 → node1` running `v0.14.3` on custom bare-metal kernel `7.3.11-sparkve-alsyundawy` from `build-kernel.yml` run `53262739565`, companion release [`v0.14.3-iso.1`](https://github.com/alsyundawy/SparkVE-HyperVisor/releases/tag/v0.14.3-iso.1) `15` assets; privilege-separated `sparkved` + `sparkved-helper` `6/6` live executors `18/18` RPCs/node under AppArmor `enforce` + `sparkve-cli` `29` commands / `28` excl. `version`; `290` `.go` / `119` `*_test.go` / `70` pkg dirs; `0001`–`0004` migrations; `110` non-meta `sparkve_*` metrics + `2` meta gauges; `29` runbook-linked alert rules; `42` Grafana entries (`36` panels + `6` rows); `6` CI workflows + `.github/dependabot.yml` `bun`)*
 **Verification Environment:** Dedicated Debian `13` build/lint VM (`build-vm`, `.env.vm` + `vm-exec.sh`) + automatic SHA-pinned GitHub Actions (`SparkVE CI` w/ keyless Cosign, `MegaLinter v10.2.0`, `CodeQL v4`, plus `build-iso.yml`, `build-kernel.yml`, and `publish-iso-release.yml`).
 
-## 1. Current Repository Architecture (`v0.14.2`)
+## 1. Current Repository Architecture (`v0.14.3`)
 
-| Path | Layer | Role | Status (`v0.14.2`) |
+| Path | Layer | Role | Status (`v0.14.3`) |
 | --- | --- | --- | --- |
-| `backend-go/cmd/sparkved/` | Go Control Plane | Production single binary (`//go:embed all:dist`, `CGO_ENABLED=0`, in-process `internal/agent/`, `VerifySchemaVersion` boot check, `PriorityLimiter`, `Type=notify`, `CPUQuota=200%`, `OnFailure=sparkve-failure-notify@%n.service`) | `VERIFIED` (`v0.14.0` live; `v0.14.2` ready) |
-| `backend-go/cmd/sparkved-helper/` | Privileged Helper | Root RPC helper (`SO_PEERCRED` over `/run/sparkve-helper/helper.sock`, `Type=notify`, `WatchdogSec=30s`, `CPUQuota=100%`, pure-Go `vma.extract`, `SPARKVE_HELPER_ENABLE_APPLY=1`-gated `network.apply`/`firewall.apply` dead-man rollback + typed staging guards) | `VERIFIED` (`v0.14.0` live; `v0.14.2` ready) |
+| `backend-go/cmd/sparkved/` | Go Control Plane | Production single binary (`//go:embed all:dist`, `CGO_ENABLED=0`, in-process `internal/agent/`, `SPARKVE_CLUSTER_TOKEN` least-privilege `RoleAuditor` `3fcdaf9`, `VerifySchemaVersion` boot check, `PriorityLimiter`, `Type=notify`, `CPUQuota=200%`, `OnFailure=sparkve-failure-notify@%n.service`) | `VERIFIED` (`v0.14.3` live `3/3`) |
+| `backend-go/cmd/sparkved-helper/` | Privileged Helper | Root RPC helper (`SO_PEERCRED` over `/run/sparkve-helper/helper.sock`, `Type=notify`, `WatchdogSec=30s`, `CPUQuota=100%`, pure-Go `vma.extract`, `SPARKVE_HELPER_ENABLE_APPLY=1`-gated `network.apply`/`firewall.apply` dead-man rollback + `6/6` live executors `sdn.apply`/`lxc.*`/`virtv2v.run`/`storage.mount`/`apt.apply`) | `VERIFIED` (`18/18` RPCs live `3/3`) |
 | `backend-go/cmd/sparkve-cli/` | Go CLI (`ECO-01`) | Stdlib-only CLI (`29` commands / `28` excl. `version`, reusing `pkg/sparkveclient`, incl. `support-bundle`, `cluster promote`, `lock force-unlock` w/ remote POST) | `VERIFIED` |
 | `backend-go/internal/api/` | Go REST/WS/SSE API | Gin `v1.13.0` (`gzip`/`cors`/`requestid`/`Recovery()`), RFC 9457 / RFC 6585, `POST /api/backups/swtpm/package`, `POST /api/cluster/locks/force-unlock`, `PriorityLimiter`, `9/9` `/api/ops/{domain}/*`, Dual-Plane SLA v2, `pg_sync.go` | `VERIFIED` |
 | `backend-go/internal/db/` & `migrations/` | PostgreSQL Pool & DDL | `pgx/v5 v5.14.1` (`CVE-2026-41889` patched), `8` files (`0001`–`0004` + `*.down.sql`), partitioned `metric_rollups_{5m,1h,1d}`, `sla_*`, `resource_locks`, `tasks`, `webauthn_credentials` | `VERIFIED` |
-| `deploy/observability/` | Monitoring & Alerts | `111` distinct `sparkve_*` metrics (`internal/metrics/prometheus.go`), `29` alert rules (`29/29` `runbook:` deep-links to `docs/manual/01`–`16-*.md`), `42` Grafana panels, `prometheus.yml` `v0.14.2` | `VERIFIED` (live firing drill pending) |
-| `docs/manual/` & `docs/dev/` | Manual & PRR | `16` manual chapters + `README.md`, `PRR_SCORECARD_v0.14.{0,1}.md`, **`PRR_SCORECARD_v0.14.2.md`**, `ONCALL_ESCALATION_MATRIX.md`, `POSTMORTEM_TEMPLATE.md` | `VERIFIED` |
+| `deploy/observability/` | Monitoring & Alerts | `110` non-meta `sparkve_*` metrics (`+ 2` meta gauges, `internal/metrics/prometheus.go`), `29` alert rules (`29/29` `runbook:` deep-links to `docs/manual/01`–`16-*.md`), `42` Grafana entries (`36` panels + `6` rows) | `VERIFIED` (live firing drill pending) |
+| `docs/manual/` & `docs/dev/` | Manual & PRR | `16` manual chapters + `README.md`, `PRR_SCORECARD_v0.14.{0,1,2}.md`, **`PRR_SCORECARD_v0.14.3.md`**, `ONCALL_ESCALATION_MATRIX.md`, `POSTMORTEM_TEMPLATE.md` | `VERIFIED` |
 | `backend-go/internal/executil/` | Shared Exec Helper | Bounded shell-free command execution helper | `VERIFIED` |
 | `backend-go/internal/hypervisor/` | Virtualization Driver | Pure-Go `go-libvirt` + `qemu-img`/RBD + `cloud-localds` provisioning | `VERIFIED` (live on `node1`–`node3`) |
 | `backend-go/internal/agent/` | In-Process Node Agent | 26 cached Linux probes + sysfs HW + ZFS, Ceph/RBD, Corosync, etcd, peer federation | `PARTIAL` (BMC telemetry pending) |
@@ -23,10 +23,10 @@
 | `backend-go/internal/{console,fence,pki,totp,winprofile,lxc,smart,sdn,vma,chaos,upgrade,migrate,backup,drs,ha,reconcile,orchestrator,tenant,abac,oidc,saml,ldapauth,siem,tsdb,metrics,events,catalog,cloudinit,cluster,iommu,kvm,netapply,vmops}/` | Enterprise Engines | Core engines, probes, validators, XML/argv builders, PTY WS (`creack/pty v1.1.25`), RFC 6455 WS relay + `Origin` check, QGA dead-branch fix, Redfish `env:` allowlist, atomic `os.OpenRoot` CRL | `VERIFIED` / `PARTIAL` / `EXTERNAL` (see Matrix) |
 | `src/` | React 19 UI | `46` `.ts`/`.tsx` in `src/` (`48` total, `29` components), Tailwind v4 + Font Awesome `7.3.1` (no Bootstrap / no jQuery), `@xterm/xterm 6.0.0`, vector-`<path>` SVG CAPTCHA (`AuthGate.tsx`), `ConfirmButton`, lazy `OverviewView`/`vendor-charts`, SRE Observatory (`ReportsView.tsx`) | `VERIFIED` |
 | `server.ts` | Express 5 Harness | **Dev/preview only** (`ADR-008`, `2,358`L, `92` routes) | `VERIFIED` (HTTP tests in `src/server/server.test.ts`) |
-| `docs/openapi.yaml` | API Contract | OpenAPI `3.1.0` (`version: "0.14.2"`, `138` unique paths / `163` HTTP ops, incl. `swtpm/package` and `locks/force-unlock`) | `VERIFIED` |
+| `docs/openapi.yaml` | API Contract | OpenAPI `3.1.0` (`version: "0.14.3"`, `138` unique paths / `163` HTTP ops, incl. `swtpm/package` and `locks/force-unlock`) | `VERIFIED` |
 | `docs/SPARKVE_RFC_COMPLIANCE.md` | RFC Standards | RFC 9457 Problem Details, RFC 6585 `Retry-After`, RFC 6455, RFC 5424, RFC 4515 compliance map | `VERIFIED` |
 | `docs/screenshots/` | UI Gallery | `30` fresh `v0.13.0` PNGs (`22` viewports / `175/175` full-tier / `265` checks, `0` errors; `LCP 452 ms`) | `VERIFIED` |
-| `.github/workflows/` | Public CI/CD | Automatic `ci.yml` (dynamic `package.json` version + keyless Cosign `SHA256SUMS.txt.bundle`), `mega-linter.yml`, `codeql.yml`, plus `build-iso.yml`, `build-kernel.yml`, & draft-first `publish-iso-release.yml` (`v0.14.1-iso.1`) | `VERIFIED` (`0` open CodeQL alerts) |
+| `.github/workflows/` | Public CI/CD | Automatic `ci.yml` (dynamic `package.json` version + keyless Cosign `SHA256SUMS.txt.bundle`), `mega-linter.yml`, `codeql.yml`, `build-iso.yml`, `build-kernel.yml` (`53262739565`), draft-first `publish-iso-release.yml` (`v0.14.3-iso.1`), `.github/dependabot.yml` (`bun`) | `VERIFIED` (`0` open CodeQL alerts) |
 
 ## 2. Classification Key
 
@@ -58,4 +58,4 @@
 | `AUDIT-017` | Database persistence | G | **A (`VERIFIED`)** | PG `17.12` + `pgx/v5 v5.14.1` + `0001`–`0003` + `*.down.sql` + full 9-table write-through + `MaxAuditIDSeq` fix (`v0.12.1`) |
 | `AUDIT-018` | CI/CD | B | **A (`VERIFIED`)** | Automatic SHA-pinned `ci.yml`, `mega-linter.yml`, `codeql.yml` (`0` open CodeQL alerts) |
 | `AUDIT-019` | Dependencies & vulns | A | **A (`VERIFIED`)** | `bun audit` `0` vuln (patched `vite ^8.4.6`, `react ^19.3.1`), `govulncheck`/`gosec` clean, `bun.lock` sole lockfile |
-| `AUDIT-020` | Documentation accuracy | C | **A (`VERIFIED`)** | Reconciled to **`0.14.2`** with `docs/manual/` (`16` ch), `PRR_SCORECARD_v0.14.2.md`, `ONCALL_ESCALATION_MATRIX.md`, `POSTMORTEM_TEMPLATE.md`, and `docs/SPARKVE_RFC_COMPLIANCE.md` |
+| `AUDIT-020` | Documentation accuracy | C | **A (`VERIFIED`)** | Reconciled to **`0.14.3`** with `docs/manual/` (`16` ch), `PRR_SCORECARD_v0.14.3.md`, `ONCALL_ESCALATION_MATRIX.md`, `POSTMORTEM_TEMPLATE.md`, and `docs/SPARKVE_RFC_COMPLIANCE.md` |

@@ -1,9 +1,9 @@
 # SparkVE-HyperVisor — RFC Compliance Matrix
 
-**Release Version:** `v0.14.2`  
+**Release Version:** `v0.14.3`  
 **Reference Date:** `2027-01-02`
 
-This matrix maps applicable IETF RFCs to the SparkVE-HyperVisor `v0.14.2` (and baseline `v0.13.x`) implementation and exact repository files. Status definitions:
+This matrix maps applicable IETF RFCs to the SparkVE-HyperVisor `v0.14.3` (and baseline `v0.13.x`) implementation and exact repository files. Status definitions:
 
 - **Compliant**: Implemented and enforced in the cited source files.
 - **Partial**: Implemented on `v0.13.0`/core routes with specific remaining legacy handlers or roadmap gaps noted explicitly.
@@ -30,5 +30,5 @@ This matrix maps applicable IETF RFCs to the SparkVE-HyperVisor `v0.14.2` (and b
 
 - `RFC 6455` uses SHA-1 strictly for the protocol-mandated `Sec-WebSocket-Accept` handshake (`#nosec G401`/`G505`), never for cryptographic storage.
 - `RFC 6238` uses HMAC-SHA1 strictly as the default authenticator-compatible TOTP algorithm (`#nosec G505`).
-- `v0.14.0`–`v0.14.2` additionally rely on canonical JSON + SHA-256 immutable `sla_reports` digests, `SPKVBKP2` streaming chunked AES-256-GCM AEAD (incl. `POST /api/backups/swtpm/package`), priority load-shedding (`HTTP 503 LOAD_SHED_BULK` + `Retry-After: 2` per RFC 6585/9457), keyless Sigstore Cosign `SHA256SUMS.txt.bundle`, and RFC 5737/3849-redacted `sparkve-cli support-bundle` (`29` CLI commands / `28` excl. `version`).
+- `v0.14.0`–`v0.14.3` additionally rely on canonical JSON + SHA-256 immutable `sla_reports` digests, `SPKVBKP2` streaming chunked AES-256-GCM AEAD (incl. `POST /api/backups/swtpm/package`), priority load-shedding (`HTTP 503 LOAD_SHED_BULK` + `Retry-After: 2` per RFC 6585/9457), least-privilege `SPARKVE_CLUSTER_TOKEN` (`RoleAuditor` peer telemetry, `3fcdaf9`), keyless Sigstore Cosign `SHA256SUMS.txt.bundle`, and RFC 5737/3849-redacted `sparkve-cli support-bundle` (`29` CLI commands / `28` excl. `version`).
 - Remaining non-`problem+json` legacy handlers (`validators.go` `writeJSON` callers and `handlers_v040.go` TOTP `429`) are tracked for follow-up convergence.

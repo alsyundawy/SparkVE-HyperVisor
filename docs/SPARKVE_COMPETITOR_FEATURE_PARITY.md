@@ -1,6 +1,6 @@
 # SparkVE — Competitor Feature Parity Matrix
 
-**Version:** `0.14.2` · **Reference Date:** `2027-01-02`
+**Version:** `0.14.3` · **Reference Date:** `2027-01-02`
 
 **Benchmarks:**
 
@@ -10,9 +10,9 @@
 
 > **Policy:** Benchmark products define functional targets only. SparkVE implements equivalent capabilities exclusively with documented open-source components (KVM, QEMU, libvirt, OVMF, swtpm, VirtIO, ZFS, LVM, Ceph, Corosync, etcd/Raft, PostgreSQL, Open vSwitch, FRR). No proprietary code, trademarks, or protocols are copied. Status legend: `VERIFIED`, `PARTIAL`, `EXTERNAL`.
 
-| Capability Area | Proxmox VE 9.3 | VMware vSphere 9.1 / VCF 9.1 | Citrix XenServer 9 | SparkVE Open-Source Implementation | Status (`v0.14.2`) |
+| Capability Area | Proxmox VE 9.3 | VMware vSphere 9.1 / VCF 9.1 | Citrix XenServer 9 | SparkVE Open-Source Implementation | Status (`v0.14.3`) |
 | --- | --- | --- | --- | --- | --- |
-| Bare-metal host OS | Debian 13 | ESXi | Xen dom0 | Debian `13`/`14` + `build-{iso,kernel}.yml` + `publish-iso-release.yml` (`v0.14.1-iso.1`, `15` assets; `v0.14.0-kernel.1`, `13` assets) | `PARTIAL` (`EXTERNAL` physical boot cert) |
+| Bare-metal host OS | Debian 13 | ESXi | Xen dom0 | Debian `13`/`14` + `build-{iso,kernel}.yml` (`7.3.11-sparkve-alsyundawy`, run `53262739565`, Dell `Rx1x`+/HPE `Gen7`+) + `publish-iso-release.yml` (`v0.14.3-iso.1`, `15` assets) | `PARTIAL` (`EXTERNAL` physical boot cert) |
 | Hypervisor engine | QEMU/KVM | VMkernel | Xen | Pure-Go `go-libvirt` + `libvirt 12.9.0` + `QEMU 11.1.4` | `VERIFIED` (core KVM live) |
 | Linux containers | LXC (native) | Pod/Supervisor | N/A | Separate `internal/lxc/` (`ADR-005`, never QEMU) + `GET /api/lxc/containers` | `PARTIAL` (daemon start/stop pending) |
 | Central management | Web UI / API | vCenter Server | Pool Coordinator | Single-binary `sparkved` (Gin `v1.13.0`, RFC 9457, in-process `internal/agent/`) + embedded React 19 + Tailwind v4 + Font Awesome `7.3.1` UI + SuperAdmin PTY WS terminal | `VERIFIED` |
@@ -32,4 +32,4 @@
 | Audit integrity | Text/task logs | Event/Audit stream | Audit log | SHA-256 hash chain + anchor + PG `0003` trigger + full 9-table write-through + `MaxAuditIDSeq` fix + RFC 5424 SIEM export | `VERIFIED` |
 | Observability & SRE | RRD graphs | vRealize / vCenter Perf | Performance metrics | `111` distinct `sparkve_*` metrics, `29` runbook-linked alerts, `42` Grafana panels, Dual-Plane SLA v2, `9/9` `opsanalytics/*` | `VERIFIED` (live firing drill pending) |
 | Cross-hypervisor import | VMA / CT `vzdump` | OVF / OVA / VMDK | XVA | Native Go `.vma` inspector + `v0.13.0` `internal/vmimport/` VMDK/OVA/CT inspector (`os.OpenRoot`, anti-XXE, zip-slip safe) | `PARTIAL` (end-to-end conversion exec pending) |
-| Automation | API / Terraform / Ansible | PowerCLI / Terraform | xe CLI / SDK | OpenAPI `3.1.0` (`version: "0.14.2"`, `138` paths / `163` ops), `sparkve-cli` (`29` commands / `28` excl. `version`, live `lock force-unlock`), TF starter, Ansible (`13`/`14`) | `PARTIAL` (full TF provider binary pending) |
+| Automation | API / Terraform / Ansible | PowerCLI / Terraform | xe CLI / SDK | OpenAPI `3.1.0` (`version: "0.14.3"`, `138` paths / `163` ops), `sparkve-cli` (`29` commands / `28` excl. `version`, live `lock force-unlock`), TF starter, Ansible (`13`/`14`) | `PARTIAL` (full TF provider binary pending) |

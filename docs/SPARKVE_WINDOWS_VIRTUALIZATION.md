@@ -1,12 +1,12 @@
 # SparkVE — Windows Virtualization Optimization Engine
 
-**Reference Date:** `2027-01-02` · **Version:** `0.14.2`
+**Reference Date:** `2027-01-02` · **Version:** `0.14.3`
 **Driver Source:** Official Fedora/Red Hat VirtIO-Win (`https://github.com/virtio-win/virtio-win-pkg-scripts`, catalog `0.1.302` — 9 driver families: `viostor`, `vioscsi`, `NetKVM`, `Balloon`, `vioserial`, `viorng`, `qxldod`, `virtiofs`, `qemu-ga`).
 **Compliance:** SparkVE never distributes Microsoft ISOs, bypasses licensing/activation, or injects unsigned Windows drivers.
 
 ## 1. Software Status vs External Qualification
 
-- **Complete in `v0.14.2` (`VERIFIED` software engines & harness):**
+- **Complete in `v0.14.3` (`VERIFIED` software engines & harness):**
   - Security downgrade blocker (`backend-go/internal/winprofile/guard.go`, `POST /api/windows/profiles/validate`, UI Security Guard) and `swtpm` vTPM 2.0 NVRAM backup helper + API (`backend-go/internal/backup/swtpm.go`, `POST /api/backups/swtpm/package`, dry-run default, atomic `.spkvbkp2`).
   - Full KVM libvirt domain XML renderer (`backend-go/internal/winprofile/domain_xml.go`, `POST /api/windows/domain-xml`) supporting OVMF Secure Boot (`smm=on`), `swtpm` vTPM 2.0 (`tpm-crb`), Hyper-V enlightenments, VirtIO-Win ISO attach, SMBIOS `manufacturer=SparkVE-HyperVisor`, pure-Go `640×480` BMP boot splash (`internal/bootsplash/`, SeaBIOS `fw_cfg` for non-LXC VMs; `GET /api/meta/boot-logo`), and `org.qemu.guest_agent.0`.
   - VirtIO-Win `0.1.302` SHA-256 verifier (`backend-go/internal/catalog/virtiowin.go`, `GET /api/catalog/virtio-win`).
