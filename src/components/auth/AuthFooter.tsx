@@ -64,9 +64,9 @@ export function AuthFooter() {
 
   return (
     <footer className="relative z-10 w-full mt-auto border-t border-indigo-300/15 bg-[#060a14]/75 backdrop-blur-md">
-      <div className="w-full px-4 sm:px-6 py-3.5 sm:py-4 flex flex-col lg:flex-row items-center justify-between gap-4">
+      <div className="w-full px-4 sm:px-6 py-2.5 sm:py-3 flex flex-col lg:flex-row items-center justify-between gap-3">
         {/* Two-line structured brand & copyleft notice */}
-        <div className="w-full lg:w-auto text-center lg:text-left space-y-1.5 min-w-0">
+        <div className="w-full lg:w-auto text-center lg:text-left space-y-1 min-w-0">
           <div className="flex flex-wrap items-center justify-center lg:justify-start gap-2">
             <p className="font-display text-[11px] sm:text-xs font-semibold uppercase tracking-[0.14em] text-slate-100 leading-snug">
               SPARKVE-HYPERVISOR - ENTERPRISE VIRTUALIZATION CONTROL PLANE

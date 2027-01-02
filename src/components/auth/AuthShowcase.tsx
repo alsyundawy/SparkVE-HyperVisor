@@ -127,42 +127,42 @@ export function AuthShowcase() {
         </span>
       </div>
 
-      <h1 className="mt-6 font-display text-4xl xl:text-[52px] font-bold tracking-tight leading-[1.08] text-white">
+      <h1 className="mt-4 xl:mt-5 font-display text-4xl xl:text-[48px] font-bold tracking-tight leading-[1.06] text-white">
         Enterprise Virtualization
         <br />
         Control Plane
       </h1>
 
-      <p className="mt-4 text-base text-slate-300/85 max-w-xl leading-relaxed">
+      <p className="mt-3 text-[15px] text-slate-300/85 max-w-xl leading-relaxed">
         Bare-metal host orchestration for Debian 13/14 with QEMU/KVM, OpenZFS 2.4, Ceph-RBD, and multi-node quorum HA.
       </p>
 
-      <div aria-hidden="true" className="mt-6 h-px w-full max-w-[610px] bg-gradient-to-r from-indigo-400/35 via-blue-400/20 to-transparent" />
+      <div aria-hidden="true" className="mt-4 xl:mt-5 h-px w-full max-w-[610px] bg-gradient-to-r from-indigo-400/35 via-blue-400/20 to-transparent" />
 
-      <div className="mt-6 grid grid-cols-2 gap-4 max-w-[610px]">
+      <div className="mt-4 xl:mt-5 grid grid-cols-2 gap-3.5 max-w-[610px]">
         {FEATURES.map((feat) => {
           const Icon = feat.icon;
           return (
             <div
               key={feat.title}
-              className={`sparkve-auth-feature rounded-xl border border-indigo-300/18 p-5 flex items-start gap-3.5 transition-colors min-w-0 ${feat.hoverBorder}`}
+              className={`sparkve-auth-feature rounded-xl border border-indigo-300/18 p-4 flex items-start gap-3 transition-colors min-w-0 ${feat.hoverBorder}`}
             >
               <div
                 aria-hidden="true"
-                className={`w-11 h-11 rounded-xl ring-1 flex items-center justify-center shrink-0 ${feat.iconBg} ${feat.iconColor}`}
+                className={`w-10 h-10 rounded-xl ring-1 flex items-center justify-center shrink-0 ${feat.iconBg} ${feat.iconColor}`}
               >
                 <Icon className="w-5 h-5" strokeWidth={1.85} />
               </div>
               <div className="min-w-0">
-                <h2 className="text-[15px] font-semibold text-white leading-snug">{feat.title}</h2>
-                <p className="mt-1.5 text-xs text-slate-300/80 leading-relaxed">{feat.desc}</p>
+                <h2 className="text-[14px] xl:text-[15px] font-semibold text-white leading-snug">{feat.title}</h2>
+                <p className="mt-1 text-xs text-slate-300/80 leading-relaxed">{feat.desc}</p>
               </div>
             </div>
           );
         })}
       </div>
 
-      <div className="mt-7 flex items-center gap-2.5 text-xs text-slate-300/80">
+      <div className="mt-5 flex items-center gap-2.5 text-xs text-slate-300/80">
         <ShieldCheck className="w-4 h-4 text-cyan-300 shrink-0" aria-hidden="true" />
         <span>Fail-closed Bearer RBAC · Memory-only session tokens · Hash-chained audit log</span>
       </div>

@@ -262,8 +262,8 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
     <div className="relative min-h-dvh sparkve-auth-stage text-slate-100 flex flex-col overflow-x-hidden">
       <SparkVEWaveBackdrop />
 
-      <div className="flex-1 flex items-center justify-center px-4 sm:px-6 lg:px-10 py-6 sm:py-8">
-      <main className="relative z-10 w-full max-w-6xl grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-12 items-center min-w-0">
+      <div className="flex-1 flex items-center justify-center px-4 sm:px-6 lg:px-10 py-5 sm:py-6 lg:py-[clamp(12px,2.2dvh,28px)]">
+      <main className="relative z-10 w-full max-w-6xl grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 xl:gap-12 items-center min-w-0">
         {/* Compact mobile header (< lg) */}
         <header className="lg:hidden flex flex-col items-center text-center gap-2">
           <SparkVEBrandMark compact />
@@ -276,32 +276,32 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
 
         {/* Right glassmorphic sign-in card */}
         <section className="lg:col-span-5 min-w-0">
-          <div className="w-full max-w-[424px] mx-auto rounded-2xl border border-indigo-300/22 sparkve-auth-card backdrop-blur-xl px-5 sm:px-8 py-6 sm:py-7">
+          <div className="w-full max-w-[424px] mx-auto rounded-2xl border border-indigo-300/22 sparkve-auth-card backdrop-blur-xl px-5 sm:px-7 py-5 sm:py-6 lg:py-[clamp(16px,2.4dvh,24px)]">
             {/* Circular icon crest matching reference */}
             <div className="flex flex-col items-center text-center">
               <div
                 aria-hidden="true"
-                className="w-13 h-13 rounded-full border border-indigo-300/35 bg-gradient-to-b from-indigo-500/18 to-blue-500/10 shadow-[0_0_24px_-8px_rgba(99,102,241,0.65)] flex items-center justify-center text-white"
+                className="w-11 h-11 xl:w-12 xl:h-12 rounded-full border border-indigo-300/35 bg-gradient-to-b from-indigo-500/18 to-blue-500/10 shadow-[0_0_24px_-8px_rgba(99,102,241,0.65)] flex items-center justify-center text-white"
               >
-                {isSetup ? <ShieldCheck className="w-6 h-6" strokeWidth={1.7} /> : <Lock className="w-6 h-6" strokeWidth={1.7} />}
+                {isSetup ? <ShieldCheck className="w-5 h-5 xl:w-6 xl:h-6" strokeWidth={1.7} /> : <Lock className="w-5 h-5 xl:w-6 xl:h-6" strokeWidth={1.7} />}
               </div>
-              <h2 className="mt-4 font-display text-2xl sm:text-[28px] font-bold tracking-tight text-white">
+              <h2 className="mt-2.5 font-display text-2xl sm:text-[26px] font-bold tracking-tight leading-tight text-white">
                 {isSetup ? 'Initial Admin Setup' : 'Welcome Back'}
               </h2>
-              <p className="mt-1 text-xs sm:text-[13px] text-slate-300/80">
+              <p className="mt-0.5 text-xs text-slate-300/80 leading-snug">
                 {isSetup
                   ? 'Create the one-time SuperAdmin account for this host.'
                   : 'Sign in to access your virtualization control plane.'}
               </p>
-              <span aria-hidden="true" className="mt-3.5 w-1.5 h-1.5 rounded-full bg-indigo-300/70" />
+              <span aria-hidden="true" className="mt-2.5 w-1.5 h-1.5 rounded-full bg-indigo-300/70" />
             </div>
 
-            <form onSubmit={handleSubmit} className="mt-4 space-y-3.5">
+            <form onSubmit={handleSubmit} className="mt-3 space-y-2.5">
               {isLockedOut && (
                 <div
                   role="alert"
                   aria-live="polite"
-                  className="px-3 py-2.5 rounded-lg border border-amber-400/50 bg-amber-950/50 text-xs font-mono text-amber-200 flex items-center gap-2 break-words"
+                  className="px-3 py-2 rounded-lg border border-amber-400/50 bg-amber-950/50 text-xs font-mono text-amber-200 flex items-center gap-2 break-words"
                 >
                   <Clock className="w-4 h-4 text-amber-400 shrink-0" aria-hidden="true" />
                   <span className="tabular-nums">
@@ -311,26 +311,26 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
               )}
 
               {error && (
-                <div role="alert" className="px-3 py-2 rounded-lg border border-rose-500/45 bg-rose-950/45 text-xs text-rose-200 break-words">
+                <div role="alert" className="px-3 py-1.5 rounded-lg border border-rose-500/45 bg-rose-950/45 text-xs text-rose-200 break-words">
                   {error}
                 </div>
               )}
 
               {isSetup && (
-                <div className="px-3 py-2 rounded-lg border border-emerald-400/30 bg-emerald-950/35 text-[11px] text-emerald-200 leading-relaxed break-words">
+                <div className="px-3 py-1.5 rounded-lg border border-emerald-400/30 bg-emerald-950/35 text-[11px] text-emerald-200 leading-snug break-words">
                   Production mode disables <span className="font-mono">sparkve-admin</span>. Claim your initial <span className="font-semibold">SuperAdmin</span> account below.
                 </div>
               )}
 
               {status.envPasswordConfigured && !isSetup && (
-                <div className="px-3 py-2 rounded-lg border border-indigo-400/28 bg-indigo-950/35 text-[11px] text-indigo-200 leading-relaxed break-words">
+                <div className="px-3 py-1.5 rounded-lg border border-indigo-400/28 bg-indigo-950/35 text-[10.5px] text-indigo-200 leading-snug break-words">
                   Host credential active in <span className="font-mono">/etc/sparkve/sparkved.env</span>. Sign in as <span className="font-mono">admin@sparkve.local</span>.
                 </div>
               )}
 
               {isSetup && (
                 <div>
-                  <label htmlFor="auth-name" className="block text-xs font-medium text-slate-200 mb-1.5">
+                  <label htmlFor="auth-name" className="block text-xs font-medium text-slate-200 mb-1">
                     Administrator Name
                   </label>
                   <div className="relative">
@@ -343,14 +343,14 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
                       value={name}
                       onChange={(e) => setName(e.target.value)}
                       placeholder="Cluster Operator"
-                      className="w-full min-w-0 pl-9 pr-3 py-2.5 text-sm rounded-lg border border-slate-600/60 bg-[#080e1d]/90 text-white placeholder:text-slate-400/70 focus:outline-none focus-visible:border-cyan-400/80 focus-visible:ring-2 focus-visible:ring-blue-500/30"
+                      className="w-full min-w-0 pl-9 pr-3 py-2 text-sm rounded-lg border border-slate-600/60 bg-[#080e1d]/90 text-white placeholder:text-slate-400/70 focus:outline-none focus-visible:border-cyan-400/80 focus-visible:ring-2 focus-visible:ring-blue-500/30"
                     />
                   </div>
                 </div>
               )}
 
               <div>
-                <label htmlFor="auth-email" className="block text-xs font-medium text-slate-200 mb-1.5">
+                <label htmlFor="auth-email" className="block text-xs font-medium text-slate-200 mb-1">
                   {isSetup ? 'Administrator Email' : 'Email Address'}
                 </label>
                 <div className="relative">
@@ -363,13 +363,13 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="admin@sparkve.local"
-                    className="w-full min-w-0 pl-9 pr-3 py-2.5 text-sm rounded-lg border border-slate-600/60 bg-[#080e1d]/90 text-white placeholder:text-slate-400/70 focus:outline-none focus-visible:border-cyan-400/80 focus-visible:ring-2 focus-visible:ring-blue-500/30"
+                    className="w-full min-w-0 pl-9 pr-3 py-2 text-sm rounded-lg border border-slate-600/60 bg-[#080e1d]/90 text-white placeholder:text-slate-400/70 focus:outline-none focus-visible:border-cyan-400/80 focus-visible:ring-2 focus-visible:ring-blue-500/30"
                   />
                 </div>
               </div>
 
               <div>
-                <label htmlFor="auth-password" className="block text-xs font-medium text-slate-200 mb-1.5">
+                <label htmlFor="auth-password" className="block text-xs font-medium text-slate-200 mb-1">
                   Password {isSetup && <span className="text-slate-400">(min 10 chars)</span>}
                 </label>
                 <div className="relative">
@@ -382,7 +382,7 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder={isSetup ? 'Choose a strong password' : 'Enter your password'}
-                    className="w-full min-w-0 pl-9 pr-11 py-2.5 text-sm rounded-lg border border-slate-600/60 bg-[#080e1d]/90 text-white placeholder:text-slate-400/70 focus:outline-none focus-visible:border-cyan-400/80 focus-visible:ring-2 focus-visible:ring-blue-500/30"
+                    className="w-full min-w-0 pl-9 pr-11 py-2 text-sm rounded-lg border border-slate-600/60 bg-[#080e1d]/90 text-white placeholder:text-slate-400/70 focus:outline-none focus-visible:border-cyan-400/80 focus-visible:ring-2 focus-visible:ring-blue-500/30"
                   />
                   <button
                     type="button"
@@ -397,7 +397,7 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
 
               {isSetup && (
                 <div>
-                  <label htmlFor="auth-confirm" className="block text-xs font-medium text-slate-200 mb-1.5">
+                  <label htmlFor="auth-confirm" className="block text-xs font-medium text-slate-200 mb-1">
                     Confirm Password
                   </label>
                   <div className="relative">
@@ -410,16 +410,16 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
                       placeholder="Re-enter password"
-                      className="w-full min-w-0 pl-9 pr-3 py-2.5 text-sm rounded-lg border border-slate-600/60 bg-[#080e1d]/90 text-white placeholder:text-slate-400/70 focus:outline-none focus-visible:border-cyan-400/80 focus-visible:ring-2 focus-visible:ring-blue-500/30"
+                      className="w-full min-w-0 pl-9 pr-3 py-2 text-sm rounded-lg border border-slate-600/60 bg-[#080e1d]/90 text-white placeholder:text-slate-400/70 focus:outline-none focus-visible:border-cyan-400/80 focus-visible:ring-2 focus-visible:ring-blue-500/30"
                     />
                   </div>
                 </div>
               )}
 
               {!isSetup && (
-                <div className="space-y-2.5">
+                <div className="space-y-2">
                   <div className="flex items-center gap-2 min-w-0">
-                    <div className="flex-1 min-w-0 h-[56px] rounded-lg border border-slate-600/60 bg-gradient-to-br from-[#0b1324] to-[#111d35] overflow-hidden flex items-center justify-center">
+                    <div className="flex-1 min-w-0 h-[48px] rounded-lg border border-slate-600/60 bg-gradient-to-br from-[#0b1324] to-[#111d35] overflow-hidden flex items-center justify-center">
                       {captchaDataUri ? (
                         <img
                           src={captchaDataUri}
@@ -441,7 +441,7 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
                       disabled={captchaLoading}
                       aria-label="Refresh captcha code"
                       title="Reload 6-char CAPTCHA"
-                      className="w-[56px] h-[56px] shrink-0 rounded-lg border border-slate-600/60 bg-[#0b1224] text-slate-200 hover:text-cyan-200 hover:border-cyan-400/55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/50 disabled:opacity-50 flex items-center justify-center transition-colors cursor-pointer"
+                      className="w-[48px] h-[48px] shrink-0 rounded-lg border border-slate-600/60 bg-[#0b1224] text-slate-200 hover:text-cyan-200 hover:border-cyan-400/55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/50 disabled:opacity-50 flex items-center justify-center transition-colors cursor-pointer"
                     >
                       <RefreshCw className={`w-4 h-4 ${captchaLoading ? 'motion-safe:animate-spin' : ''}`} aria-hidden="true" />
                     </button>
@@ -462,7 +462,7 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
                       value={captchaAnswer}
                       onChange={(e) => setCaptchaAnswer(e.target.value.replaceAll(/[^A-Za-z0-9]/g, '').slice(0, expectedLength))}
                       placeholder="Enter 6-char code (case-sensitive)"
-                      className="w-full min-w-0 pl-9 pr-3 py-2 text-sm font-mono tracking-[0.18em] rounded-lg border border-slate-600/60 bg-[#080e1d]/90 text-white placeholder:tracking-normal placeholder:font-sans placeholder:text-xs placeholder:text-slate-400/70 focus:outline-none focus-visible:border-cyan-400/80 focus-visible:ring-2 focus-visible:ring-blue-500/30 disabled:opacity-50"
+                      className="w-full min-w-0 pl-9 pr-3 py-1.5 text-sm font-mono tracking-[0.18em] rounded-lg border border-slate-600/60 bg-[#080e1d]/90 text-white placeholder:tracking-normal placeholder:font-sans placeholder:text-xs placeholder:text-slate-400/70 focus:outline-none focus-visible:border-cyan-400/80 focus-visible:ring-2 focus-visible:ring-blue-500/30 disabled:opacity-50"
                     />
                   </div>
 
@@ -492,7 +492,7 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
                         : '6 unique chars · 10x = 15m lock'}
                     </span>
                   </div>
-                  <p className="text-[10px] font-mono text-center flex flex-wrap items-center justify-center gap-x-3 gap-y-0.5 pt-0.5">
+                  <p className="text-[10px] font-mono text-center flex flex-wrap items-center justify-center gap-x-3 gap-y-0.5 leading-tight">
                     <span className="text-slate-200">White = CAPS</span>
                     <span className="text-cyan-300">Cyan = lower</span>
                     <span className="text-amber-300">Amber = digit</span>
@@ -503,7 +503,7 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
               <button
                 type="submit"
                 disabled={submitting || isLockedOut || (!isSetup && (captchaLoading || !captcha))}
-                className="w-full h-11 px-4 text-sm font-semibold rounded-lg bg-gradient-to-r from-blue-600 via-indigo-600 to-cyan-500 hover:from-blue-500 hover:via-indigo-500 hover:to-cyan-400 text-white shadow-[0_10px_28px_-12px_rgba(37,99,235,0.9)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 disabled:opacity-50 transition-all inline-flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full h-10 px-4 text-sm font-semibold rounded-lg bg-gradient-to-r from-blue-600 via-indigo-600 to-cyan-500 hover:from-blue-500 hover:via-indigo-500 hover:to-cyan-400 text-white shadow-[0_10px_28px_-12px_rgba(37,99,235,0.9)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 disabled:opacity-50 transition-all inline-flex items-center justify-center gap-2 cursor-pointer"
               >
                 <span>
                   {isLockedOut
@@ -553,18 +553,18 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
               </div>
             )}
 
-            <div className="mt-5 pt-4 border-t border-slate-700/50 grid grid-cols-2 items-center text-xs text-slate-300/85">
+            <div className="mt-3 pt-2.5 border-t border-slate-700/50 grid grid-cols-2 items-center text-xs text-slate-300/85">
               <button
                 type="button"
                 onClick={() => setHelpPanel((p) => (p === 'forgot' ? 'none' : 'forgot'))}
-                className="py-1.5 text-center border-r border-slate-700/60 hover:text-cyan-200 transition-colors cursor-pointer"
+                className="py-1 text-center border-r border-slate-700/60 hover:text-cyan-200 transition-colors cursor-pointer"
               >
                 Forgot Password?
               </button>
               <button
                 type="button"
                 onClick={() => setHelpPanel((p) => (p === 'support' ? 'none' : 'support'))}
-                className="py-1.5 text-center hover:text-cyan-200 transition-colors cursor-pointer"
+                className="py-1 text-center hover:text-cyan-200 transition-colors cursor-pointer"
               >
                 Contact IT Support
               </button>
