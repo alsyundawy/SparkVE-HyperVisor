@@ -54,6 +54,6 @@
 ## ADR-011: First-Party Offline SVG CAPTCHA, Confined VM Import & SeaBIOS Boot Splash
 
 - **Decision (`v0.13.0`):**
-  - Generate login CAPTCHAs locally via `internal/captcha/` (8 chars from `ACDEFGHJKLMNPQRTUVWXY34679`, CSPRNG, single-use, `5m` TTL) — zero external CAPTCHA service dependency or data egress.
+  - Generate login CAPTCHAs locally via `internal/captcha/` (6 unique non-similar chars from disjoint `ADEHMRT` + `bfgnpy` + `23478`, CSPRNG, single-use, `5m` TTL, `10x/15m` lockout) — zero external CAPTCHA service dependency or data egress.
   - Inspect VMDK, OVA, and Proxmox VE CT (`vzdump-lxc-*.tar.*`) archives in `internal/vmimport/` with anti-XXE XML parsing and zip-slip-confined `os.OpenRoot`.
   - Render the `SparkVE-HyperVisor` ASCII-art boot logo in pure Go (`internal/bootsplash/`, 24-bit `640×480` BMP) injected via SeaBIOS `fw_cfg` with SMBIOS `manufacturer=SparkVE-HyperVisor` for all non-LXC VMs (`GET /api/meta/boot-logo`).
