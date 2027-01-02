@@ -3,6 +3,7 @@ package console
 import (
 	"bufio"
 	"bytes"
+	"encoding/base64"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -90,11 +91,12 @@ func TestDialAndRelayNegotiatesBinarySubprotocol(t *testing.T) {
 	defer func() { _ = conn.Close() }()
 	_ = conn.SetDeadline(time.Now().Add(3 * time.Second))
 
+	wsNonce := base64.StdEncoding.EncodeToString([]byte("the sample nonce"))
 	req := "GET /ws HTTP/1.1\r\n" +
 		"Host: " + srv.Listener.Addr().String() + "\r\n" +
 		"Upgrade: websocket\r\n" +
 		"Connection: Upgrade\r\n" +
-		"Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n" +
+		"Sec-WebSocket-Key: " + wsNonce + "\r\n" +
 		"Sec-WebSocket-Version: 13\r\n" +
 		"Sec-WebSocket-Protocol: chat, binary\r\n\r\n"
 	if _, err := conn.Write([]byte(req)); err != nil {
