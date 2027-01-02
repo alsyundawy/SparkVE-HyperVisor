@@ -211,7 +211,7 @@ SPARKVE_STATE_DIR=/var/lib/sparkve
 SPARKVE_LIBVIRT_SOCKET=/run/libvirt/libvirt-sock
 SPARKVE_VMA_BACKUP_DIR=/var/lib/sparkve/backups/vma
 # Production cutover settings (never commit real secrets or hostnames):
-# SPARKVE_DATABASE_URL=postgres://sparkve:CHANGE_ME@127.0.0.1:5432/sparkve?sslmode=disable
+# SPARKVE_DATABASE_URL=<POSTGRES_DSN_GENERATED_ON_HOST>
 # SPARKVE_SECRETS_KEY=
 # SPARKVE_STATE_HMAC_KEY=
 # SPARKVE_TRUSTED_PROXIES=127.0.0.1/32
