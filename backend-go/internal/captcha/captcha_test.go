@@ -112,8 +112,8 @@ func TestCreateVerifyUniqueNoDuplicatesCaseSensitiveAndSingleUse(t *testing.T) {
 	if err != nil {
 		t.Fatalf("decode PNG config: %v", err)
 	}
-	if cfg.Width != 560 || cfg.Height != 112 {
-		t.Fatalf("expected 560x112 2x Retina PNG, got %dx%d", cfg.Width, cfg.Height)
+	if cfg.Width != 600 || cfg.Height != 108 {
+		t.Fatalf("expected 600x108 2x Retina PNG, got %dx%d", cfg.Width, cfg.Height)
 	}
 
 	s.mu.Lock()

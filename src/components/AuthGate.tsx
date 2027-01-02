@@ -590,14 +590,14 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
               {!isMfaStep && !isSetup && (
                 <div className="space-y-2">
                   <div className="flex items-center gap-2 min-w-0">
-                    <div className="flex-1 min-w-0 h-12 rounded-lg border border-slate-600/60 bg-linear-to-br from-[#0b1324] to-[#111d35] overflow-hidden flex items-center justify-center">
+                    <div className="flex-1 min-w-0 h-12 rounded-lg border border-slate-600/60 bg-linear-to-br from-[#070f23] to-[#162446] overflow-hidden flex items-center justify-center">
                       {captchaDataUri ? (
                         <img
                           src={captchaDataUri}
                           alt="6-char case-sensitive code (ADEHMRT, bfgnpy, 23478)"
-                          width={280}
-                          height={56}
-                          className="w-full h-full object-contain select-none"
+                          width={300}
+                          height={54}
+                          className="w-full h-full object-cover object-center select-none"
                           draggable={false}
                         />
                       ) : (
@@ -663,10 +663,12 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
                         : '6 unique chars · 10x = 15m lock'}
                     </span>
                   </div>
-                  <p className="text-[10px] font-mono text-center flex flex-wrap items-center justify-center gap-x-3 gap-y-0.5 leading-tight">
-                    <span className="text-slate-200">White = CAPS</span>
-                    <span className="text-cyan-300">Cyan = lower</span>
-                    <span className="text-amber-300">Amber = digit</span>
+                  <p className="text-[10px] font-mono text-slate-300 text-center flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 leading-tight">
+                    <span>Case-sensitive</span>
+                    <span className="text-slate-400" aria-hidden="true">·</span>
+                    <span>2 CAPS · 2 lower · 2 digit</span>
+                    <span className="text-slate-400" aria-hidden="true">·</span>
+                    <span className="text-slate-400">ADEHMRT · bfgnpy · 23478</span>
                   </p>
                 </div>
               )}

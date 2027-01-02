@@ -12,9 +12,14 @@ export const CAPTCHA_CODE_LENGTH = 6;
 const DEFAULT_TTL_MS = 5 * 60 * 1000;
 const DEFAULT_MAX_ENTRIES = 4096;
 
-const COLOR_UPPER = '#f1f5f9';
-const COLOR_LOWER = '#67e8f9';
-const COLOR_DIGIT = '#fcd34d';
+const BRIGHT_GLYPH_PALETTE = [
+  '#ff5570', // bright red
+  '#ff66d9', // bright pink
+  '#4da3ff', // bright blue
+  '#ffe63b', // bright yellow
+  '#c47dff', // bright purple
+  '#33f0ff', // bright cyan
+];
 
 const GLYPH_VECTOR_PATHS: Record<string, string> = {
   // Uppercase (7) — full cap-height y=1..13
@@ -148,17 +153,23 @@ export class CaptchaStore {
   }
 }
 
-function glyphColor(ch: string): string {
-  if (CAPTCHA_UPPER.includes(ch)) return COLOR_UPPER;
-  if (CAPTCHA_LOWER.includes(ch)) return COLOR_LOWER;
-  return COLOR_DIGIT;
+function shuffledGlyphPalette(): string[] {
+  const palette = [...BRIGHT_GLYPH_PALETTE];
+  for (let i = palette.length - 1; i > 0; i--) {
+    const j = randomInt(0, i + 1);
+    const tmp = palette[i];
+    palette[i] = palette[j];
+    palette[j] = tmp;
+  }
+  return palette;
 }
 
 function renderSvg(code: string): string {
-  const width = 280;
-  const height = 56;
-  const orb1X = randomInt(40, 120);
-  const orb2X = randomInt(160, 245);
+  const width = 300;
+  const height = 54;
+  const colors = shuffledGlyphPalette();
+  const orb1X = randomInt(44, 130);
+  const orb2X = randomInt(170, 260);
   const wavePhase = randomInt(0, 18);
   const grid: string[] = [];
   for (let x = 14; x < width; x += 20) {
@@ -167,8 +178,8 @@ function renderSvg(code: string): string {
     }
   }
   const waves =
-    `<path d="M0 ${24 + (wavePhase % 6)} Q70 ${10 + (wavePhase % 8)} 140 28 T280 ${22 + (wavePhase % 7)}" fill="none" stroke="#60a5fa" stroke-width="1.2" stroke-opacity="0.22"/>` +
-    `<path d="M0 ${36 - (wavePhase % 5)} Q80 ${46 - (wavePhase % 7)} 160 32 T280 ${38 - (wavePhase % 6)}" fill="none" stroke="#22d3ee" stroke-width="1.1" stroke-opacity="0.20"/>`;
+    `<path d="M0 ${23 + (wavePhase % 6)} Q75 ${9 + (wavePhase % 8)} 150 27 T300 ${21 + (wavePhase % 7)}" fill="none" stroke="#60a5fa" stroke-width="1.2" stroke-opacity="0.24"/>` +
+    `<path d="M0 ${35 - (wavePhase % 5)} Q85 ${45 - (wavePhase % 7)} 170 31 T300 ${37 - (wavePhase % 6)}" fill="none" stroke="#22d3ee" stroke-width="1.1" stroke-opacity="0.22"/>`;
 
   const dots: string[] = [];
   for (let i = 0; i < 16; i++) {
@@ -176,36 +187,37 @@ function renderSvg(code: string): string {
       `<circle cx="${randomInt(10, width - 9)}" cy="${randomInt(8, height - 7)}" r="${randomInt(1, 3) * 0.7}" fill="#bae6fd" fill-opacity="0.22"/>`,
     );
   }
-  const startX = 32;
-  const step = 43;
+  const startX = 48;
+  const step = 41;
   const chars: string[] = [];
   for (let i = 0; i < code.length; i++) {
     const ch = code[i];
     const d = GLYPH_VECTOR_PATHS[ch];
     if (!d) continue;
-    const gx = startX + i * step + randomInt(-4, 5);
-    const maxY = ch === 'g' || ch === 'p' || ch === 'y' ? 1 : 5;
-    const gy = 28 + randomInt(-5, maxY);
-    const tilt = randomInt(-11, 12);
+    const gx = startX + i * step + randomInt(-3, 4);
+    const maxY = ch === 'g' || ch === 'p' || ch === 'y' ? 1 : 4;
+    const gy = 27 + randomInt(-4, maxY);
+    const tilt = randomInt(-10, 11);
+    const fg = colors[i % colors.length];
     chars.push(
-      `<g transform="translate(${gx} ${gy}) rotate(${tilt}) scale(2.0) translate(-5 -8.5)">` +
-        `<path d="${d}" fill="none" stroke="#020617" stroke-opacity="0.55" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" transform="translate(0.5 0.7)"/>` +
-        `<path d="${d}" fill="none" stroke="${glyphColor(ch)}" stroke-width="3.0" stroke-linecap="round" stroke-linejoin="round"/>` +
+      `<g transform="translate(${gx} ${gy}) rotate(${tilt}) scale(1.9) translate(-5 -8.5)">` +
+        `<path d="${d}" fill="none" stroke="#020617" stroke-opacity="0.58" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" transform="translate(0.5 0.7)"/>` +
+        `<path d="${d}" fill="none" stroke="${fg}" stroke-width="3.0" stroke-linecap="round" stroke-linejoin="round"/>` +
         `</g>`,
     );
   }
   return (
-    '<svg xmlns="http://www.w3.org/2000/svg" width="280" height="56" viewBox="0 0 280 56" role="img" aria-label="CAPTCHA image">' +
+    '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="54" viewBox="0 0 300 54" role="img" aria-label="CAPTCHA image">' +
     '<defs>' +
     '<linearGradient id="sparkve-cap-bg" x1="0" y1="0" x2="1" y2="1">' +
     '<stop offset="0%" stop-color="#070f23"/><stop offset="100%" stop-color="#162446"/>' +
     '</linearGradient>' +
-    `<radialGradient id="sparkve-cap-o1" cx="${orb1X}" cy="24" r="90" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#3b82f6" stop-opacity="0.28"/><stop offset="100%" stop-color="#3b82f6" stop-opacity="0"/></radialGradient>` +
-    `<radialGradient id="sparkve-cap-o2" cx="${orb2X}" cy="34" r="85" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#06b6d4" stop-opacity="0.24"/><stop offset="100%" stop-color="#06b6d4" stop-opacity="0"/></radialGradient>` +
+    `<radialGradient id="sparkve-cap-o1" cx="${orb1X}" cy="24" r="95" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#3b82f6" stop-opacity="0.30"/><stop offset="100%" stop-color="#3b82f6" stop-opacity="0"/></radialGradient>` +
+    `<radialGradient id="sparkve-cap-o2" cx="${orb2X}" cy="32" r="90" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#ec4899" stop-opacity="0.18"/><stop offset="100%" stop-color="#ec4899" stop-opacity="0"/></radialGradient>` +
     '</defs>' +
-    '<rect x="0" y="0" width="280" height="56" fill="url(#sparkve-cap-bg)"/>' +
-    '<rect x="0" y="0" width="280" height="56" fill="url(#sparkve-cap-o1)"/>' +
-    '<rect x="0" y="0" width="280" height="56" fill="url(#sparkve-cap-o2)"/>' +
+    '<rect x="0" y="0" width="300" height="54" fill="url(#sparkve-cap-bg)"/>' +
+    '<rect x="0" y="0" width="300" height="54" fill="url(#sparkve-cap-o1)"/>' +
+    '<rect x="0" y="0" width="300" height="54" fill="url(#sparkve-cap-o2)"/>' +
     grid.join('') +
     waves +
     dots.join('') +

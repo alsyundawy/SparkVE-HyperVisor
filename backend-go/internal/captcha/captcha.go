@@ -53,15 +53,22 @@ const (
 	// RenderWaitTimeout bounds how long unauthenticated callers wait for a PNG render slot.
 	RenderWaitTimeout = 250 * time.Millisecond
 
-	// 2x Retina raster canvas dimensions (displayed cleanly in ~280x56 box).
-	canvasWidth  = 560
-	canvasHeight = 112
+	// 2x Retina raster canvas dimensions (5.56:1 ratio fills both mobile 360px and desktop 424px h-12 boxes cleanly).
+	canvasWidth  = 600
+	canvasHeight = 108
 )
 
 var (
-	colorUpperRGBA = color.NRGBA{R: 0xf8, G: 0xfa, B: 0xfc, A: 0xff} // crisp white-ice for uppercase
-	colorLowerRGBA = color.NRGBA{R: 0x67, G: 0xe8, B: 0xf9, A: 0xff} // crisp sky-cyan for lowercase
-	colorDigitRGBA = color.NRGBA{R: 0xfd, G: 0xe0, B: 0x47, A: 0xff} // crisp warm amber for digits
+	// Vibrant, high-contrast 6-color palette (red, pink, blue, yellow, purple, cyan)
+	// shuffled per challenge so every CAPTCHA pops brightly without leaking character class.
+	brightGlyphPalette = [CodeLength]color.NRGBA{
+		{R: 0xff, G: 0x55, B: 0x70, A: 0xff}, // bright red
+		{R: 0xff, G: 0x66, B: 0xd9, A: 0xff}, // bright pink
+		{R: 0x4d, G: 0xa3, B: 0xff, A: 0xff}, // bright blue
+		{R: 0xff, G: 0xe6, B: 0x3b, A: 0xff}, // bright yellow
+		{R: 0xc4, G: 0x7d, B: 0xff, A: 0xff}, // bright purple
+		{R: 0x33, G: 0xf0, B: 0xff, A: 0xff}, // bright cyan
+	}
 
 	fontOnce   sync.Once
 	parsedFont *opentype.Font
@@ -293,15 +300,17 @@ func randomRange(lo, hi int) (int, error) {
 	return lo + int(v.Int64()), nil
 }
 
-func glyphRGBA(ch byte) color.NRGBA {
-	switch {
-	case strings.IndexByte(UpperAlphabet, ch) >= 0:
-		return colorUpperRGBA
-	case strings.IndexByte(LowerAlphabet, ch) >= 0:
-		return colorLowerRGBA
-	default:
-		return colorDigitRGBA
+func shuffledGlyphPalette() ([CodeLength]color.NRGBA, error) {
+	palette := brightGlyphPalette
+	for i := len(palette) - 1; i > 0; i-- {
+		jBig, err := rand.Int(rand.Reader, big.NewInt(int64(i+1)))
+		if err != nil {
+			return palette, err
+		}
+		j := int(jBig.Int64())
+		palette[i], palette[j] = palette[j], palette[i]
 	}
+	return palette, nil
 }
 
 func blendPixel(img *image.NRGBA, x, y int, c color.NRGBA) {
@@ -434,7 +443,7 @@ func renderPNGDataURI(code string) (string, error) {
 		return "", fmt.Errorf("parse Go Bold font: %w", err)
 	}
 	face, err := opentype.NewFace(ft, &opentype.FaceOptions{
-		Size:    68,
+		Size:    64,
 		DPI:     72,
 		Hinting: font.HintingFull,
 	})
@@ -477,9 +486,10 @@ func renderPNGDataURI(code string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	drawRadialGlow(img, float64(orb1X), float64(orb1Y), 145, color.NRGBA{R: 0x3b, G: 0x82, B: 0xf6}, 0.22)
-	drawRadialGlow(img, float64(orb2X), float64(orb2Y), 135, color.NRGBA{R: 0x06, G: 0xb6, B: 0xd4}, 0.20)
-	drawRadialGlow(img, float64(canvasWidth)/2, float64(canvasHeight)*0.85, 190, color.NRGBA{R: 0x63, G: 0x66, B: 0xf1}, 0.14)
+	drawRadialGlow(img, float64(orb1X), float64(orb1Y), 155, color.NRGBA{R: 0x3b, G: 0x82, B: 0xf6}, 0.25)
+	drawRadialGlow(img, float64(orb2X), float64(orb2Y), 145, color.NRGBA{R: 0x06, G: 0xb6, B: 0xd4}, 0.22)
+	drawRadialGlow(img, float64(canvasWidth)*0.5, float64(canvasHeight)*0.82, 200, color.NRGBA{R: 0x8b, G: 0x5c, B: 0xf6}, 0.16)
+	drawRadialGlow(img, float64(canvasWidth)*0.78, float64(canvasHeight)*0.22, 130, color.NRGBA{R: 0xec, G: 0x48, B: 0x99}, 0.12)
 
 	// Fine dotted telemetry grid behind typography.
 	dotGrid := color.NRGBA{R: 0x93, G: 0xc5, B: 0xfd, A: 0x26}
@@ -538,35 +548,39 @@ func renderPNGDataURI(code string) (string, error) {
 		drawSoftDot(img, dx, dy, rad, dotCol)
 	}
 
-	// Render each unique character in Go Bold with generous spacing, randomized vertical position,
-	// slight horizontal offset, and subtle rotation (-11..+11 deg) while keeping descenders (g, p, y)
-	// cleanly inside the 560x112 frame.
+	// Render each unique character in Go Bold with generous safe margins, randomized vertical position,
+	// slight horizontal offset, bright shuffled colors (red/pink/blue/yellow/purple/cyan), and subtle
+	// rotation (-10..+10 deg) so descenders (g, p, y) never clip on mobile 360px or desktop 424px boxes.
+	colors, cErr := shuffledGlyphPalette()
+	if cErr != nil {
+		return "", cErr
+	}
 	const (
-		marginX   = 32
+		marginX   = 56
 		slotWidth = (canvasWidth - marginX*2) / CodeLength
 		maskW     = 96
-		maskH     = 104
-		maskBaseY = 72
+		maskH     = 100
+		maskBaseY = 69
 	)
 	for i := range len(code) {
 		ch := string(code[i])
-		jitterY, rErr := randomRange(-8, 7)
+		jitterY, rErr := randomRange(-6, 5)
 		if rErr != nil {
 			return "", rErr
 		}
 		if ch == "g" || ch == "p" || ch == "y" {
-			jitterY = min(jitterY, 1) // preserve clear bottom margin for descenders
+			jitterY = min(jitterY, 0) // preserve clear bottom margin for descenders
 		}
-		jitterX, rErr := randomRange(-6, 6)
+		jitterX, rErr := randomRange(-5, 5)
 		if rErr != nil {
 			return "", rErr
 		}
-		tiltDeg, rErr := randomRange(-11, 11)
+		tiltDeg, rErr := randomRange(-10, 10)
 		if rErr != nil {
 			return "", rErr
 		}
 
-		// Rasterize glyph into an isolated alpha mask at bold 68pt.
+		// Rasterize glyph into an isolated alpha mask at bold 64pt.
 		mask := image.NewAlpha(image.Rect(0, 0, maskW, maskH))
 		adv := font.MeasureString(face, ch).Round()
 		drawDotX := (maskW - adv) / 2
@@ -582,8 +596,8 @@ func renderPNGDataURI(code string) (string, error) {
 		}
 
 		slotCenterX := marginX + i*slotWidth + slotWidth/2 + jitterX
-		centerY := canvasHeight/2 + 2 + jitterY
-		blitRotatedBilinear(img, mask, slotCenterX, centerY, float64(tiltDeg), glyphRGBA(code[i]))
+		centerY := canvasHeight/2 + 1 + jitterY
+		blitRotatedBilinear(img, mask, slotCenterX, centerY, float64(tiltDeg), colors[i])
 	}
 
 	var buf bytes.Buffer

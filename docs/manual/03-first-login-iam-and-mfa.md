@@ -2,7 +2,7 @@
 
 ## 1. Fungsi & Kapan Dipakai
 
-Bab ini mengatur login default instalasi baru (`admin@sparkve.local` / `sparkve-admin`), opsi **One-Time First-Run Setup** (`SPARKVE_DEV_DEFAULT_LOGIN=0`), perlindungan login dengan CAPTCHA **`560×112` Go Bold PNG 6 karakter case-sensitive disjoin miring posisi acak** (`18` karakter: `ADEHMRT` + `bfgnpy` + `23478`, tanpa duplikat atau karakter mirip, fallback SVG di dev harness, budget `120/min`, auto-regenerate saat salah, **10× gagal = kunci 15 menit / HTTP `429 CAPTCHA_LOCKED`**), MFA (`RFC 6238` TOTP dua langkah dan validasi WebAuthn/passkey), federasi IdP (`OIDC` PKCE S256, `SAML`, `LDAP`), serta otorisasi berlapis (`RBAC` role matrix, `ScopeRule` berbasis `resource_pool`, dan `ABAC`).
+Bab ini mengatur login default instalasi baru (`admin@sparkve.local` / `sparkve-admin`), opsi **One-Time First-Run Setup** (`SPARKVE_DEV_DEFAULT_LOGIN=0`), perlindungan login dengan CAPTCHA **`600×108` Go Bold PNG 6 karakter case-sensitive disjoin miring posisi acak** (`18` karakter: `ADEHMRT` + `bfgnpy` + `23478`, tanpa duplikat atau karakter mirip, fallback SVG di dev harness, budget `120/min`, auto-regenerate saat salah, **10× gagal = kunci 15 menit / HTTP `429 CAPTCHA_LOCKED`**), MFA (`RFC 6238` TOTP dua langkah dan validasi WebAuthn/passkey), federasi IdP (`OIDC` PKCE S256, `SAML`, `LDAP`), serta otorisasi berlapis (`RBAC` role matrix, `ScopeRule` berbasis `resource_pool`, dan `ABAC`).
 
 ## 2. Prasyarat & RBAC
 
@@ -19,7 +19,7 @@ Bab ini mengatur login default instalasi baru (`admin@sparkve.local` / `sparkve-
 
 ## 3. Langkah GUI (UI Aktual)
 
-1. Saat pertama kali membuka URL SparkVE pada instalasi baru, halaman **Sign In** (`29-auth-login.png`) tampil sebagai default (menggunakan akun awal `admin@sparkve.local` / `sparkve-admin` kecuali `SPARKVE_ADMIN_PASSWORD` diisi). Selesaikan tantangan **Go Bold `560×112` PNG CAPTCHA miring 6 karakter case-sensitive** (`2` huruf besar + `2` huruf kecil + `2` angka dari `18` karakter disjoin `ADEHMRT`/`bfgnpy`/`23478`, tanpa duplikat; otomatis berganti jika salah, dan IP terkunci 15 menit setelah 10 kegagalan berturut-turut) lalu masukkan email dan kata sandi (ditambah kode TOTP pada langkah kedua bila MFA aktif).
+1. Saat pertama kali membuka URL SparkVE pada instalasi baru, halaman **Sign In** (`29-auth-login.png`) tampil sebagai default (menggunakan akun awal `admin@sparkve.local` / `sparkve-admin` kecuali `SPARKVE_ADMIN_PASSWORD` diisi). Selesaikan tantangan **Go Bold `600×108` PNG CAPTCHA miring 6 karakter case-sensitive** (`2` huruf besar + `2` huruf kecil + `2` angka dari `18` karakter disjoin `ADEHMRT`/`bfgnpy`/`23478`, tanpa duplikat; otomatis berganti jika salah, dan IP terkunci 15 menit setelah 10 kegagalan berturut-turut) lalu masukkan email dan kata sandi (ditambah kode TOTP pada langkah kedua bila MFA aktif).
 2. Jika `SPARKVE_DEV_DEFAULT_LOGIN=0` diset di `/etc/sparkve/sparkved.env` saat database belum memiliki user, halaman **One-Time First-Run Setup** (`00-auth-setup.png`) muncul lebih dulu untuk membuat kredensial `SuperAdmin` pertama.
 3. Buka **GOVERNANCE → RBAC & Audit** (`#rbac`):
    - Tinjau **Permission Matrix**.
@@ -37,7 +37,7 @@ sparkve-cli mfa-status
 
 | Method & Endpoint | Permission | Fungsi |
 | --- | --- | --- |
-| `GET /api/auth/status`, `GET /api/auth/captcha` | Publik | Status bootstrap & tantangan `560×112` PNG CAPTCHA (fallback SVG dev harness) |
+| `GET /api/auth/status`, `GET /api/auth/captcha` | Publik | Status bootstrap & tantangan `600×108` PNG CAPTCHA (fallback SVG dev harness) |
 | `POST /api/auth/setup`, `POST /api/auth/login`, `POST /api/auth/login/mfa` | Publik | Setup awal, login, verifikasi MFA |
 | `POST /api/auth/logout`, `GET /api/auth/me` | Publik / `cluster:read` | Keluar sesi / profil principal aktif |
 | `POST /api/auth/users`, `DELETE /api/auth/users/{id}` | `rbac:manage` | Kelola akun lokal |

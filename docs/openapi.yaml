@@ -9,7 +9,7 @@ info:
     sparkved-helper and React 19 SPA parity). All non-public endpoints require server-side Authorization: Bearer
     authentication; client role headers are never trusted. Hypervisor, Ceph, CA, PostgreSQL, console, and
     orchestrator runtime endpoints fail closed with HTTP 503 when backend drivers are unavailable. v0.15.1
-    (building on v0.15.0) serves 6-character case-sensitive mixed-case/digit 560x112 2x Retina Gobold
+    (building on v0.15.0) serves 6-character case-sensitive mixed-case/digit 600x108 2x Retina Go Bold
     tilted raster PNG CAPTCHA challenges (with dev SVG fallback) and 10x/15m
     lockout (400 INVALID_CAPTCHA with attemptsRemaining, 429 CAPTCHA_LOCKED with Retry-After and retryAfterSeconds),
     adds Sec-WebSocket-Protocol binary negotiation and protocol-specific SPARKVE_{SERIAL,VNC,SPICE}_TARGET
@@ -5152,7 +5152,7 @@ paths:
       tags:
         - Auth
       summary: Issue short-lived 6-char case-sensitive mixed-case/digit login CAPTCHA (public, no-store)
-      description: Returns a 2x Retina 560x112 raster PNG (data:image/png;base64,..., Go Bold typeface, tilted random-position glyphs, zero XML/text) in Go production mode (SVG vector fallback in dev harness) with 2 unique uppercase, 2 unique lowercase, and 2 unique digits from 18 disjoint unambiguous characters (ADEHMRT, bfgnpy, 23478; rate-limited 120 req/min per client IP). Failed POST /api/auth/login attempts return 400 INVALID_CAPTCHA with attemptsRemaining (9 down to 1); attempt 10 locks the client IP for 15 minutes (429 CAPTCHA_LOCKED with Retry-After and retryAfterSeconds).
+      description: Returns a 2x Retina 600x108 raster PNG (data:image/png;base64,..., Go Bold typeface, bright shuffled red/pink/blue/yellow/purple/cyan tilted random-position glyphs, zero XML/text) in Go production mode (SVG vector fallback in dev harness) with 2 unique uppercase, 2 unique lowercase, and 2 unique digits from 18 disjoint unambiguous characters (ADEHMRT, bfgnpy, 23478; rate-limited 120 req/min per client IP). Failed POST /api/auth/login attempts return 400 INVALID_CAPTCHA with attemptsRemaining (9 down to 1); attempt 10 locks the client IP for 15 minutes (429 CAPTCHA_LOCKED with Retry-After and retryAfterSeconds).
       security: []
       responses:
         '200':

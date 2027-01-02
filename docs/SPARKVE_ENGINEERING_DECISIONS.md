@@ -54,6 +54,6 @@
 ## ADR-011: First-Party Offline PNG/SVG CAPTCHA, Confined VM Import & SeaBIOS Boot Splash
 
 - **Decision (`v0.13.0`, updated `v0.15.0`):**
-  - Generate login CAPTCHAs locally via `internal/captcha/` (`560×112` 2× Retina **Go Bold** tilted random-position raster PNG in Go `sparkved` via `golang.org/x/image v0.49.0`, `gofont/gobold`, zero XML/text/path; SVG fallback in TS dev harness) with 6 unique non-similar chars from disjoint `ADEHMRT` + `bfgnpy` + `23478`, CSPRNG, single-use, `5m` TTL, `120/min` budget, and `10x/15m` lockout — zero external CAPTCHA service dependency or data egress.
+  - Generate login CAPTCHAs locally via `internal/captcha/` (`600×108` 2× Retina **Go Bold** tilted random-position raster PNG in Go `sparkved` via `golang.org/x/image v0.49.0`, `gofont/gobold`, zero XML/text/path; SVG fallback in TS dev harness) with 6 unique non-similar chars from disjoint `ADEHMRT` + `bfgnpy` + `23478`, CSPRNG, single-use, `5m` TTL, `120/min` budget, and `10x/15m` lockout — zero external CAPTCHA service dependency or data egress.
   - Inspect VMDK, OVA, and Proxmox VE CT (`vzdump-lxc-*.tar.*`) archives in `internal/vmimport/` with anti-XXE XML parsing and zip-slip-confined `os.OpenRoot`.
   - Render the `SparkVE-HyperVisor` ASCII-art boot logo in pure Go (`internal/bootsplash/`, 24-bit `640×480` BMP) injected via SeaBIOS `fw_cfg` with SMBIOS `manufacturer=SparkVE-HyperVisor` for all non-LXC VMs (`GET /api/meta/boot-logo`).
