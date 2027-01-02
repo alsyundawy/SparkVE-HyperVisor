@@ -270,7 +270,7 @@ func NewStore(driver hypervisor.Driver) *Store {
 		apiTokenLastTouch:  make(map[string]time.Time),
 		pgQueue:            make(chan pgWriteOp, 512),
 		limiter:            NewLoginRateLimiter(12, time.Minute, maxLimiterKeys),
-		captchaLimiter:     NewLoginRateLimiter(30, time.Minute, maxLimiterKeys),
+		captchaLimiter:     NewLoginRateLimiter(120, time.Minute, maxLimiterKeys),
 		captchaFailLimiter: NewLoginRateLimiter(10, 15*time.Minute, maxLimiterKeys),
 		totpLimiter:        NewLoginRateLimiter(12, time.Minute, maxLimiterKeys),
 		tokens:             make(map[string]tokenPrincipal),

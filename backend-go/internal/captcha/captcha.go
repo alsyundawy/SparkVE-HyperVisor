@@ -297,53 +297,53 @@ func glyphColor(ch byte) string {
 
 func renderSVG(code string) (string, error) {
 	const (
-		width  = 240
-		height = 64
+		width  = 280
+		height = 56
 	)
 	var b strings.Builder
 	b.Grow(1800)
 
-	b.WriteString(`<svg xmlns="http://www.w3.org/2000/svg" width="240" height="64" viewBox="0 0 240 64" role="img" aria-label="CAPTCHA image">`)
+	b.WriteString(`<svg xmlns="http://www.w3.org/2000/svg" width="280" height="56" viewBox="0 0 280 56" role="img" aria-label="CAPTCHA image">`)
 	b.WriteString(`<defs><linearGradient id="sparkve-cap-bg" x1="0" y1="0" x2="1" y2="1">`)
 	b.WriteString(`<stop offset="0%" stop-color="#0b1324"/>`)
 	b.WriteString(`<stop offset="100%" stop-color="#111d35"/>`)
 	b.WriteString(`</linearGradient></defs>`)
-	b.WriteString(`<rect x="1" y="1" width="238" height="62" rx="8" fill="url(#sparkve-cap-bg)" stroke="#334155" stroke-width="1"/>`)
+	b.WriteString(`<rect x="0" y="0" width="280" height="56" fill="url(#sparkve-cap-bg)"/>`)
 
 	// Faint muted gridlines & 2 delicate slate curves behind glyphs for texture without blurring letters.
-	for x := 30; x < width; x += 30 {
-		fmt.Fprintf(&b, `<line x1="%d" y1="4" x2="%d" y2="60" stroke="#475569" stroke-width="0.6" stroke-opacity="0.16"/>`, x, x)
+	for x := 35; x < width; x += 35 {
+		fmt.Fprintf(&b, `<line x1="%d" y1="0" x2="%d" y2="56" stroke="#475569" stroke-width="0.6" stroke-opacity="0.16"/>`, x, x)
 	}
-	fmt.Fprintf(&b, `<line x1="6" y1="32" x2="234" y2="32" stroke="#475569" stroke-width="0.6" stroke-opacity="0.16"/>`)
+	fmt.Fprintf(&b, `<line x1="0" y1="28" x2="280" y2="28" stroke="#475569" stroke-width="0.6" stroke-opacity="0.16"/>`)
 	for range 2 {
-		y1, err := randomRange(16, height-16)
+		y1, err := randomRange(14, height-14)
 		if err != nil {
 			return "", err
 		}
-		cy1, err := randomRange(10, height-10)
+		cy1, err := randomRange(8, height-8)
 		if err != nil {
 			return "", err
 		}
-		cy2, err := randomRange(10, height-10)
+		cy2, err := randomRange(8, height-8)
 		if err != nil {
 			return "", err
 		}
-		y2, err := randomRange(16, height-16)
+		y2, err := randomRange(14, height-14)
 		if err != nil {
 			return "", err
 		}
 		fmt.Fprintf(
 			&b,
-			`<path d="M 10 %d C 80 %d 160 %d 230 %d" fill="none" stroke="#64748b" stroke-width="1.0" stroke-opacity="0.28"/>`,
+			`<path d="M 0 %d C 90 %d 190 %d 280 %d" fill="none" stroke="#64748b" stroke-width="1.0" stroke-opacity="0.28"/>`,
 			y1, cy1, cy2, y2,
 		)
 	}
 	for range 8 {
-		dx, err := randomRange(14, width-14)
+		dx, err := randomRange(10, width-10)
 		if err != nil {
 			return "", err
 		}
-		dy, err := randomRange(10, height-10)
+		dy, err := randomRange(8, height-8)
 		if err != nil {
 			return "", err
 		}
@@ -352,8 +352,8 @@ func renderSVG(code string) (string, error) {
 
 	// Crisp, un-jittered geometric vector glyphs (zero <text> elements, subtle tilt <= 6 deg).
 	const (
-		startX = 27
-		step   = 37
+		startX = 32
+		step   = 43
 	)
 	for i := range len(code) {
 		ch := code[i]
@@ -370,7 +370,7 @@ func renderSVG(code string) (string, error) {
 			return "", err
 		}
 		gx := startX + i*step
-		gy := 31 + jitterY
+		gy := 28 + jitterY
 		fmt.Fprintf(
 			&b,
 			`<g transform="translate(%d %d) rotate(%d) scale(1.80) translate(-5 -8.5)"><path d="%s" fill="none" stroke="%s" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></g>`,

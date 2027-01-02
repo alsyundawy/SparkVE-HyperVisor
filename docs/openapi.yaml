@@ -5032,7 +5032,7 @@ paths:
       tags:
         - Auth
       summary: Issue short-lived 6-char case-sensitive mixed-case/digit login CAPTCHA SVG (public, no-store)
-      description: Returns a 240x64 vector SVG (<path> glyphs, zero <text>) with 2 uppercase, 2 lowercase, and 2 digits from unambiguous alphabets. Failed POST /api/auth/login attempts return 400 INVALID_CAPTCHA with attemptsRemaining (9 down to 1); attempt 10 locks the client IP for 15 minutes (429 CAPTCHA_LOCKED with Retry-After and retryAfterSeconds).
+      description: Returns a full-bleed 280x56 vector SVG (<path> glyphs, zero <text>) with 2 uppercase, 2 lowercase, and 2 digits from unambiguous alphabets (rate-limited 120 req/min per client IP). Failed POST /api/auth/login attempts return 400 INVALID_CAPTCHA with attemptsRemaining (9 down to 1); attempt 10 locks the client IP for 15 minutes (429 CAPTCHA_LOCKED with Retry-After and retryAfterSeconds).
       security: []
       responses:
         '200':

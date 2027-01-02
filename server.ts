@@ -595,6 +595,13 @@ export function createApp(options?: { stateDir?: string; hmacKey?: string }): ex
     legacyHeaders: false,
     message: { error: 'Too many authentication requests. Please retry shortly.' },
   });
+  const captchaRouteLimiter = rateLimit({
+    windowMs: 60_000,
+    limit: 120,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    message: { error: 'Too many CAPTCHA refreshes. Please wait a moment and retry.' },
+  });
   const apiLimiter = rateLimit({
     windowMs: 60_000,
     limit: 300,
@@ -638,7 +645,7 @@ export function createApp(options?: { stateDir?: string; hmacKey?: string }): ex
     });
   });
 
-  app.get('/api/auth/captcha', authRouteLimiter, (_req, res) => {
+  app.get('/api/auth/captcha', captchaRouteLimiter, (_req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.json(captchaStore.generate());
   });

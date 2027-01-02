@@ -112,10 +112,13 @@ func TestCreateVerifyUniqueNoDuplicatesCaseSensitiveAndSingleUse(t *testing.T) {
 	if ch1.Length != CodeLength || CodeLength != 6 {
 		t.Fatalf("expected length 6, got CodeLength=%d ch.Length=%d", CodeLength, ch1.Length)
 	}
-	for _, want := range []string{`width="240"`, `height="64"`, `aria-label="CAPTCHA image"`, `<linearGradient`, `<path `, `<g transform=`} {
+	for _, want := range []string{`width="280"`, `height="56"`, `aria-label="CAPTCHA image"`, `<linearGradient`, `<path `, `<g transform=`} {
 		if !strings.Contains(ch1.SVG, want) {
 			t.Fatalf("expected %q in SVG: %s", want, ch1.SVG)
 		}
+	}
+	if strings.Contains(ch1.SVG, `rx="8"`) {
+		t.Fatalf("SVG must be full-bleed without redundant inner rounded border: %s", ch1.SVG)
 	}
 	if strings.Contains(ch1.SVG, "<text") {
 		t.Fatalf("SVG must not contain plaintext <text> elements: %s", ch1.SVG)

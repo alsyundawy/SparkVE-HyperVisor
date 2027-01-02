@@ -105,6 +105,19 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
       const body: unknown = await res.json().catch(() => null);
       if (!res.ok) {
         const errObj = typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : null;
+        if (res.status === 429) {
+          const retryHdr = Number.parseInt(res.headers.get('Retry-After') ?? '', 10);
+          const rawRetry =
+            errObj && typeof errObj.retryAfterSeconds === 'number' && Number.isFinite(errObj.retryAfterSeconds)
+              ? Math.ceil(errObj.retryAfterSeconds)
+              : NaN;
+          const waitSec = Number.isFinite(rawRetry) && rawRetry > 0
+            ? rawRetry
+            : Number.isFinite(retryHdr) && retryHdr > 0
+              ? retryHdr
+              : 0;
+          throw new Error(waitSec > 0 ? `Too many refreshes · wait ${waitSec}s` : 'Too many refreshes · retry in a moment');
+        }
         const msg =
           (errObj && typeof errObj.error === 'string' && errObj.error) ||
           (errObj && typeof errObj.detail === 'string' && errObj.detail) ||
@@ -172,6 +185,7 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
     }
 
     setSubmitting(true);
+    let skipAutoReload = false;
     try {
       const endpoint = isSetup ? '/api/auth/setup' : '/api/auth/login';
       const payload = isSetup
@@ -195,6 +209,7 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
       };
       if (!res.ok) {
         if (!isSetup && res.status === 429) {
+          skipAutoReload = true;
           const headerRetry = Number.parseInt(res.headers.get('Retry-After') ?? '', 10);
           const rawRetry =
             typeof body.retryAfterSeconds === 'number' && Number.isFinite(body.retryAfterSeconds)
@@ -234,7 +249,7 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
       onAuthenticated(body.token, body.user as AuthUser);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to authenticate.');
-      if (!isSetup) {
+      if (!isSetup && !skipAutoReload) {
         setCaptchaAnswer('');
         void loadCaptcha();
       }
@@ -404,18 +419,18 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
               {!isSetup && (
                 <div className="space-y-2.5">
                   <div className="flex items-center gap-2 min-w-0">
-                    <div className="flex-1 min-w-0 h-[50px] rounded-lg border border-slate-600/60 bg-[#0f172a] overflow-hidden flex items-center justify-center">
+                    <div className="flex-1 min-w-0 h-[56px] rounded-lg border border-slate-600/60 bg-gradient-to-br from-[#0b1324] to-[#111d35] overflow-hidden flex items-center justify-center">
                       {captchaDataUri ? (
                         <img
                           src={captchaDataUri}
                           alt="6-char case-sensitive code (A-Z, a-z, 0-9)"
-                          width={240}
-                          height={64}
+                          width={280}
+                          height={56}
                           className="w-full h-full object-contain select-none"
                           draggable={false}
                         />
                       ) : (
-                        <span className="text-[11px] font-mono text-slate-400 px-2 truncate">
+                        <span className={`text-[11px] font-mono px-3 text-center leading-tight break-words ${captchaError ? 'text-amber-300' : 'text-slate-400'}`}>
                           {captchaLoading ? 'Generating…' : captchaError || 'Challenge unavailable'}
                         </span>
                       )}
@@ -426,7 +441,7 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
                       disabled={captchaLoading}
                       aria-label="Refresh captcha code"
                       title="Reload 6-char CAPTCHA"
-                      className="w-12 h-[50px] shrink-0 rounded-lg border border-slate-600/60 bg-[#0b1224] text-slate-200 hover:text-cyan-200 hover:border-cyan-400/55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/50 disabled:opacity-50 flex items-center justify-center transition-colors cursor-pointer"
+                      className="w-[56px] h-[56px] shrink-0 rounded-lg border border-slate-600/60 bg-[#0b1224] text-slate-200 hover:text-cyan-200 hover:border-cyan-400/55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/50 disabled:opacity-50 flex items-center justify-center transition-colors cursor-pointer"
                     >
                       <RefreshCw className={`w-4 h-4 ${captchaLoading ? 'motion-safe:animate-spin' : ''}`} aria-hidden="true" />
                     </button>

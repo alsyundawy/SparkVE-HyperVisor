@@ -155,44 +155,46 @@ function glyphColor(ch: string): string {
 }
 
 function renderSvg(code: string): string {
+  const width = 280;
+  const height = 56;
   const grid: string[] = [];
-  for (let x = 30; x < 240; x += 30) {
-    grid.push(`<line x1="${x}" y1="4" x2="${x}" y2="60" stroke="#475569" stroke-width="0.6" stroke-opacity="0.16"/>`);
+  for (let x = 35; x < width; x += 35) {
+    grid.push(`<line x1="${x}" y1="0" x2="${x}" y2="56" stroke="#475569" stroke-width="0.6" stroke-opacity="0.16"/>`);
   }
-  grid.push('<line x1="6" y1="32" x2="234" y2="32" stroke="#475569" stroke-width="0.6" stroke-opacity="0.16"/>');
+  grid.push('<line x1="0" y1="28" x2="280" y2="28" stroke="#475569" stroke-width="0.6" stroke-opacity="0.16"/>');
 
   const curves: string[] = [];
   for (let i = 0; i < 2; i++) {
     curves.push(
-      `<path d="M 10 ${randomInt(16, 49)} C 80 ${randomInt(10, 55)} 160 ${randomInt(10, 55)} 230 ${randomInt(16, 49)}" fill="none" stroke="#64748b" stroke-width="1.0" stroke-opacity="0.28"/>`,
+      `<path d="M 0 ${randomInt(14, height - 13)} C 90 ${randomInt(8, height - 7)} 190 ${randomInt(8, height - 7)} 280 ${randomInt(14, height - 13)}" fill="none" stroke="#64748b" stroke-width="1.0" stroke-opacity="0.28"/>`,
     );
   }
   const dots: string[] = [];
   for (let i = 0; i < 8; i++) {
     dots.push(
-      `<circle cx="${randomInt(14, 227)}" cy="${randomInt(10, 55)}" r="1.1" fill="#94a3b8" fill-opacity="0.22"/>`,
+      `<circle cx="${randomInt(10, width - 9)}" cy="${randomInt(8, height - 7)}" r="1.1" fill="#94a3b8" fill-opacity="0.22"/>`,
     );
   }
-  const startX = 27;
-  const step = 37;
+  const startX = 32;
+  const step = 43;
   const chars: string[] = [];
   for (let i = 0; i < code.length; i++) {
     const ch = code[i];
     const d = GLYPH_VECTOR_PATHS[ch];
     if (!d) continue;
     const gx = startX + i * step;
-    const gy = 31 + randomInt(-2, 3);
+    const gy = 28 + randomInt(-2, 3);
     const rot = randomInt(-6, 7);
     chars.push(
       `<g transform="translate(${gx} ${gy}) rotate(${rot}) scale(1.80) translate(-5 -8.5)"><path d="${d}" fill="none" stroke="${glyphColor(ch)}" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></g>`,
     );
   }
   return (
-    '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="64" viewBox="0 0 240 64" role="img" aria-label="CAPTCHA image">' +
+    '<svg xmlns="http://www.w3.org/2000/svg" width="280" height="56" viewBox="0 0 280 56" role="img" aria-label="CAPTCHA image">' +
     '<defs><linearGradient id="sparkve-cap-bg" x1="0" y1="0" x2="1" y2="1">' +
     '<stop offset="0%" stop-color="#0b1324"/><stop offset="100%" stop-color="#111d35"/>' +
     '</linearGradient></defs>' +
-    '<rect x="1" y="1" width="238" height="62" rx="8" fill="url(#sparkve-cap-bg)" stroke="#334155" stroke-width="1"/>' +
+    '<rect x="0" y="0" width="280" height="56" fill="url(#sparkve-cap-bg)"/>' +
     grid.join('') +
     curves.join('') +
     dots.join('') +
