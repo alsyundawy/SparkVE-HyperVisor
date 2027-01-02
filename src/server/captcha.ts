@@ -164,15 +164,10 @@ function renderSvg(code: string): string {
   grid.push('<line x1="0" y1="28" x2="280" y2="28" stroke="#475569" stroke-width="0.6" stroke-opacity="0.16"/>');
 
   const curves: string[] = [];
-  for (let i = 0; i < 2; i++) {
-    curves.push(
-      `<path d="M 0 ${randomInt(14, height - 13)} C 90 ${randomInt(8, height - 7)} 190 ${randomInt(8, height - 7)} 280 ${randomInt(14, height - 13)}" fill="none" stroke="#64748b" stroke-width="1.0" stroke-opacity="0.28"/>`,
-    );
-  }
   const dots: string[] = [];
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 12; i++) {
     dots.push(
-      `<circle cx="${randomInt(10, width - 9)}" cy="${randomInt(8, height - 7)}" r="1.1" fill="#94a3b8" fill-opacity="0.22"/>`,
+      `<circle cx="${randomInt(12, width - 11)}" cy="${randomInt(8, height - 7)}" r="1.2" fill="#94a3b8" fill-opacity="0.20"/>`,
     );
   }
   const startX = 32;
@@ -183,10 +178,9 @@ function renderSvg(code: string): string {
     const d = GLYPH_VECTOR_PATHS[ch];
     if (!d) continue;
     const gx = startX + i * step;
-    const gy = 28 + randomInt(-2, 3);
-    const rot = randomInt(-6, 7);
+    const gy = 28 + randomInt(-1, 2);
     chars.push(
-      `<g transform="translate(${gx} ${gy}) rotate(${rot}) scale(1.80) translate(-5 -8.5)"><path d="${d}" fill="none" stroke="${glyphColor(ch)}" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></g>`,
+      `<g transform="translate(${gx} ${gy}) scale(1.85) translate(-5 -8.5)"><path d="${d}" fill="none" stroke="${glyphColor(ch)}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g>`,
     );
   }
   return (

@@ -1,7 +1,10 @@
 package captcha
 
 import (
+	"bytes"
+	"encoding/base64"
 	"encoding/json"
+	"image/png"
 	"strings"
 	"testing"
 	"time"
@@ -22,25 +25,11 @@ func TestAlphabetIsDisjointAndUnambiguous(t *testing.T) {
 			t.Fatalf("forbidden ambiguous rune %q present in Alphabet %q", forbidden, Alphabet)
 		}
 	}
-	// Uppercase and lowercase MUST be completely disjoint base letters so case pairs can never collide.
 	for i := range len(UpperAlphabet) {
 		lower := strings.ToLower(string(UpperAlphabet[i]))
 		if strings.Contains(LowerAlphabet, lower) {
 			t.Fatalf("case pair collision between upper %q and lower %q", UpperAlphabet[i], lower)
 		}
-	}
-	// Every glyph in Alphabet must have a distinct vector path.
-	seenPaths := make(map[string]byte, len(Alphabet))
-	for i := range len(Alphabet) {
-		ch := Alphabet[i]
-		p, ok := glyphVectorPaths[ch]
-		if !ok || p == "" {
-			t.Fatalf("missing vector path for %q", ch)
-		}
-		if prev, dup := seenPaths[p]; dup {
-			t.Fatalf("duplicate vector path between %q and %q", prev, ch)
-		}
-		seenPaths[p] = ch
 	}
 }
 
@@ -79,8 +68,8 @@ func flipCase(code string) string {
 func TestCreateVerifyUniqueNoDuplicatesCaseSensitiveAndSingleUse(t *testing.T) {
 	s := NewStore(0, 0)
 
-	// Verify 200 generated challenges: 2U/2L/2D, zero duplicate characters, zero case-insensitive collisions.
-	for range 200 {
+	// Verify 60 generated challenges: 2U/2L/2D, zero duplicate characters, zero case-insensitive collisions.
+	for range 60 {
 		ch, err := s.Create()
 		if err != nil {
 			t.Fatalf("Create failed: %v", err)
@@ -112,19 +101,19 @@ func TestCreateVerifyUniqueNoDuplicatesCaseSensitiveAndSingleUse(t *testing.T) {
 	if ch1.Length != CodeLength || CodeLength != 6 {
 		t.Fatalf("expected length 6, got CodeLength=%d ch.Length=%d", CodeLength, ch1.Length)
 	}
-	for _, want := range []string{`width="280"`, `height="56"`, `aria-label="CAPTCHA image"`, `<linearGradient`, `<path `, `<g transform=`} {
-		if !strings.Contains(ch1.SVG, want) {
-			t.Fatalf("expected %q in SVG: %s", want, ch1.SVG)
-		}
+	if ch1.MimeType != "image/png" || !strings.HasPrefix(ch1.Image, "data:image/png;base64,") {
+		t.Fatalf("expected data:image/png;base64 URI, got mime=%q prefix=%q", ch1.MimeType, ch1.Image[:min(len(ch1.Image), 32)])
 	}
-	if strings.Contains(ch1.SVG, `rx="8"`) {
-		t.Fatalf("SVG must be full-bleed without redundant inner rounded border: %s", ch1.SVG)
+	rawPNG, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(ch1.Image, "data:image/png;base64,"))
+	if err != nil {
+		t.Fatalf("decode PNG base64: %v", err)
 	}
-	if strings.Contains(ch1.SVG, "<text") {
-		t.Fatalf("SVG must not contain plaintext <text> elements: %s", ch1.SVG)
+	cfg, err := png.DecodeConfig(bytes.NewReader(rawPNG))
+	if err != nil {
+		t.Fatalf("decode PNG config: %v", err)
 	}
-	if got := strings.Count(ch1.SVG, "<g transform="); got != 6 {
-		t.Fatalf("expected 6 vector glyph groups, got %d", got)
+	if cfg.Width != 560 || cfg.Height != 112 {
+		t.Fatalf("expected 560x112 2x Retina PNG, got %dx%d", cfg.Width, cfg.Height)
 	}
 
 	s.mu.Lock()

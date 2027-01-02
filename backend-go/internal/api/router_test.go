@@ -1256,7 +1256,7 @@ func TestV130Features(t *testing.T) {
 		t.Fatalf("expected 201 setup, got %d: %s", setupRec.Code, setupRec.Body.String())
 	}
 
-	// 1. CAPTCHA generation returns 6-char unambiguous mixed-case challenge SVG
+	// 1. CAPTCHA generation returns 6-char unambiguous mixed-case Go Mono Bold 2x Retina PNG
 	capReq := httptest.NewRequest(http.MethodGet, "/api/auth/captcha", nil)
 	capRec := httptest.NewRecorder()
 	router.ServeHTTP(capRec, capReq)
@@ -1265,14 +1265,15 @@ func TestV130Features(t *testing.T) {
 	}
 	var capResp struct {
 		CaptchaID string `json:"captchaId"`
-		SVG       string `json:"svg"`
+		Image     string `json:"image"`
+		MimeType  string `json:"mimeType"`
 		Length    int    `json:"length"`
 		ExpiresAt string `json:"expiresAt"`
 	}
 	if err := json.Unmarshal(capRec.Body.Bytes(), &capResp); err != nil {
 		t.Fatalf("decode captcha response: %v", err)
 	}
-	if capResp.CaptchaID == "" || capResp.Length != 6 || !strings.Contains(capResp.SVG, "<svg") || capResp.ExpiresAt == "" {
+	if capResp.CaptchaID == "" || capResp.Length != 6 || capResp.MimeType != "image/png" || !strings.HasPrefix(capResp.Image, "data:image/png;base64,") || capResp.ExpiresAt == "" {
 		t.Fatalf("unexpected captcha payload: %+v", capResp)
 	}
 
@@ -1293,8 +1294,8 @@ func TestV130Features(t *testing.T) {
 		t.Fatalf("expected 400 for wrong captcha, got %d: %s", recBadCap.Code, recBadCap.Body.String())
 	}
 
-	// Hardened SVG CAPTCHA emits 6 vector <path> glyphs and zero plaintext <text> nodes.
-	t.Run("captcha-vector-svg-and-auth-gate", func(t *testing.T) {
+	// Hardened PNG CAPTCHA emits a raster PNG data URI (zero XML/text nodes).
+	t.Run("captcha-raster-png-and-auth-gate", func(t *testing.T) {
 		freshReq := httptest.NewRequest(http.MethodGet, "/api/auth/captcha", nil)
 		freshRec := httptest.NewRecorder()
 		router.ServeHTTP(freshRec, freshReq)
@@ -1303,16 +1304,14 @@ func TestV130Features(t *testing.T) {
 		}
 		var fresh struct {
 			CaptchaID string `json:"captchaId"`
+			Image     string `json:"image"`
 			SVG       string `json:"svg"`
 		}
 		if err := json.Unmarshal(freshRec.Body.Bytes(), &fresh); err != nil {
 			t.Fatalf("decode fresh captcha: %v", err)
 		}
-		if strings.Contains(fresh.SVG, "<text") {
-			t.Fatalf("CAPTCHA SVG leaked plaintext <text> node: %s", fresh.SVG)
-		}
-		if got := strings.Count(fresh.SVG, "<g transform="); got != 6 {
-			t.Fatalf("expected 6 vector glyph groups in captcha SVG, got %d", got)
+		if !strings.HasPrefix(fresh.Image, "data:image/png;base64,") || fresh.SVG != "" {
+			t.Fatalf("expected raster PNG without SVG/text node, got mime prefix=%q svg=%q", fresh.Image[:min(len(fresh.Image), 32)], fresh.SVG)
 		}
 		badBody := `{"email":"v130@sparkve.test","password":"StrongV130Password!","captchaId":"` + fresh.CaptchaID + `","captchaAnswer":"WRONG1"}`
 		badRec := httptest.NewRecorder()

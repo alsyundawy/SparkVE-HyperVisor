@@ -66,7 +66,8 @@ func (store *Store) registerV130Routes(mux *http.ServeMux) {
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
 			"captchaId": ch.ID,
-			"svg":       ch.SVG,
+			"image":     ch.Image,
+			"mimeType":  ch.MimeType,
 			"length":    ch.Length,
 			"expiresAt": ch.ExpiresAt,
 		})

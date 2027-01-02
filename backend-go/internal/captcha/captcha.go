@@ -1,17 +1,28 @@
-// Package captcha implements a pure-Go, single-use, offline CSPRNG SVG CAPTCHA store
-// with an 18-character disjoint, non-similar mixed-case + digits alphabet, zero duplicate
-// characters per challenge, crisp high-contrast vector glyphs, and constant-time verification.
+// Package captcha implements a pure-Go, single-use, offline CSPRNG PNG CAPTCHA store
+// using the embedded Go Mono Bold typeface (Bigelow & Holmes) rendered to 2x Retina
+// raster PNG images (zero XML <text> or extractable vector paths), with an 18-character
+// disjoint mixed-case + digits alphabet, zero duplicate characters, and constant-time verification.
 package captcha
 
 import (
+	"bytes"
 	"crypto/rand"
 	"crypto/subtle"
+	"encoding/base64"
 	"encoding/hex"
 	"fmt"
+	"image"
+	"image/color"
+	"image/png"
 	"math/big"
 	"strings"
 	"sync"
 	"time"
+
+	"golang.org/x/image/font"
+	"golang.org/x/image/font/gofont/gomonobold"
+	"golang.org/x/image/font/opentype"
+	"golang.org/x/image/math/fixed"
 )
 
 const (
@@ -36,46 +47,34 @@ const (
 	// DefaultMaxEntries caps the number of active challenges held in memory.
 	DefaultMaxEntries = 4096
 
-	// High-contrast, class-distinct colors (WCAG AAA on #0b1324 dark plate).
-	colorUpper = "#f1f5f9" // crisp white-ice for uppercase
-	colorLower = "#67e8f9" // crisp sky-cyan for lowercase
-	colorDigit = "#fcd34d" // crisp warm amber for digits
+	// 2x Retina raster canvas dimensions (displayed cleanly in ~280x56 box).
+	canvasWidth  = 560
+	canvasHeight = 112
 )
 
 var (
-	// Vector stroke paths in a 10x17 coordinate box for all 18 disjoint Alphabet glyphs.
-	// Rendering vector <path> strokes eliminates plaintext <text> extraction from SVG XML.
-	// Crossed '7' prevents confusion with 'T' or '1'; descenders (g, p, y) extend cleanly below baseline y=13.
-	glyphVectorPaths = map[byte]string{
-		// Uppercase (7) — full cap-height y=1..13
-		'A': "M1 13 L5 1 L9 13 M2.6 9.2 L7.4 9.2",
-		'D': "M1.5 1 L1.5 13 L4.8 13 C8.8 13 9.2 10 9.2 7 C9.2 4 8.8 1 4.8 1 Z",
-		'E': "M8.8 1 L1.5 1 L1.5 13 L8.8 13 M1.5 7 L7.2 7",
-		'H': "M1.5 1 L1.5 13 M8.5 1 L8.5 13 M1.5 7 L8.5 7",
-		'M': "M1 13 L1 1 L5 8.5 L9 1 L9 13",
-		'R': "M1.5 13 L1.5 1 L5.8 1 C8.8 1 8.8 7 5.8 7 L1.5 7 M5.2 7 L9 13",
-		'T': "M0.8 1 L9.2 1 M5 1 L5 13",
-		// Lowercase (6) — disjoint base letters, clear x-height / ascender / descender
-		'b': "M2 1 L2 13 M2 8 C3.6 5.2 8.4 5.5 8.4 9.2 C8.4 12.8 3.6 13.6 2 11.4",
-		'f': "M7.8 2.2 C6.2 0.4 4.2 1.2 4.2 4.2 L4.2 13 M1.8 6.4 L7.2 6.4",
-		'g': "M8 6.2 L8 12.8 C8 16.4 3.4 17 1.8 15.2 M8 7.8 C6.4 5.2 1.8 5.6 1.8 9 C1.8 12.2 6.4 12.6 8 10.6",
-		'n': "M1.8 13 L1.8 5.8 M1.8 8.4 C3.4 5.2 8.2 5.4 8.2 8.6 L8.2 13",
-		'p': "M2 5.8 L2 16.5 M2 7.8 C3.6 5.2 8.4 5.6 8.4 9 C8.4 12.4 3.6 12.8 2 10.6",
-		'y': "M1.8 5.8 L5 12 M8.4 5.8 L3.2 16.5",
-		// Digits (5) — unmistakable shapes (zero 0/1/5/6/9)
-		'2': "M1.6 3.8 C2.4 0.8 8.4 0.8 8.4 4 C8.4 7 1.6 10.2 1.4 13 L9 13",
-		'3': "M1.8 2.8 C2.8 0.6 8.2 0.6 8.2 3.8 C8.2 6 6.2 6.8 4.4 6.8 C6.8 6.8 8.6 8 8.6 10.4 C8.6 13.6 2.6 13.8 1.5 11.4",
-		'4': "M7.2 13 L7.2 1 L1.2 9.4 L9.2 9.4",
-		'7': "M1.4 1.2 L9 1.2 L3.8 13 M3.2 7.2 L7.6 7.2",
-		'8': "M5 6.6 C2.2 6.4 2.2 1 5 1 C7.8 1 7.8 6.4 5 6.6 C1.6 6.8 1.6 13 5 13 C8.4 13 8.4 6.8 5 6.6 Z",
-	}
+	colorUpperRGBA = color.NRGBA{R: 0xf8, G: 0xfa, B: 0xfc, A: 0xff} // crisp white-ice for uppercase
+	colorLowerRGBA = color.NRGBA{R: 0x67, G: 0xe8, B: 0xf9, A: 0xff} // crisp sky-cyan for lowercase
+	colorDigitRGBA = color.NRGBA{R: 0xfd, G: 0xe0, B: 0x47, A: 0xff} // crisp warm amber for digits
+
+	fontOnce   sync.Once
+	parsedFont *opentype.Font
+	fontErr    error
 )
+
+func loadMonoBoldFont() (*opentype.Font, error) {
+	fontOnce.Do(func() {
+		parsedFont, fontErr = opentype.Parse(gomonobold.TTF)
+	})
+	return parsedFont, fontErr
+}
 
 // Challenge represents a rendered CAPTCHA challenge returned to clients.
 // The expected answer is intentionally excluded from this type and never serialized.
 type Challenge struct {
 	ID        string    `json:"id"`
-	SVG       string    `json:"svg"`
+	Image     string    `json:"image"`
+	MimeType  string    `json:"mimeType"`
 	Length    int       `json:"length"`
 	ExpiresAt time.Time `json:"expiresAt"`
 }
@@ -112,7 +111,7 @@ func NewStore(ttl time.Duration, maxEntries int) *Store {
 }
 
 // Create generates a new 6-character case-sensitive CSPRNG challenge with unique,
-// non-similar characters rendered as crisp, high-contrast vector glyphs.
+// non-similar characters rendered as crisp 2x Retina Go Mono Bold PNG typography.
 func (s *Store) Create() (Challenge, error) {
 	id, err := randomHex(16)
 	if err != nil {
@@ -122,9 +121,9 @@ func (s *Store) Create() (Challenge, error) {
 	if err != nil {
 		return Challenge{}, fmt.Errorf("generate captcha code: %w", err)
 	}
-	svg, err := renderSVG(code)
+	dataURI, err := renderPNGDataURI(code)
 	if err != nil {
-		return Challenge{}, fmt.Errorf("render captcha svg: %w", err)
+		return Challenge{}, fmt.Errorf("render captcha png: %w", err)
 	}
 
 	s.mu.Lock()
@@ -145,7 +144,8 @@ func (s *Store) Create() (Challenge, error) {
 
 	return Challenge{
 		ID:        id,
-		SVG:       svg,
+		Image:     dataURI,
+		MimeType:  "image/png",
 		Length:    CodeLength,
 		ExpiresAt: exp,
 	}, nil
@@ -284,100 +284,133 @@ func randomRange(lo, hi int) (int, error) {
 	return lo + int(v.Int64()), nil
 }
 
-func glyphColor(ch byte) string {
+func glyphRGBA(ch byte) color.NRGBA {
 	switch {
 	case strings.IndexByte(UpperAlphabet, ch) >= 0:
-		return colorUpper
+		return colorUpperRGBA
 	case strings.IndexByte(LowerAlphabet, ch) >= 0:
-		return colorLower
+		return colorLowerRGBA
 	default:
-		return colorDigit
+		return colorDigitRGBA
 	}
 }
 
-func renderSVG(code string) (string, error) {
+func blendPixel(img *image.NRGBA, x, y int, c color.NRGBA) {
+	if x < 0 || x >= canvasWidth || y < 0 || y >= canvasHeight {
+		return
+	}
+	dst := img.NRGBAAt(x, y)
+	alpha := float64(c.A) / 255.0
+	inv := 1.0 - alpha
+	img.SetNRGBA(x, y, color.NRGBA{
+		R: uint8(float64(c.R)*alpha + float64(dst.R)*inv),
+		G: uint8(float64(c.G)*alpha + float64(dst.G)*inv),
+		B: uint8(float64(c.B)*alpha + float64(dst.B)*inv),
+		A: 0xff,
+	})
+}
+
+func drawSoftDot(img *image.NRGBA, cx, cy, r int, c color.NRGBA) {
+	for dy := -r; dy <= r; dy++ {
+		for dx := -r; dx <= r; dx++ {
+			if dx*dx+dy*dy <= r*r {
+				blendPixel(img, cx+dx, cy+dy, c)
+			}
+		}
+	}
+}
+
+func renderPNGDataURI(code string) (string, error) {
+	ft, err := loadMonoBoldFont()
+	if err != nil {
+		return "", fmt.Errorf("parse Go Mono Bold font: %w", err)
+	}
+	face, err := opentype.NewFace(ft, &opentype.FaceOptions{
+		Size:    60,
+		DPI:     72,
+		Hinting: font.HintingFull,
+	})
+	if err != nil {
+		return "", fmt.Errorf("create font face: %w", err)
+	}
+	defer func() { _ = face.Close() }()
+
+	img := image.NewNRGBA(image.Rect(0, 0, canvasWidth, canvasHeight))
+
+	// Soft dark slate diagonal gradient matching the AuthGate card surface (#0b1324 -> #111d35).
+	for y := range canvasHeight {
+		fy := float64(y) / float64(canvasHeight-1)
+		for x := range canvasWidth {
+			fx := float64(x) / float64(canvasWidth-1)
+			t := (fx + fy) * 0.5
+			img.SetNRGBA(x, y, color.NRGBA{
+				R: uint8(0x0b + t*float64(0x11-0x0b)),
+				G: uint8(0x13 + t*float64(0x1d-0x13)),
+				B: uint8(0x24 + t*float64(0x35-0x24)),
+				A: 0xff,
+			})
+		}
+	}
+
+	// Ultra-subtle background grid and soft scattered dots behind characters (never obscuring glyphs).
+	gridColor := color.NRGBA{R: 0x64, G: 0x74, B: 0x8b, A: 0x1c}
+	for x := 48; x < canvasWidth; x += 56 {
+		for y := 0; y < canvasHeight; y += 2 {
+			blendPixel(img, x, y, gridColor)
+		}
+	}
+	for x := 0; x < canvasWidth; x += 2 {
+		blendPixel(img, x, canvasHeight/2, gridColor)
+	}
+	dotColor := color.NRGBA{R: 0x94, G: 0xa3, B: 0xb8, A: 0x34}
+	for range 24 {
+		dx, err := randomRange(12, canvasWidth-12)
+		if err != nil {
+			return "", err
+		}
+		dy, err := randomRange(10, canvasHeight-10)
+		if err != nil {
+			return "", err
+		}
+		drawSoftDot(img, dx, dy, 2, dotColor)
+	}
+
+	// Render each unique character upright with Go Mono Bold in its own generous slot.
+	// Only minimal +/- 3px vertical variance is applied so automated fixed-row slicing is deterred
+	// while human legibility remains crystal clear (including descenders g, p, y).
 	const (
-		width  = 280
-		height = 56
-	)
-	var b strings.Builder
-	b.Grow(1800)
-
-	b.WriteString(`<svg xmlns="http://www.w3.org/2000/svg" width="280" height="56" viewBox="0 0 280 56" role="img" aria-label="CAPTCHA image">`)
-	b.WriteString(`<defs><linearGradient id="sparkve-cap-bg" x1="0" y1="0" x2="1" y2="1">`)
-	b.WriteString(`<stop offset="0%" stop-color="#0b1324"/>`)
-	b.WriteString(`<stop offset="100%" stop-color="#111d35"/>`)
-	b.WriteString(`</linearGradient></defs>`)
-	b.WriteString(`<rect x="0" y="0" width="280" height="56" fill="url(#sparkve-cap-bg)"/>`)
-
-	// Faint muted gridlines & 2 delicate slate curves behind glyphs for texture without blurring letters.
-	for x := 35; x < width; x += 35 {
-		fmt.Fprintf(&b, `<line x1="%d" y1="0" x2="%d" y2="56" stroke="#475569" stroke-width="0.6" stroke-opacity="0.16"/>`, x, x)
-	}
-	fmt.Fprintf(&b, `<line x1="0" y1="28" x2="280" y2="28" stroke="#475569" stroke-width="0.6" stroke-opacity="0.16"/>`)
-	for range 2 {
-		y1, err := randomRange(14, height-14)
-		if err != nil {
-			return "", err
-		}
-		cy1, err := randomRange(8, height-8)
-		if err != nil {
-			return "", err
-		}
-		cy2, err := randomRange(8, height-8)
-		if err != nil {
-			return "", err
-		}
-		y2, err := randomRange(14, height-14)
-		if err != nil {
-			return "", err
-		}
-		fmt.Fprintf(
-			&b,
-			`<path d="M 0 %d C 90 %d 190 %d 280 %d" fill="none" stroke="#64748b" stroke-width="1.0" stroke-opacity="0.28"/>`,
-			y1, cy1, cy2, y2,
-		)
-	}
-	for range 8 {
-		dx, err := randomRange(10, width-10)
-		if err != nil {
-			return "", err
-		}
-		dy, err := randomRange(8, height-8)
-		if err != nil {
-			return "", err
-		}
-		fmt.Fprintf(&b, `<circle cx="%d" cy="%d" r="1.1" fill="#94a3b8" fill-opacity="0.22"/>`, dx, dy)
-	}
-
-	// Crisp, un-jittered geometric vector glyphs (zero <text> elements, subtle tilt <= 6 deg).
-	const (
-		startX = 32
-		step   = 43
+		marginX   = 28
+		slotWidth = (canvasWidth - marginX*2) / CodeLength
+		baselineY = 74
 	)
 	for i := range len(code) {
-		ch := code[i]
-		d, ok := glyphVectorPaths[ch]
-		if !ok {
-			return "", fmt.Errorf("missing vector glyph for %q", ch)
-		}
-		jitterY, err := randomRange(-2, 2)
+		ch := string(code[i])
+		jitterY, err := randomRange(-3, 3)
 		if err != nil {
 			return "", err
 		}
-		rot, err := randomRange(-6, 6)
+		jitterX, err := randomRange(-4, 4)
 		if err != nil {
 			return "", err
 		}
-		gx := startX + i*step
-		gy := 28 + jitterY
-		fmt.Fprintf(
-			&b,
-			`<g transform="translate(%d %d) rotate(%d) scale(1.80) translate(-5 -8.5)"><path d="%s" fill="none" stroke="%s" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></g>`,
-			gx, gy, rot, d, glyphColor(ch),
-		)
+		adv := font.MeasureString(face, ch).Round()
+		slotCenter := marginX + i*slotWidth + slotWidth/2
+		drawX := slotCenter - adv/2 + jitterX
+		drawY := baselineY + jitterY
+
+		d := &font.Drawer{
+			Dst:  img,
+			Src:  image.NewUniform(glyphRGBA(code[i])),
+			Face: face,
+			Dot:  fixed.P(drawX, drawY),
+		}
+		d.DrawString(ch)
 	}
 
-	b.WriteString(`</svg>`)
-	return b.String(), nil
+	var buf bytes.Buffer
+	buf.Grow(8192)
+	if err := png.Encode(&buf, img); err != nil {
+		return "", fmt.Errorf("encode png: %w", err)
+	}
+	return "data:image/png;base64," + base64.StdEncoding.EncodeToString(buf.Bytes()), nil
 }

@@ -5031,8 +5031,8 @@ paths:
       operationId: getAuthCaptcha
       tags:
         - Auth
-      summary: Issue short-lived 6-char case-sensitive mixed-case/digit login CAPTCHA SVG (public, no-store)
-      description: Returns a full-bleed 280x56 vector SVG (<path> glyphs, zero <text>) with 2 uppercase, 2 lowercase, and 2 digits from unambiguous alphabets (rate-limited 120 req/min per client IP). Failed POST /api/auth/login attempts return 400 INVALID_CAPTCHA with attemptsRemaining (9 down to 1); attempt 10 locks the client IP for 15 minutes (429 CAPTCHA_LOCKED with Retry-After and retryAfterSeconds).
+      summary: Issue short-lived 6-char case-sensitive mixed-case/digit login CAPTCHA (public, no-store)
+      description: Returns a 2x Retina 560x112 raster PNG (data:image/png;base64,..., Go Mono Bold typeface, zero XML/text) in Go production mode (SVG vector fallback in dev harness) with 2 unique uppercase, 2 unique lowercase, and 2 unique digits from 18 disjoint unambiguous characters (ADEHMRT, bfgnpy, 23478; rate-limited 120 req/min per client IP). Failed POST /api/auth/login attempts return 400 INVALID_CAPTCHA with attemptsRemaining (9 down to 1); attempt 10 locks the client IP for 15 minutes (429 CAPTCHA_LOCKED with Retry-After and retryAfterSeconds).
       security: []
       responses:
         '200':

@@ -26,7 +26,8 @@ interface AuthGateProps {
 
 interface CaptchaChallenge {
   captchaId: string;
-  svg: string;
+  image?: string;
+  svg?: string;
   length: number;
   expiresAt: string;
 }
@@ -58,11 +59,12 @@ function parseCaptchaPayload(raw: unknown): CaptchaChallenge | null {
   if (typeof raw !== 'object' || raw === null) return null;
   const obj = raw as Record<string, unknown>;
   const captchaId = typeof obj.captchaId === 'string' ? obj.captchaId : '';
+  const image = typeof obj.image === 'string' && obj.image.startsWith('data:image/png;base64,') ? obj.image : '';
   const svg = typeof obj.svg === 'string' ? obj.svg : '';
   const length = typeof obj.length === 'number' && Number.isFinite(obj.length) ? obj.length : 6;
   const expiresAt = typeof obj.expiresAt === 'string' ? obj.expiresAt : '';
-  if (!captchaId || !svg) return null;
-  return { captchaId, svg, length, expiresAt };
+  if (!captchaId || (!image && !svg)) return null;
+  return { captchaId, image: image || undefined, svg: svg || undefined, length, expiresAt };
 }
 
 function formatLockCountdown(totalSeconds: number): string {
@@ -166,7 +168,7 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
   const isMfaStep = !isSetup && mfaChallengeToken.length > 0;
   const expectedLength = captcha?.length ?? 6;
   const captchaDataUri = captcha
-    ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(captcha.svg)}`
+    ? captcha.image ?? (captcha.svg ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(captcha.svg)}` : '')
     : '';
 
   const resetMfaStep = () => {
