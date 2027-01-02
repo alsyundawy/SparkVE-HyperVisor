@@ -59,13 +59,33 @@ const SOCIAL_LINKS: SocialLink[] = [
 ];
 
 export function AuthFooter() {
+  const currentYear = new Date().getFullYear();
+  const yearLabel = currentYear > 2026 ? `2026 - ${currentYear}` : '2026';
+
   return (
     <footer className="relative z-10 w-full mt-auto border-t border-indigo-300/15 bg-[#060a14]/72 backdrop-blur-md">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-10 py-4 flex flex-col md:flex-row items-center justify-between gap-4">
-        {/* Maintainer Identity & Copyright */}
+        {/* Maintainer Identity & Copyleft */}
         <div className="text-center md:text-left space-y-1 min-w-0">
           <p className="text-xs text-slate-200/95 leading-snug break-words">
-            &copy; {new Date().getFullYear()}{' '}
+            <span className="inline-flex items-center gap-1 align-middle" title="Copyleft">
+              <svg
+                viewBox="0 0 16 16"
+                className="w-3.5 h-3.5 inline-block text-slate-300 shrink-0"
+                role="img"
+                aria-label="Copyleft"
+                fill="none"
+              >
+                <circle cx="8" cy="8" r="6.75" stroke="currentColor" strokeWidth="1.25" />
+                <path
+                  d="M6.1 5.75A3.25 3.25 0 1 1 6.1 10.25"
+                  stroke="currentColor"
+                  strokeWidth="1.3"
+                  strokeLinecap="round"
+                />
+              </svg>
+              <span>Copyleft {yearLabel}</span>
+            </span>{' '}
             <a
               href="https://github.com/alsyundawy"
               target="_blank"
@@ -85,27 +105,9 @@ export function AuthFooter() {
               ALSYUNDAWY IT SOLUTION
             </a>
           </p>
-          <div className="flex flex-wrap items-center justify-center md:justify-start gap-x-2.5 gap-y-0.5 text-[11px] font-mono text-slate-400">
-            <span>SparkVE-HyperVisor {APP_VERSION_LABEL}</span>
-            <span aria-hidden="true" className="text-slate-600">&middot;</span>
-            <a
-              href="https://github.com/alsyundawy/SparkVE-HyperVisor"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="hover:text-slate-200 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60 rounded"
-            >
-              Source
-            </a>
-            <span aria-hidden="true" className="text-slate-600">&middot;</span>
-            <a
-              href="https://github.com/alsyundawy/SparkVE-HyperVisor/releases"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="hover:text-slate-200 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60 rounded"
-            >
-              Releases
-            </a>
-          </div>
+          <p className="text-[11px] font-mono text-slate-400">
+            SparkVE-HyperVisor {APP_VERSION_LABEL}
+          </p>
         </div>
 
         {/* Social Media Links (@alsyundawy) */}
