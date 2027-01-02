@@ -390,6 +390,26 @@ jobs:
               ./scripts/config --enable CONFIG_MEMCG_KMEM
               ./scripts/config --enable CONFIG_CFS_BANDWIDTH
               ./scripts/config --enable CONFIG_BRIDGE_VLAN_FILTERING
+              ./scripts/config --enable CONFIG_EFI_STUB
+              ./scripts/config --enable CONFIG_EFI_MIXED
+              ./scripts/config --enable CONFIG_EFIVAR_FS
+              ./scripts/config --enable CONFIG_SERIAL_8250_CONSOLE
+              ./scripts/config --enable CONFIG_FB
+              ./scripts/config --enable CONFIG_FB_CORE
+              ./scripts/config --enable CONFIG_FB_DEVICE
+              ./scripts/config --enable CONFIG_FB_EFI
+              ./scripts/config --enable CONFIG_FB_VESA
+              ./scripts/config --module CONFIG_FB_SIMPLE
+              ./scripts/config --enable CONFIG_FRAMEBUFFER_CONSOLE
+              ./scripts/config --enable CONFIG_FRAMEBUFFER_CONSOLE_DETECT_PRIMARY
+              ./scripts/config --enable CONFIG_DRM
+              ./scripts/config --enable CONFIG_DRM_FBDEV_EMULATION
+              ./scripts/config --module CONFIG_DRM_SIMPLEDRM
+              ./scripts/config --module CONFIG_DRM_VMWGFX
+              ./scripts/config --module CONFIG_DRM_BOCHS
+              ./scripts/config --module CONFIG_DRM_QXL
+              ./scripts/config --module CONFIG_DRM_AST
+              ./scripts/config --module CONFIG_DRM_MGAG200
               ./scripts/config --enable CONFIG_SECCOMP
               ./scripts/config --enable CONFIG_SECCOMP_FILTER
               ./scripts/config --enable CONFIG_SECURITY
@@ -421,7 +441,10 @@ jobs:
                 CONFIG_NFT_NAT CONFIG_NFT_MASQ CONFIG_NFT_COMPAT CONFIG_USER_NS CONFIG_BPF_SYSCALL \
                 CONFIG_CGROUP_BPF CONFIG_KVM_INTEL CONFIG_KVM_AMD CONFIG_BLK_DEV_RBD CONFIG_OPENVSWITCH \
                 CONFIG_SECURITY_APPARMOR CONFIG_SECURITY_YAMA CONFIG_SECURITYFS CONFIG_SECCOMP_FILTER \
-                CONFIG_CFS_BANDWIDTH CONFIG_BRIDGE_VLAN_FILTERING; do
+                CONFIG_CFS_BANDWIDTH CONFIG_BRIDGE_VLAN_FILTERING \
+                CONFIG_EFI_STUB CONFIG_EFIVAR_FS CONFIG_FB CONFIG_FB_EFI CONFIG_FB_VESA \
+                CONFIG_FRAMEBUFFER_CONSOLE CONFIG_DRM_FBDEV_EMULATION CONFIG_DRM_SIMPLEDRM \
+                CONFIG_DRM_VMWGFX CONFIG_DRM_BOCHS CONFIG_DRM_QXL CONFIG_DRM_AST CONFIG_DRM_MGAG200; do
                 if ! grep -qE "^${req_sym}=(y|m)$" .config; then
                   echo "CRITICAL: required kernel symbol ${req_sym} is not enabled after olddefconfig" >&2
                   exit 1
