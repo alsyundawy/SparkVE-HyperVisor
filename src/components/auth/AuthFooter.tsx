@@ -64,9 +64,9 @@ export function AuthFooter() {
 
   return (
     <footer className="relative z-10 w-full mt-auto border-t border-indigo-300/15 bg-[#060a14]/75 backdrop-blur-md">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-10 py-4 flex flex-col lg:flex-row items-center justify-between gap-4">
+      <div className="w-full px-4 sm:px-6 py-3.5 sm:py-4 flex flex-col lg:flex-row items-center justify-between gap-4">
         {/* Two-line structured brand & copyleft notice */}
-        <div className="text-center lg:text-left space-y-1.5 min-w-0">
+        <div className="w-full lg:w-auto text-center lg:text-left space-y-1.5 min-w-0">
           <div className="flex flex-wrap items-center justify-center lg:justify-start gap-2">
             <p className="font-display text-[11px] sm:text-xs font-semibold uppercase tracking-[0.14em] text-slate-100 leading-snug">
               SPARKVE-HYPERVISOR - ENTERPRISE VIRTUALIZATION CONTROL PLANE
@@ -76,7 +76,7 @@ export function AuthFooter() {
             </span>
           </div>
 
-          <p className="text-[10px] sm:text-[11px] font-mono uppercase tracking-[0.06em] text-slate-400 leading-relaxed flex flex-wrap items-center justify-center lg:justify-start gap-x-2 gap-y-0.5">
+          <p className="text-[10px] xl:text-[11px] font-mono uppercase tracking-[0.06em] text-slate-400 leading-relaxed flex flex-wrap items-center justify-center lg:justify-start gap-x-2 gap-y-0.5">
             <a
               href="https://github.com/alsyundawy"
               target="_blank"
@@ -118,7 +118,7 @@ export function AuthFooter() {
         </div>
 
         {/* Social Media Links (@alsyundawy) */}
-        <nav aria-label="Maintainer social links" className="flex flex-wrap items-center justify-center gap-1.5 shrink-0">
+        <nav aria-label="Maintainer social links" className="flex flex-wrap lg:flex-nowrap items-center justify-center lg:justify-end lg:ml-auto gap-1.5 shrink-0">
           {SOCIAL_LINKS.map((item) => (
             <a
               key={item.href}
