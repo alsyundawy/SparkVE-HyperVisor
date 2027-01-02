@@ -12,7 +12,7 @@
 
 | Capability Area | Proxmox VE 9.3 | VMware vSphere 9.1 / VCF 9.1 | Citrix XenServer 9 | SparkVE Open-Source Implementation | Status (`v0.14.3`) |
 | --- | --- | --- | --- | --- | --- |
-| Bare-metal host OS | Debian 13 | ESXi | Xen dom0 | Debian `13`/`14` + `build-{iso,kernel}.yml` (`7.3.11-sparkve-alsyundawy`, run `53262739565`, Dell `Rx1x`+/HPE `Gen7`+) + `publish-iso-release.yml` (`v0.14.3-iso.1`, `15` assets) | `PARTIAL` (`EXTERNAL` physical boot cert) |
+| Bare-metal host OS | Debian 13 | ESXi | Xen dom0 | Debian `13`/`14` + `build-{iso,kernel}.yml` (`7.3.11-sparkve-alsyundawy`, run `53262739565`, Dell `Rx1x`+/HPE `Gen7`+) + `publish-iso-release.yml` (`v0.14.3-iso`, `22` assets) | `PARTIAL` (`EXTERNAL` physical boot cert) |
 | Hypervisor engine | QEMU/KVM | VMkernel | Xen | Pure-Go `go-libvirt` + `libvirt 12.9.0` + `QEMU 11.1.4` | `VERIFIED` (core KVM live) |
 | Linux containers | LXC (native) | Pod/Supervisor | N/A | Separate `internal/lxc/` (`ADR-005`, never QEMU) + `GET /api/lxc/containers` | `PARTIAL` (daemon start/stop pending) |
 | Central management | Web UI / API | vCenter Server | Pool Coordinator | Single-binary `sparkved` (Gin `v1.13.0`, RFC 9457, in-process `internal/agent/`) + embedded React 19 + Tailwind v4 + Font Awesome `7.3.1` UI + SuperAdmin PTY WS terminal | `VERIFIED` |

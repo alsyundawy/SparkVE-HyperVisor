@@ -2,7 +2,7 @@
 
 - **Release Target:** `v0.14.3` *(supersedes immutable historical snapshots [`PRR_SCORECARD_v0.14.0.md`](PRR_SCORECARD_v0.14.0.md), [`PRR_SCORECARD_v0.14.1.md`](PRR_SCORECARD_v0.14.1.md), and [`PRR_SCORECARD_v0.14.2.md`](PRR_SCORECARD_v0.14.2.md), preserved untouched)*
 - **Live Cluster Baseline:** `node3 → node2 → node1.example.com` (greenfield UEFI `256/512/512`, `ens192`/`ens224`) running **`v0.14.3`** (`3fcdaf9`) on custom bare-metal kernel **`7.3.11-sparkve-alsyundawy`** (`build-kernel.yml` run `53262739565`, `LSM=lockdown,capability,yama,apparmor`, `BAREMETAL_SYM_CHECK_BAD=0`, `MISS_MOD=0` across `43/43` modules, OpenZFS `2.4.5` MOK-signed `508G ONLINE`/node, `libvirtd.socket 0660 root:libvirt`, AppArmor **`enforce`** with `0` denials, `18/18` helper RPCs/node, federated `/api/telemetry` `3/3`, PG `17.12` `0001`–`0004`, Corosync `3/3`, `etcd 3/3`, Ceph `18.2.7` `3` MON / `3` MGR / `3` OSD `32 active+clean`, `IP6=0`, Let's Encrypt TLS)
-- **Companion ISO/Kernel Release:** [`v0.14.3-iso.1`](https://github.com/alsyundawy/SparkVE-HyperVisor/releases/tag/v0.14.3-iso.1) (`15` assets, `build-iso.yml` run `53245310026`, `7/7` `success`, including `sparkve-debian-trixie-v0.14.3-amd64.iso` and `sparkve-debian-forky-v0.14.3-amd64.iso`)
+- **Companion ISO/Kernel Release:** [`v0.14.3-iso`](https://github.com/alsyundawy/SparkVE-HyperVisor/releases/tag/v0.14.3-iso) (`22` assets: `.iso`, `.iso.tar.xz`, `.img`, `.img.xz`, `.deb`, kernel/OpenZFS, `SHA256SUMS.txt` + Cosign bundle, `build-iso.yml` run `53275632897`, `7/7` `success`, including `sparkve-debian-trixie-v0.14.3-amd64.iso` and `sparkve-debian-forky-v0.14.3-amd64.iso`)
 - **Audit Date:** `2027-01-02`
 
 ## 1. `v0.14.2` → `v0.14.3` Closures (Empirically Verified Live)

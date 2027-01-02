@@ -1,7 +1,7 @@
 # SparkVE-HyperVisor `v0.14.3` — Security, Performance & Verification Walkthrough
 
 **Reference Date:** `2027-01-02`
-**Release Baseline:** `v0.14.3` *(clean public history `8f24c14` / `v0.14.3-clean`, live head `3fcdaf9`, companion release [`v0.14.3-iso.1`](https://github.com/alsyundawy/SparkVE-HyperVisor/releases/tag/v0.14.3-iso.1) `15` assets, `build-kernel.yml` run `53262739565`)*
+**Release Baseline:** `v0.14.3` *(clean public history `8f24c14` / `v0.14.3-clean`, live head `3fcdaf9`, companion release [`v0.14.3-iso`](https://github.com/alsyundawy/SparkVE-HyperVisor/releases/tag/v0.14.3-iso) `22` assets, `build-kernel.yml` run `53262739565`)*
 **Target Cluster:** 3-node Debian `13` greenfield UEFI `256/512/512` (`node1`–`node3.example.com`, `QEMU 11.1.4`, `libvirt 12.9.0`, `OpenZFS 2.4.5`, `Ceph 18.2.7`, `Corosync 3.1.9`, `etcd 3.7.5`, `PostgreSQL 17.12` `0001`–`0004` + `pgx/v5 v5.14.1`; Debian `14` `forky` supported in installer/Ansible/CI; live bare-metal kernel **`7.3.11-sparkve-alsyundawy`**, `7.3.11-zabbly+` fallback)
 
 ## 0. `v0.14.0`–`v0.14.3` Highlights & PRR Remediation

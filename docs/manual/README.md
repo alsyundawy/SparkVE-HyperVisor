@@ -1,13 +1,13 @@
 # Buku Manual Administrator SparkVE-HyperVisor (`v0.14.3` — Bagian M)
 
-Panduan operasional ringkas dan berbasis kode aktual (`v0.14.3`, rilis bersih `8f24c14` / `v0.14.3-clean`, companion ISO [`v0.14.3-iso.1`](https://github.com/alsyundawy/SparkVE-HyperVisor/releases/tag/v0.14.3-iso.1) `15` aset, kernel bare-metal `7.3.11-sparkve-alsyundawy` dari `build-kernel.yml` run `53262739565`) untuk mengoperasikan **SparkVE-HyperVisor** pada host Debian 13 (`trixie`, default stabil) dan Debian 14 (`forky`, preview/canary). Seluruh prosedur mengikuti prinsip **zero-simulation / fail-closed**: subsistem atau daemon yang belum tersedia mengembalikan HTTP `503` atau status `unavailable` / `standalone_na` tanpa data sintetis.
+Panduan operasional ringkas dan berbasis kode aktual (`v0.14.3`, rilis bersih `8f24c14` / `v0.14.3-clean`, companion ISO [`v0.14.3-iso`](https://github.com/alsyundawy/SparkVE-HyperVisor/releases/tag/v0.14.3-iso) `22` aset, kernel bare-metal `7.3.11-sparkve-alsyundawy` dari `build-kernel.yml` run `53262739565`) untuk mengoperasikan **SparkVE-HyperVisor** pada host Debian 13 (`trixie`, default stabil) dan Debian 14 (`forky`, preview/canary). Seluruh prosedur mengikuti prinsip **zero-simulation / fail-closed**: subsistem atau daemon yang belum tersedia mengembalikan HTTP `503` atau status `unavailable` / `standalone_na` tanpa data sintetis.
 
 ## Struktur Bab
 
 | Bab | File | Cakupan Utama |
 | --- | --- | --- |
 | 01 | [01-architecture-and-modes.md](01-architecture-and-modes.md) | Arsitektur `sparkved` + `sparkved-helper`, mode `standalone`/`cluster`, DB `0001`–`0004` |
-| 02 | [02-installation-and-iso.md](02-installation-and-iso.md) | Installer Debian 13/14, `.deb`, `build-iso.yml`, `build-kernel.yml` (`7.3.11-sparkve-alsyundawy`, `v0.14.3-iso.1`), ZFS mirror dual-ESP |
+| 02 | [02-installation-and-iso.md](02-installation-and-iso.md) | Installer Debian 13/14, `.deb`, `build-iso.yml`, `build-kernel.yml` (`7.3.11-sparkve-alsyundawy`, `v0.14.3-iso`), ZFS mirror dual-ESP |
 | 03 | [03-first-login-iam-and-mfa.md](03-first-login-iam-and-mfa.md) | First-run setup, CAPTCHA, TOTP, WebAuthn, OIDC/SAML/LDAP, RBAC/ABAC & scope pool |
 | 04 | [04-datacenter-and-cluster-ha.md](04-datacenter-and-cluster-ha.md) | Corosync `knet`/`qnetd`, etcd v3.7, Patroni v4.0, Keepalived, watchdog & `G.6` |
 | 05 | [05-vms-kvm-qemu-and-windows.md](05-vms-kvm-qemu-and-windows.md) | KVM/QEMU/libvirt, Cloud-Init, hotplug QMP, Windows Profiles (`A`–`H`), VFIO/IOMMU |

@@ -1,7 +1,7 @@
 # SparkVE — Current State Repository Audit
 
 **Reference Date:** `2027-01-02`
-**Audited Version:** `0.14.3` *(clean public history `8f24c14` / `v0.14.3-clean`, live head `3fcdaf9`, live greenfield UEFI cluster `node3 → node2 → node1` running `v0.14.3` on custom bare-metal kernel `7.3.11-sparkve-alsyundawy` from `build-kernel.yml` run `53262739565`, companion release [`v0.14.3-iso.1`](https://github.com/alsyundawy/SparkVE-HyperVisor/releases/tag/v0.14.3-iso.1) `15` assets; privilege-separated `sparkved` + `sparkved-helper` `6/6` live executors `18/18` RPCs/node under AppArmor `enforce` + `sparkve-cli` `29` commands / `28` excl. `version`; `290` `.go` / `119` `*_test.go` / `70` pkg dirs; `0001`–`0004` migrations; `110` non-meta `sparkve_*` metrics + `2` meta gauges; `29` runbook-linked alert rules; `42` Grafana entries (`36` panels + `6` rows); `6` CI workflows + `.github/dependabot.yml` `bun`)*
+**Audited Version:** `0.14.3` *(clean public history `8f24c14` / `v0.14.3-clean`, live head `3fcdaf9`, live greenfield UEFI cluster `node3 → node2 → node1` running `v0.14.3` on custom bare-metal kernel `7.3.11-sparkve-alsyundawy` from `build-kernel.yml` run `53262739565`, companion release [`v0.14.3-iso`](https://github.com/alsyundawy/SparkVE-HyperVisor/releases/tag/v0.14.3-iso) `22` assets; privilege-separated `sparkved` + `sparkved-helper` `6/6` live executors `18/18` RPCs/node under AppArmor `enforce` + `sparkve-cli` `29` commands / `28` excl. `version`; `290` `.go` / `119` `*_test.go` / `70` pkg dirs; `0001`–`0004` migrations; `110` non-meta `sparkve_*` metrics + `2` meta gauges; `29` runbook-linked alert rules; `42` Grafana entries (`36` panels + `6` rows); `6` CI workflows + `.github/dependabot.yml` `bun`)*
 **Verification Environment:** Dedicated Debian `13` build/lint VM (`build-vm`, `.env.vm` + `vm-exec.sh`) + automatic SHA-pinned GitHub Actions (`SparkVE CI` w/ keyless Cosign, `MegaLinter v10.2.0`, `CodeQL v4`, plus `build-iso.yml`, `build-kernel.yml`, and `publish-iso-release.yml`).
 
 ## 1. Current Repository Architecture (`v0.14.3`)
@@ -26,7 +26,7 @@
 | `docs/openapi.yaml` | API Contract | OpenAPI `3.1.0` (`version: "0.14.3"`, `138` unique paths / `163` HTTP ops, incl. `swtpm/package` and `locks/force-unlock`) | `VERIFIED` |
 | `docs/SPARKVE_RFC_COMPLIANCE.md` | RFC Standards | RFC 9457 Problem Details, RFC 6585 `Retry-After`, RFC 6455, RFC 5424, RFC 4515 compliance map | `VERIFIED` |
 | `docs/screenshots/` | UI Gallery | `30` fresh `v0.13.0` PNGs (`22` viewports / `175/175` full-tier / `265` checks, `0` errors; `LCP 452 ms`) | `VERIFIED` |
-| `.github/workflows/` | Public CI/CD | Automatic `ci.yml` (dynamic `package.json` version + keyless Cosign `SHA256SUMS.txt.bundle`), `mega-linter.yml`, `codeql.yml`, `build-iso.yml`, `build-kernel.yml` (`53262739565`), draft-first `publish-iso-release.yml` (`v0.14.3-iso.1`), `.github/dependabot.yml` (`bun`) | `VERIFIED` (`0` open CodeQL alerts) |
+| `.github/workflows/` | Public CI/CD | Automatic `ci.yml` (dynamic `package.json` version + keyless Cosign `SHA256SUMS.txt.bundle`), `mega-linter.yml`, `codeql.yml`, `build-iso.yml`, `build-kernel.yml` (`53262739565`), draft-first `publish-iso-release.yml` (`v0.14.3-iso`), `.github/dependabot.yml` (`bun`) | `VERIFIED` (`0` open CodeQL alerts) |
 
 ## 2. Classification Key
 

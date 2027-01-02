@@ -27,7 +27,7 @@
 | API Contract | `docs/openapi.yaml` | OpenAPI `3.1.0` (`138` unique paths / `163` HTTP ops) | Zero duplicate `operationId`; includes `POST /api/backups/swtpm/package` and `POST /api/cluster/locks/force-unlock` |
 | Admin Manual & PRR | `docs/manual/`, `docs/dev/` | `17` manual `.md` (`README.md` + `01`–`16`) + `PRR_SCORECARD_v0.14.3.md` + `ONCALL_ESCALATION_MATRIX.md` + `POSTMORTEM_TEMPLATE.md` | `62` PRR controls tracked honestly (`PASS (Code/VM)`, live `v0.14.3`, `EXTERNAL_GATE`) |
 | UI Gallery | `docs/screenshots/` | `30` PNGs (`v0.14.3` refreshed live via VM Playwright; `INDEX_CACHE_CONTROL=no-store`, `ROTATE_45_COUNT_OVERVIEW=0`, `HARDWARE_NA_BADGE_COUNT=4`, `BUILTIN_BADGE_COUNT=2`, `AUTH_LCP_MS=368`, `OVERFLOW_FAILURES=0`, `BROWSER_ERRORS=0`) | RFC 5737 / RFC 3849-redacted (`sve-node-01`, `203.0.113.10`, `2001:db8::10`) |
-| CI & Security | `.github/workflows/` | `6` SHA-pinned workflows (`ci`, `mega-linter`, `codeql`, `build-iso`, `build-kernel`, `publish-iso-release`) + `.github/dependabot.yml` (`bun`, `gomod`, `github-actions`) | Public OSS standard (`permissions: {}`, `persist-credentials: false`, zero paid tokens); keyless Sigstore `cosign sign-blob` (`SHA256SUMS.txt.bundle`); draft-first immutable ISO release publisher (`v0.14.3-iso.1`, `15` assets) |
+| CI & Security | `.github/workflows/` | `6` SHA-pinned workflows (`ci`, `mega-linter`, `codeql`, `build-iso`, `build-kernel`, `publish-iso-release`) + `.github/dependabot.yml` (`bun`, `gomod`, `github-actions`) | Public OSS standard (`permissions: {}`, `persist-credentials: false`, zero paid tokens); keyless Sigstore `cosign sign-blob` (`SHA256SUMS.txt.bundle`); draft-first immutable ISO release publisher (`v0.14.3-iso`, `22` assets) |
 
 ## 3. Go Package Layout (`backend-go/`)
 

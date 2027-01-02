@@ -1,6 +1,6 @@
 # SparkVE-HyperVisor — Installation Guide (Standalone Single-Node & 3-Node Cluster)
 
-**Release Version:** `v0.14.3` *(companion ISO & kernel release [`v0.14.3-iso.1`](https://github.com/alsyundawy/SparkVE-HyperVisor/releases/tag/v0.14.3-iso.1) `15` assets; prior `v0.14.2` / `v0.14.1` retained)*  
+**Release Version:** `v0.14.3` *(companion ISO & kernel release [`v0.14.3-iso`](https://github.com/alsyundawy/SparkVE-HyperVisor/releases/tag/v0.14.3-iso) `22` assets; prior `v0.14.2` / `v0.14.1` retained)*  
 **Verified Baseline:** Debian `13` (Trixie stable) & Debian `14` (Forky testing) `x86_64` UEFI · Custom **`7.3.11-sparkve-alsyundawy`** (`LSM=lockdown,capability,yama,apparmor`; `7.3.11-zabbly+` optional fallback) · QEMU `11.1.4` · libvirt `12.9.0` · OpenZFS `2.4.5` · Ceph `18.2.7` *(cluster only)* · Corosync `3.1.9` *(cluster only)* · PostgreSQL `17.12` (`0001`–`0004`, optional in standalone) · Go `1.27.5` · Bun `1.5.0` · Node `v26.15.1` LTS · `etcd` `3.7.5` *(cluster only)*  
 **Reference Date:** `2027-01-02`
 
@@ -167,7 +167,7 @@ sudo apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get full-upgrade 
 
 ### 3.2 Install Custom Kernel `7.3.11-sparkve-alsyundawy` & OpenZFS `2.4.5`
 
-Download and verify the matching Debian `13` (`trixie`) kernel and OpenZFS packages from [`v0.14.3-iso.1`](https://github.com/alsyundawy/SparkVE-HyperVisor/releases/tag/v0.14.3-iso.1) (keep stock Debian kernel or `7.3.11-zabbly+` as the GRUB fallback entry):
+Download and verify the matching Debian `13` (`trixie`) kernel and OpenZFS packages from [`v0.14.3-iso`](https://github.com/alsyundawy/SparkVE-HyperVisor/releases/tag/v0.14.3-iso) (also includes `.iso`, high-compression `.iso.tar.xz`, raw `.img` / `.img.xz` for `dd` and BalenaEtcher, `SHA256SUMS.txt`, and Cosign `SHA256SUMS.txt.bundle`; keep stock Debian kernel or `7.3.11-zabbly+` as the GRUB fallback entry):
 
 - `linux-image-7.3.11-sparkve-alsyundawy_7.3.11-trixie1_amd64.deb`
 - `linux-headers-7.3.11-sparkve-alsyundawy_7.3.11-trixie1_amd64.deb`
