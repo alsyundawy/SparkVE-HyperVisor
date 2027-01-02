@@ -26,10 +26,16 @@ export function useEventStream(token: string | null, enabled: boolean): EventStr
   const lastSeqRef = useRef(0);
 
   useEffect(() => {
+    lastSeqRef.current = 0;
     if (!token || !enabled) {
-      setState((prev) => (prev.connected ? { ...prev, connected: false } : prev));
+      setState((prev) =>
+        prev.connected || prev.lastSeq !== 0 || prev.lastEvent !== null
+          ? { connected: false, lastSeq: 0, lastEvent: null }
+          : prev,
+      );
       return;
     }
+    setState({ connected: false, lastSeq: 0, lastEvent: null });
     let cancelled = false;
     let activeController: AbortController | null = null;
     let retryTimer: number | null = null;
@@ -90,6 +96,8 @@ export function useEventStream(token: string | null, enabled: boolean): EventStr
           const { value, done } = await reader.read();
           if (done) break;
           buffer += decoder.decode(value, { stream: true });
+          // Normalize CRLF and lone CR (deferring a trailing CR in case LF arrives in the next chunk).
+          buffer = buffer.replaceAll(/\r\n|\r(?!$)/g, '\n');
           const frames = buffer.split('\n\n');
           buffer = frames.pop() ?? '';
 

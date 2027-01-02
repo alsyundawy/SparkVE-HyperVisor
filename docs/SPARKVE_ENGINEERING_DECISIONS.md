@@ -1,6 +1,6 @@
 # SparkVE — Engineering Decision Records (ADRs)
 
-**Version:** `0.15.0` · **Reference Date:** `2027-01-02`
+**Version:** `0.15.1` · **Reference Date:** `2027-01-03`
 
 ## ADR-001: Zero Dummy Data & Fail-Closed `503` on Missing Hypervisor
 
@@ -28,7 +28,7 @@
 
 ## ADR-006: TypeScript / Go API Contract Convergence
 
-- **Decision (`v0.15.0`):** `docs/openapi.yaml` (OpenAPI `3.1.0`, `version: "0.15.0"`) covers **`139` unique Go API paths / `164` HTTP ops** (adding `POST /api/backups/swtpm/package` and `POST /api/cluster/locks/force-unlock`). `sparkved` wraps its HTTP mux with **Gin `v1.13.0`** (`gzip v1.2.12`, `cors v1.7.13`, `requestid v1.0.12`, `gin.Recovery()`), registers `SPARKVE_CLUSTER_TOKEN` as least-privilege `models.RoleAuditor` (`3fcdaf9`), enforces priority load-shedding (`PriorityLimiter`, `SPARKVE_BULK_MAX_CONCURRENT`, HTTP `503 LOAD_SHED_BULK` + `Retry-After: 2`), and emits **RFC 9457 Problem Details** (`application/problem+json`) plus **RFC 6585 `Retry-After`** headers (see [`SPARKVE_RFC_COMPLIANCE.md`](./SPARKVE_RFC_COMPLIANCE.md)). Both Go `sparkved` and dev-only `server.ts` enforce Bearer auth (`401`/`403`) without `X-SparkVE-Role`, start empty, and return `503` (never `501`) for unwired runtime actions.
+- **Decision (`v0.15.1`):** `docs/openapi.yaml` (OpenAPI `3.1.0`, `version: "0.15.1"`) covers **`143` unique Go API paths / `168` HTTP ops** (including `GET /api/instances/{id}/console/virt-viewer`, `POST /api/auth/login/mfa`, `POST /api/auth/mfa/totp/disable`, `POST /api/auth/webauthn/validate`, `POST /api/secrets/openbao/validate`, `POST /api/backups/swtpm/package`, and `POST /api/cluster/locks/force-unlock`). `sparkved` wraps its HTTP mux with **Gin `v1.13.0`** (`gzip v1.2.12`, `cors v1.7.13`, `requestid v1.0.12`, `gin.Recovery()`), registers `SPARKVE_CLUSTER_TOKEN` as least-privilege `models.RoleAuditor` (`3fcdaf9`), enforces priority load-shedding (`PriorityLimiter`, `SPARKVE_BULK_MAX_CONCURRENT`, HTTP `503 LOAD_SHED_BULK` + `Retry-After: 2`), and emits **RFC 9457 Problem Details** (`application/problem+json`) plus **RFC 6585 `Retry-After`** headers (see [`SPARKVE_RFC_COMPLIANCE.md`](./SPARKVE_RFC_COMPLIANCE.md)). Both Go `sparkved` and dev-only `server.ts` enforce Bearer auth (`401`/`403`) without `X-SparkVE-Role`, start empty, and return `503` (never `501`) for unwired runtime actions.
 
 ## ADR-007: VM Runtime State Reconciliation Model
 
@@ -42,7 +42,7 @@
 
 ## ADR-009: Kernel Baseline, QEMU `vhost-net` Mitigation & Upstream Pins (CLOSED)
 
-- **Decision:** Production Debian `13` Stable (`trixie`) hosts default to Debian `13` Stable security-patched kernel, with Debian `14` (`forky`) supported in installer/Ansible/CI as preview/canary. Live lab `node1`–`node3` run `7.3.11-zabbly+`; companion release [`v0.14.0-kernel.1`](https://github.com/alsyundawy/SparkVE-HyperVisor/releases/tag/v0.14.0-kernel.1) publishes `13` SHA-256 verified Debian 13/14 `7.3.11-sparkve-alsyundawy` + OpenZFS `2.4.5` assets.
+- **Decision:** Production Debian `13` Stable (`trixie`) hosts default to Debian `13` Stable security-patched kernel, with Debian `14` (`forky`) supported in installer/Ansible/CI as preview/canary. Live lab `node1`-`node3` run **`7.3.11-sparkve-alsyundawy`** (`7.3.11-zabbly+` fallback); companion ISO release [`v0.14.3-iso`](https://github.com/alsyundawy/SparkVE-HyperVisor/releases/tag/v0.14.3-iso) publishes `22` SHA-256 verified Debian 13/14 `7.3.11-sparkve-alsyundawy` + OpenZFS `2.4.5` assets (`v0.14.0-kernel.1` retained historically).
 - **QEMU `CVE-2026-137688` Policy:** `sparkved` exposes `SPARKVE_DISABLE_VHOST_NET=true`. After patching host `qemu` (`11.1.4`), perform a **cold stop/start power-cycle** (or live migration) of running guests.
 - **Upstream Verification (`2027-01-01`):** Pins `Go 1.27.5`, `Node 26 LTS`, `Bun 1.5.0`, `pgx/v5 v5.14.1` (`CVE-2026-41889` patched), `go-libvirt`, `gin v1.13.0`, `creack/pty v1.1.25`, `@xterm/xterm 6.0.0`, `@fortawesome/fontawesome-free 7.3.1`, `vite ^8.4.6`, `react ^19.3.1`, `MegaLinter v10.2.0`, `CodeQL v4`, and SHA-pinned GitHub Actions.
 

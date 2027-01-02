@@ -215,7 +215,15 @@ func inspectCTTarStreamBounded(r io.Reader, maxBytes int64) (CTArchiveInfo, erro
 	br := &boundedReader{r: r, remaining: maxBytes}
 	tr := tar.NewReader(br)
 	info := CTArchiveInfo{}
+	type ctLinkEntry struct {
+		cleanName  string
+		linkName   string
+		isHardlink bool
+	}
+	var allNames []string
+	var linkEntries []ctLinkEntry
 	seenMarkers := map[string]bool{}
+	seenSymlinks := map[string]bool{}
 	addMarker := func(m string) {
 		if !seenMarkers[m] {
 			seenMarkers[m] = true
@@ -252,9 +260,25 @@ func inspectCTTarStreamBounded(r io.Reader, maxBytes int64) (CTArchiveInfo, erro
 		}
 		info.Entries++
 
+		switch hdr.Typeflag {
+		case tar.TypeDir, tar.TypeReg, tar.TypeSymlink, tar.TypeLink:
+			// Allowed entry types only.
+		default:
+			return CTArchiveInfo{}, fmt.Errorf("forbidden entry type %d for %q", hdr.Typeflag, cleanName)
+		}
+		allNames = append(allNames, cleanName)
+
 		if hdr.Typeflag == tar.TypeSymlink || hdr.Typeflag == tar.TypeLink {
 			if err := validateTarLinkTarget(cleanName, hdr.Linkname, hdr.Typeflag == tar.TypeLink); err != nil {
 				return CTArchiveInfo{}, fmt.Errorf("unsafe link %q -> %q: %w", cleanName, hdr.Linkname, err)
+			}
+			linkEntries = append(linkEntries, ctLinkEntry{
+				cleanName:  cleanName,
+				linkName:   hdr.Linkname,
+				isHardlink: hdr.Typeflag == tar.TypeLink,
+			})
+			if hdr.Typeflag == tar.TypeSymlink {
+				seenSymlinks[cleanName] = true
 			}
 		}
 
@@ -275,6 +299,30 @@ func inspectCTTarStreamBounded(r io.Reader, maxBytes int64) (CTArchiveInfo, erro
 		}
 	}
 
+	// Second pass: validate every entry parent and link target against the complete symlink map
+	// so reverse-order symlink chains cannot escape the container root on extraction.
+	if len(seenSymlinks) > 0 {
+		nameCounts := make(map[string]int, len(allNames))
+		for _, name := range allNames {
+			if traversesSymlink(path.Dir(name), seenSymlinks) {
+				return CTArchiveInfo{}, fmt.Errorf("entry %q traverses symlink", name)
+			}
+			nameCounts[name]++
+			if seenSymlinks[name] && nameCounts[name] > 1 {
+				return CTArchiveInfo{}, fmt.Errorf("entry %q overwrites symlink", name)
+			}
+		}
+		for _, le := range linkEntries {
+			resolvedTarget, ok := resolveSafeTarLink(le.cleanName, le.linkName, le.isHardlink, seenSymlinks)
+			if !ok {
+				return CTArchiveInfo{}, fmt.Errorf("unsafe link %q -> %q: escapes root or traverses symlink", le.cleanName, le.linkName)
+			}
+			if traversesSymlink(resolvedTarget, seenSymlinks) {
+				return CTArchiveInfo{}, fmt.Errorf("link %q -> %q traverses symlink", le.cleanName, le.linkName)
+			}
+		}
+	}
+
 	return info, nil
 }
 
@@ -292,6 +340,61 @@ func BuildExtractCTCommand(archivePath, destDir string) ([]string, error) {
 		return nil, fmt.Errorf("invalid extraction destination: %w", err)
 	}
 	return []string{"tar", "--no-same-owner", "--numeric-owner", "-xf", cleanArchive, "-C", cleanDest}, nil
+}
+
+func resolveSafeTarLink(entryName, linkTarget string, isHardlink bool, seen map[string]bool) (string, bool) {
+	var stack []string
+	if !isHardlink {
+		baseDir := path.Dir(entryName)
+		if baseDir != "." && baseDir != "" {
+			for _, seg := range strings.Split(baseDir, "/") {
+				if seg != "" && seg != "." {
+					stack = append(stack, seg)
+					if seen[strings.Join(stack, "/")] {
+						return "", false
+					}
+				}
+			}
+		}
+	}
+	for _, seg := range strings.Split(linkTarget, "/") {
+		switch seg {
+		case "", ".":
+			continue
+		case "..":
+			if len(stack) == 0 {
+				return "", false
+			}
+			stack = stack[:len(stack)-1]
+		default:
+			stack = append(stack, seg)
+			if seen[strings.Join(stack, "/")] {
+				return "", false
+			}
+		}
+	}
+	if len(stack) == 0 {
+		return ".", true
+	}
+	return strings.Join(stack, "/"), true
+}
+
+func traversesSymlink(targetPath string, seen map[string]bool) bool {
+	if targetPath == "" || targetPath == "." || len(seen) == 0 {
+		return false
+	}
+	cur := path.Clean(targetPath)
+	for cur != "." && cur != "/" && cur != "" {
+		if seen[cur] {
+			return true
+		}
+		next := path.Dir(cur)
+		if next == cur {
+			break
+		}
+		cur = next
+	}
+	return false
 }
 
 func validateTarLinkTarget(entryName, linkTarget string, isHardlink bool) error {

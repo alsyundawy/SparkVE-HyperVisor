@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowRight,
   Check,
@@ -97,17 +97,33 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
   const [captchaError, setCaptchaError] = useState('');
   const [lockoutUntilMs, setLockoutUntilMs] = useState<number | null>(null);
   const [lockoutRemainingSec, setLockoutRemainingSec] = useState(0);
+  const [lockoutReason, setLockoutReason] = useState<'captcha' | 'rate-limit'>('captcha');
   const [mfaChallengeToken, setMfaChallengeToken] = useState('');
   const [mfaCode, setMfaCode] = useState('');
   const [mfaExpiresInSec, setMfaExpiresInSec] = useState(90);
+  const captchaSeqRef = useRef(0);
+  const captchaAbortRef = useRef<AbortController | null>(null);
 
   const loadCaptcha = useCallback(async (signal?: AbortSignal) => {
+    const seq = ++captchaSeqRef.current;
+    captchaAbortRef.current?.abort();
+    const controller = new AbortController();
+    captchaAbortRef.current = controller;
+    if (signal) {
+      if (signal.aborted) {
+        controller.abort();
+        return;
+      }
+      signal.addEventListener('abort', () => controller.abort(), { once: true });
+    }
     setCaptchaLoading(true);
     setCaptchaError('');
     setCaptchaAnswer('');
     try {
-      const res = await fetch('/api/auth/captcha', { method: 'GET', cache: 'no-store', signal });
+      const res = await fetch('/api/auth/captcha', { method: 'GET', cache: 'no-store', signal: controller.signal });
+      if (captchaSeqRef.current !== seq) return;
       const body: unknown = await res.json().catch(() => null);
+      if (captchaSeqRef.current !== seq) return;
       if (!res.ok) {
         const errObj = typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : null;
         if (res.status === 429) {
@@ -134,11 +150,11 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
       if (!parsed) throw new Error('Server returned an invalid CAPTCHA challenge.');
       setCaptcha(parsed);
     } catch (err) {
-      if (err instanceof DOMException && err.name === 'AbortError') return;
+      if (captchaSeqRef.current !== seq || (err instanceof DOMException && err.name === 'AbortError')) return;
       setCaptcha(null);
       setCaptchaError(err instanceof Error ? err.message : 'Unable to load verification code.');
     } finally {
-      if (!signal?.aborted) setCaptchaLoading(false);
+      if (captchaSeqRef.current === seq && !controller.signal.aborted) setCaptchaLoading(false);
     }
   }, []);
 
@@ -157,7 +173,10 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
     const tick = () => {
       const rem = Math.max(0, Math.ceil((lockoutUntilMs - Date.now()) / 1000));
       setLockoutRemainingSec(rem);
-      if (rem <= 0) setLockoutUntilMs(null);
+      if (rem <= 0) {
+        setLockoutUntilMs(null);
+        setLockoutReason('captcha');
+      }
     };
     tick();
     const timer = window.setInterval(tick, 1000);
@@ -166,6 +185,14 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
 
   const isLockedOut = !isSetup && lockoutRemainingSec > 0;
   const isMfaStep = !isSetup && mfaChallengeToken.length > 0;
+
+  useEffect(() => {
+    if (!isMfaStep) return;
+    const timer = window.setInterval(() => {
+      setMfaExpiresInSec((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [isMfaStep]);
   const expectedLength = captcha?.length ?? 6;
   const captchaDataUri = captcha
     ? captcha.image ?? (captcha.svg ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(captcha.svg)}` : '')
@@ -200,10 +227,28 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
           detail?: unknown;
           title?: unknown;
           code?: unknown;
+          retryAfterSeconds?: unknown;
+          retryAfterSec?: unknown;
           token?: unknown;
           user?: unknown;
         };
         if (!res.ok) {
+          if (res.status === 429) {
+            const headerRetry = Number.parseInt(res.headers.get('Retry-After') ?? '', 10);
+            const rawRetry =
+              typeof body.retryAfterSeconds === 'number' && Number.isFinite(body.retryAfterSeconds)
+                ? body.retryAfterSeconds
+                : body.retryAfterSec;
+            const bodyRetry = typeof rawRetry === 'number' && Number.isFinite(rawRetry) ? Math.ceil(rawRetry) : NaN;
+            const retrySec = Number.isFinite(bodyRetry) && bodyRetry > 0
+              ? bodyRetry
+              : Number.isFinite(headerRetry) && headerRetry > 0
+                ? headerRetry
+                : 60;
+            setLockoutReason('rate-limit');
+            setLockoutUntilMs(Date.now() + retrySec * 1000);
+            setLockoutRemainingSec(retrySec);
+          }
           const msg =
             (typeof body.error === 'string' && body.error) ||
             (typeof body.detail === 'string' && body.detail) ||
@@ -231,7 +276,11 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
       return;
     }
     if (isLockedOut) {
-      setError(`Locked: ${formatLockCountdown(lockoutRemainingSec)} remaining after 10 invalid attempts.`);
+      setError(
+        lockoutReason === 'captcha'
+          ? `Locked: ${formatLockCountdown(lockoutRemainingSec)} remaining after 10 invalid attempts.`
+          : `Rate limited: ${formatLockCountdown(lockoutRemainingSec)} remaining. Please wait before retrying.`,
+      );
       return;
     }
     if (isSetup) {
@@ -242,7 +291,7 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
       if (!email.trim() || !password) return setError('Email/username and password are required.');
       if (!captcha) return setError(`Refresh and load the ${expectedLength}-character verification code first.`);
       if (captchaAnswer.trim().length !== expectedLength) {
-        return setError(`Enter the full ${expectedLength}-char case-sensitive code (A-Z, a-z, 0-9).`);
+        return setError(`Enter the full ${expectedLength}-char case-sensitive code (ADEHMRT, bfgnpy, 23478).`);
       }
     }
 
@@ -288,6 +337,7 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
               : body.code === 'CAPTCHA_LOCKED'
                 ? 900
                 : 60;
+          setLockoutReason(body.code === 'CAPTCHA_LOCKED' ? 'captcha' : 'rate-limit');
           setLockoutUntilMs(Date.now() + retrySec * 1000);
           setLockoutRemainingSec(retrySec);
         }
@@ -298,6 +348,7 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
           `Authentication failed (${res.status})`;
         const errMsg =
           res.status === 400 &&
+          !/attempts?\s+remaining/i.test(baseMsg) &&
           typeof body.attemptsRemaining === 'number' &&
           Number.isFinite(body.attemptsRemaining) &&
           body.attemptsRemaining >= 0
@@ -319,6 +370,7 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
       if (!isSetup) saveRememberedEmail(email, rememberEmail);
       setLockoutUntilMs(null);
       setLockoutRemainingSec(0);
+      setLockoutReason('captcha');
       onAuthenticated(body.token, body.user as AuthUser);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to authenticate.');
@@ -365,7 +417,9 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
                 {isSetup
                   ? 'Create the one-time SuperAdmin account for this host.'
                   : isMfaStep
-                    ? `Enter your 6-digit TOTP or recovery code (expires in ~${mfaExpiresInSec}s).`
+                    ? mfaExpiresInSec > 0
+                      ? `Enter your 6-digit TOTP or recovery code (expires in ~${mfaExpiresInSec}s).`
+                      : 'Verification code expired — return to sign-in.'
                     : 'Sign in to access your virtualization control plane.'}
               </p>
               <span aria-hidden="true" className="mt-2.5 w-1.5 h-1.5 rounded-full bg-indigo-300/70" />
@@ -374,13 +428,15 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
             <form onSubmit={handleSubmit} className="mt-3 space-y-2.5">
               {isLockedOut && (
                 <div
-                  role="alert"
+                  role="status"
                   aria-live="polite"
                   className="px-3 py-2 rounded-lg border border-amber-400/50 bg-amber-950/50 text-xs font-mono text-amber-200 flex items-center gap-2 break-words"
                 >
                   <Clock className="w-4 h-4 text-amber-400 shrink-0" aria-hidden="true" />
                   <span className="tabular-nums">
-                    Locked: {formatLockCountdown(lockoutRemainingSec)} remaining after 10 invalid attempts
+                    {lockoutReason === 'captcha'
+                      ? `Locked: ${formatLockCountdown(lockoutRemainingSec)} remaining after 10 invalid attempts`
+                      : `Rate limited: ${formatLockCountdown(lockoutRemainingSec)} remaining before next attempt`}
                   </span>
                 </div>
               )}
@@ -422,7 +478,7 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
                         value={mfaCode}
                         onChange={(e) => setMfaCode(e.target.value.replaceAll(/\s+/g, '').slice(0, 32))}
                         placeholder="123456 or recovery code"
-                        className="w-full min-w-0 pl-9 pr-3 py-2 text-sm font-mono tracking-[0.2em] rounded-lg border border-slate-600/60 bg-[#080e1d]/90 text-white placeholder:tracking-normal placeholder:font-sans placeholder:text-xs placeholder:text-slate-400/70 focus:outline-none focus-visible:border-cyan-400/80 focus-visible:ring-2 focus-visible:ring-blue-500/30"
+                        className="w-full min-w-0 pl-9 pr-3 py-2 text-sm font-mono tracking-[0.2em] rounded-lg border border-slate-600/60 bg-[#080e1d]/90 text-white placeholder:tracking-normal placeholder:font-sans placeholder:text-xs placeholder:text-slate-400 focus:outline-none focus-visible:border-cyan-400/80 focus-visible:ring-2 focus-visible:ring-blue-500/30"
                       />
                     </div>
                   </div>
@@ -451,7 +507,7 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
                       value={name}
                       onChange={(e) => setName(e.target.value)}
                       placeholder="Cluster Operator"
-                      className="w-full min-w-0 pl-9 pr-3 py-2 text-sm rounded-lg border border-slate-600/60 bg-[#080e1d]/90 text-white placeholder:text-slate-400/70 focus:outline-none focus-visible:border-cyan-400/80 focus-visible:ring-2 focus-visible:ring-blue-500/30"
+                      className="w-full min-w-0 pl-9 pr-3 py-2 text-sm rounded-lg border border-slate-600/60 bg-[#080e1d]/90 text-white placeholder:text-slate-400 focus:outline-none focus-visible:border-cyan-400/80 focus-visible:ring-2 focus-visible:ring-blue-500/30"
                     />
                   </div>
                 </div>
@@ -472,7 +528,7 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="admin@sparkve.local"
-                    className="w-full min-w-0 pl-9 pr-3 py-2 text-sm rounded-lg border border-slate-600/60 bg-[#080e1d]/90 text-white placeholder:text-slate-400/70 focus:outline-none focus-visible:border-cyan-400/80 focus-visible:ring-2 focus-visible:ring-blue-500/30"
+                    className="w-full min-w-0 pl-9 pr-3 py-2 text-sm rounded-lg border border-slate-600/60 bg-[#080e1d]/90 text-white placeholder:text-slate-400 focus:outline-none focus-visible:border-cyan-400/80 focus-visible:ring-2 focus-visible:ring-blue-500/30"
                   />
                 </div>
               </div>
@@ -493,7 +549,7 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder={isSetup ? 'Choose a strong password' : 'Enter your password'}
-                    className="w-full min-w-0 pl-9 pr-11 py-2 text-sm rounded-lg border border-slate-600/60 bg-[#080e1d]/90 text-white placeholder:text-slate-400/70 focus:outline-none focus-visible:border-cyan-400/80 focus-visible:ring-2 focus-visible:ring-blue-500/30"
+                    className="w-full min-w-0 pl-9 pr-11 py-2 text-sm rounded-lg border border-slate-600/60 bg-[#080e1d]/90 text-white placeholder:text-slate-400 focus:outline-none focus-visible:border-cyan-400/80 focus-visible:ring-2 focus-visible:ring-blue-500/30"
                   />
                   <button
                     type="button"
@@ -522,7 +578,7 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
                       placeholder="Re-enter password"
-                      className="w-full min-w-0 pl-9 pr-3 py-2 text-sm rounded-lg border border-slate-600/60 bg-[#080e1d]/90 text-white placeholder:text-slate-400/70 focus:outline-none focus-visible:border-cyan-400/80 focus-visible:ring-2 focus-visible:ring-blue-500/30"
+                      className="w-full min-w-0 pl-9 pr-3 py-2 text-sm rounded-lg border border-slate-600/60 bg-[#080e1d]/90 text-white placeholder:text-slate-400 focus:outline-none focus-visible:border-cyan-400/80 focus-visible:ring-2 focus-visible:ring-blue-500/30"
                     />
                   </div>
                 </div>
@@ -535,7 +591,7 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
                       {captchaDataUri ? (
                         <img
                           src={captchaDataUri}
-                          alt="6-char case-sensitive code (A-Z, a-z, 0-9)"
+                          alt="6-char case-sensitive code (ADEHMRT, bfgnpy, 23478)"
                           width={280}
                           height={56}
                           className="w-full h-full object-contain select-none"
@@ -570,11 +626,11 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
                       spellCheck={false}
                       required
                       disabled={isLockedOut}
-                      aria-label="6-char case-sensitive code (A-Z, a-z, 0-9)"
+                      aria-label="6-char case-sensitive code (ADEHMRT, bfgnpy, 23478)"
                       value={captchaAnswer}
                       onChange={(e) => setCaptchaAnswer(e.target.value.replaceAll(/[^A-Za-z0-9]/g, '').slice(0, expectedLength))}
                       placeholder="Enter 6-char code (case-sensitive)"
-                      className="w-full min-w-0 pl-9 pr-3 py-1.5 text-sm font-mono tracking-[0.18em] rounded-lg border border-slate-600/60 bg-[#080e1d]/90 text-white placeholder:tracking-normal placeholder:font-sans placeholder:text-xs placeholder:text-slate-400/70 focus:outline-none focus-visible:border-cyan-400/80 focus-visible:ring-2 focus-visible:ring-blue-500/30 disabled:opacity-50"
+                      className="w-full min-w-0 pl-9 pr-3 py-1.5 text-sm font-mono tracking-[0.18em] rounded-lg border border-slate-600/60 bg-[#080e1d]/90 text-white placeholder:tracking-normal placeholder:font-sans placeholder:text-xs placeholder:text-slate-400 focus:outline-none focus-visible:border-cyan-400/80 focus-visible:ring-2 focus-visible:ring-blue-500/30 disabled:opacity-50"
                     />
                   </div>
 
@@ -614,7 +670,7 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
 
               <button
                 type="submit"
-                disabled={submitting || isLockedOut || (!isSetup && !isMfaStep && (captchaLoading || !captcha))}
+                disabled={submitting || isLockedOut || (isMfaStep && mfaExpiresInSec <= 0) || (!isSetup && !isMfaStep && (captchaLoading || !captcha))}
                 className="w-full h-10 px-4 text-sm font-semibold rounded-lg bg-gradient-to-r from-blue-600 via-indigo-600 to-cyan-500 hover:from-blue-500 hover:via-indigo-500 hover:to-cyan-400 text-white shadow-[0_10px_28px_-12px_rgba(37,99,235,0.9)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 disabled:opacity-50 transition-all inline-flex items-center justify-center gap-2 cursor-pointer"
               >
                 <span>
@@ -637,7 +693,7 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
             </form>
 
             {helpPanel !== 'none' && (
-              <div className="mt-4 rounded-xl border border-indigo-400/25 bg-[#080f1f]/95 p-3 text-[11px] text-slate-300 space-y-2">
+              <div id="auth-help-panel" className="mt-4 rounded-xl border border-indigo-400/25 bg-[#080f1f]/95 p-3 text-[11px] text-slate-300 space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 font-semibold text-cyan-200">
                     {helpPanel === 'forgot' ? <Terminal className="w-3.5 h-3.5" aria-hidden="true" /> : <HelpCircle className="w-3.5 h-3.5" aria-hidden="true" />}
@@ -647,7 +703,7 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
                     type="button"
                     onClick={() => setHelpPanel('none')}
                     aria-label="Close recovery guide"
-                    className="p-0.5 text-slate-400 hover:text-white cursor-pointer"
+                    className="min-w-6 min-h-6 p-1.5 inline-flex items-center justify-center rounded text-slate-400 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/50 cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -672,6 +728,8 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
             <div className="mt-3 pt-2.5 border-t border-slate-700/50 grid grid-cols-2 items-center text-xs text-slate-300/85">
               <button
                 type="button"
+                aria-expanded={helpPanel === 'forgot'}
+                aria-controls={helpPanel === 'forgot' ? 'auth-help-panel' : undefined}
                 onClick={() => setHelpPanel((p) => (p === 'forgot' ? 'none' : 'forgot'))}
                 className="py-1 text-center border-r border-slate-700/60 hover:text-cyan-200 transition-colors cursor-pointer"
               >
@@ -679,6 +737,8 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
               </button>
               <button
                 type="button"
+                aria-expanded={helpPanel === 'support'}
+                aria-controls={helpPanel === 'support' ? 'auth-help-panel' : undefined}
                 onClick={() => setHelpPanel((p) => (p === 'support' ? 'none' : 'support'))}
                 className="py-1 text-center hover:text-cyan-200 transition-colors cursor-pointer"
               >

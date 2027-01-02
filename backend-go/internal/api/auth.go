@@ -30,6 +30,7 @@ import (
 	"github.com/sparkve/sparkved/internal/models"
 	"github.com/sparkve/sparkved/internal/pki"
 	"github.com/sparkve/sparkved/internal/rbac"
+	"github.com/sparkve/sparkved/internal/totp"
 )
 
 const (
@@ -103,24 +104,34 @@ func (l *LoginRateLimiter) pruneLocked(now time.Time) {
 		}
 	}
 	for len(l.attempts) > l.maxKeys {
-		var oldestKey string
-		var oldestTime time.Time
+		var evictKey string
+		var evictLocked bool
+		var evictCount int
+		var evictTime time.Time
 		first := true
 		for k, list := range l.attempts {
+			count := len(list)
+			locked := count >= l.maxAttempts
 			var t time.Time
-			if len(list) > 0 {
+			if count > 0 {
 				t = list[0]
 			}
-			if first || t.Before(oldestTime) || (t.Equal(oldestTime) && k < oldestKey) {
-				oldestKey = k
-				oldestTime = t
+			prefer := first ||
+				(!locked && evictLocked) ||
+				(locked == evictLocked && count < evictCount) ||
+				(locked == evictLocked && count == evictCount && (t.Before(evictTime) || (t.Equal(evictTime) && k < evictKey)))
+			if prefer {
+				evictKey = k
+				evictLocked = locked
+				evictCount = count
+				evictTime = t
 				first = false
 			}
 		}
 		if first {
 			break
 		}
-		delete(l.attempts, oldestKey)
+		delete(l.attempts, evictKey)
 	}
 }
 
@@ -286,12 +297,12 @@ func (s *Store) SeedDevDefaultAdmin() bool {
 	if envAdminPassword() != "" {
 		return false
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.integrityError != "" {
-		return false
-	}
-	if len(s.users) > 0 {
+	s.mu.RLock()
+	locked := s.integrityError != ""
+	userCount := len(s.users)
+	dbc := s.dbClient
+	s.mu.RUnlock()
+	if locked || userCount > 0 {
 		return false
 	}
 	const devEmail = "admin@sparkve.local"
@@ -314,9 +325,33 @@ func (s *Store) SeedDevDefaultAdmin() bool {
 		PasswordSaltHex: saltHex,
 		PasswordHashHex: hashHex,
 	}
+	if dbc != nil {
+		pgCtx, pgCancel := context.WithTimeout(context.Background(), criticalPGSyncTimeout)
+		inserted, dbErr := dbc.UpsertUserIfAbsent(pgCtx, defaultUser)
+		pgCancel()
+		if dbErr != nil {
+			log.Printf("WARNING: default SuperAdmin insert into PostgreSQL failed: %v", dbErr)
+			return false
+		}
+		if !inserted {
+			log.Println("INFO: PostgreSQL already contains user accounts; skipping default SuperAdmin seed")
+			return false
+		}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.integrityError != "" || len(s.users) > 0 {
+			return false
+		}
+		s.users = append(s.users, defaultUser)
+		return true
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.integrityError != "" || len(s.users) > 0 {
+		return false
+	}
 	s.users = append(s.users, defaultUser)
 	s.persistLocked()
-	s.enqueuePGLocked(pgWriteOp{kind: pgOpUpsertUser, user: defaultUser})
 	return true
 }
 
@@ -427,8 +462,12 @@ func clientKey(r *http.Request) string {
 	if hasRemoteIP {
 		trusted := parseTrustedProxies(os.Getenv("SPARKVE_TRUSTED_PROXIES"))
 		if isTrustedProxy(remoteIP, trusted) {
-			if xffIP, ok := extractRightmostUntrustedXFF(r.Header.Values("X-Forwarded-For"), trusted); ok {
-				return xffIP.String()
+			xffValues := r.Header.Values("X-Forwarded-For")
+			if len(xffValues) > 0 {
+				if xffIP, ok := extractRightmostUntrustedXFF(xffValues, trusted); ok {
+					return xffIP.String()
+				}
+				return remoteIP.String()
 			}
 			if realIP, ok := parseStrictIP(r.Header.Get("X-Real-IP")); ok && !isTrustedProxy(realIP, trusted) {
 				return realIP.String()
@@ -839,7 +878,19 @@ func (s *Store) resolvePrincipal(authHeader string) (tokenPrincipal, string, boo
 	return tokenPrincipal{}, "", false
 }
 
+const (
+	envSuperAdminID         = "env-superadmin"
+	maxMFAChallengeFailures = 3
+)
+
+func isEnvSuperAdmin(p tokenPrincipal) bool {
+	return (p.User != nil && p.User.ID == envSuperAdminID) || p.Actor == envSuperAdminID
+}
+
 func mfaAccountKey(p tokenPrincipal) (string, bool) {
+	if isEnvSuperAdmin(p) {
+		return "", false
+	}
 	if p.User != nil {
 		if strings.HasPrefix(p.User.ID, "tok:") {
 			return "", false
@@ -858,6 +909,20 @@ func (s *Store) touchAPIToken(id string, now time.Time) {
 	s.apiTokenTouchMu.Lock()
 	if s.apiTokenLastTouch == nil {
 		s.apiTokenLastTouch = make(map[string]time.Time)
+	}
+	if len(s.apiTokenLastTouch) >= 512 {
+		cutoff := now.Add(-5 * time.Minute)
+		for k, ts := range s.apiTokenLastTouch {
+			if ts.Before(cutoff) {
+				delete(s.apiTokenLastTouch, k)
+			}
+		}
+		for len(s.apiTokenLastTouch) >= 4096 {
+			for k := range s.apiTokenLastTouch {
+				delete(s.apiTokenLastTouch, k)
+				break
+			}
+		}
 	}
 	prev := s.apiTokenLastTouch[id]
 	if !prev.IsZero() && now.Sub(prev) < 30*time.Second {
@@ -882,6 +947,7 @@ func (s *Store) touchAPIToken(id string, now time.Time) {
 type mfaChallenge struct {
 	UserID    string
 	ExpiresAt time.Time
+	Failures  int
 }
 
 type authChallengeStore struct {
@@ -912,23 +978,52 @@ func (c *authChallengeStore) issue(userID string, now time.Time, ttl time.Durati
 	return raw, nil
 }
 
-func (c *authChallengeStore) consume(raw string, now time.Time) (string, bool) {
+func (c *authChallengeStore) reserveAttempt(raw string, now time.Time) (string, string, bool) {
 	raw = strings.TrimSpace(raw)
 	if len(raw) < 16 || len(raw) > 512 {
-		return "", false
+		return "", "", false
 	}
 	hash := hashTokenRaw(raw)
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	ch, ok := c.items[hash]
 	if !ok {
-		return "", false
+		return "", "", false
+	}
+	if !ch.ExpiresAt.After(now) || ch.Failures >= maxMFAChallengeFailures {
+		delete(c.items, hash)
+		return "", "", false
+	}
+	// Reserve this attempt slot atomically before running VerifyActive so concurrent requests
+	// cannot exceed maxMFAChallengeFailures or burn extra recovery codes after exhaustion.
+	ch.Failures++
+	c.items[hash] = ch
+	return ch.UserID, hash, true
+}
+
+func (c *authChallengeStore) finalizeFailure(hash string) (int, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	ch, ok := c.items[hash]
+	if !ok {
+		return 0, true
+	}
+	if ch.Failures >= maxMFAChallengeFailures {
+		delete(c.items, hash)
+		return 0, true
+	}
+	return maxMFAChallengeFailures - ch.Failures, false
+}
+
+func (c *authChallengeStore) complete(hash string, now time.Time) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	ch, ok := c.items[hash]
+	if !ok {
+		return false
 	}
 	delete(c.items, hash)
-	if !ch.ExpiresAt.After(now) {
-		return "", false
-	}
-	return ch.UserID, true
+	return ch.ExpiresAt.After(now)
 }
 
 func hasTokenScope(scopes []string, want string) bool {
@@ -1174,7 +1269,7 @@ func (s *Store) registerAuthRoutes(mux *http.ServeMux) {
 				return
 			}
 			exp := now.Add(sessionTTL)
-			user := models.AuthUser{ID: "env-superadmin", Name: "Environment SuperAdmin", Email: "admin@sparkve.local", Role: models.RoleSuperAdmin, Realm: "env-bootstrap"}
+			user := models.AuthUser{ID: envSuperAdminID, Name: "Environment SuperAdmin", Email: "admin@sparkve.local", Role: models.RoleSuperAdmin, Realm: "env-bootstrap"}
 			s.pruneEnvSessionsLocked(now)
 			s.envSessions[tokHash] = envSession{User: user, ExpiresAt: exp}
 			s.recordAuditLocked(user.Email, user.Role, "auth:login", user.ID, host, "success", "Authenticated via environment admin credential")
@@ -1314,7 +1409,14 @@ func (s *Store) registerAuthRoutes(mux *http.ServeMux) {
 			writeProblem(w, r, http.StatusBadRequest, "INVALID_JSON", "Invalid JSON payload.")
 			return
 		}
-		userID, ok := s.authChallenges.consume(req.ChallengeToken, rlNow)
+		s.mu.RLock()
+		preIntegrityErr := s.integrityError
+		s.mu.RUnlock()
+		if preIntegrityErr != "" {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "State store integrity check failed; sign-in is locked.", "code": "STATE_STORE_LOCKED"})
+			return
+		}
+		userID, chHash, ok := s.authChallenges.reserveAttempt(req.ChallengeToken, rlNow)
 		if !ok {
 			s.totpLimiter.RecordFailure(rlKey, rlNow)
 			writeProblem(w, r, http.StatusUnauthorized, "INVALID_MFA_CHALLENGE", "Invalid or expired MFA challenge.")
@@ -1322,11 +1424,16 @@ func (s *Store) registerAuthRoutes(mux *http.ServeMux) {
 		}
 		if !s.totpStore.VerifyActive(userID, req.Code, rlNow) {
 			s.totpLimiter.RecordFailure(rlKey, rlNow)
+			s.authChallenges.finalizeFailure(chHash)
 			writeProblem(w, r, http.StatusUnauthorized, "INVALID_TOTP_CODE", "Invalid TOTP or recovery code.")
 			return
 		}
+		if !s.authChallenges.complete(chHash, rlNow) {
+			s.totpLimiter.RecordFailure(rlKey, rlNow)
+			writeProblem(w, r, http.StatusUnauthorized, "INVALID_MFA_CHALLENGE", "Invalid or expired MFA challenge.")
+			return
+		}
 		s.mu.RLock()
-		storeIntegrityErr := s.integrityError
 		var matched *models.StoredUser
 		for i := range s.users {
 			if s.users[i].ID == userID && s.users[i].Status == "active" {
@@ -1336,15 +1443,12 @@ func (s *Store) registerAuthRoutes(mux *http.ServeMux) {
 			}
 		}
 		s.mu.RUnlock()
-		if storeIntegrityErr != "" {
-			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "State store integrity check failed; sign-in is locked.", "code": "STATE_STORE_LOCKED"})
-			return
-		}
 		if matched == nil {
 			writeProblem(w, r, http.StatusUnauthorized, "ACCOUNT_UNAVAILABLE", "User account no longer active.")
 			return
 		}
 		s.totpLimiter.Clear(rlKey)
+		s.limiter.Clear("login:" + clientKey(r))
 		rawTok, tokHash, _, err := generateOpaqueToken("svs")
 		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Unable to issue session token."})
@@ -1564,7 +1668,10 @@ func (s *Store) registerAuthRoutes(mux *http.ServeMux) {
 			return
 		}
 
-		_ = s.totpStore.Disable(id)
+		if err := s.totpStore.Disable(id); err != nil && !errors.Is(err, totp.ErrNotEnrolled) {
+			// #nosec G706 -- id matches an existing store.users entry and is quoted with %q.
+			log.Printf("WARNING: failed to disable TOTP enrollment for deleted user %q: %v", id, err)
+		}
 		s.mu.Lock()
 		s.recordAuditLocked(p.Actor, p.Role, "rbac:user-delete", target.Email, host, "success", "Removed local user")
 		s.mu.Unlock()

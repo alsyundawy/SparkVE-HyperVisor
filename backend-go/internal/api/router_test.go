@@ -41,8 +41,8 @@ func TestHealthAndStrictBearerAuth(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected 200 for health, got %d", rec.Code)
 	}
-	if !bytes.Contains(rec.Body.Bytes(), []byte(`"version":"0.15.0"`)) {
-		t.Fatalf("expected health version 0.15.0, got %s", rec.Body.String())
+	if !bytes.Contains(rec.Body.Bytes(), []byte(`"version":"0.15.1"`)) {
+		t.Fatalf("expected health version 0.15.1, got %s", rec.Body.String())
 	}
 	if bytes.Contains(rec.Body.Bytes(), []byte(`"endpoints"`)) || bytes.Contains(rec.Body.Bytes(), []byte(`"unhealthy"`)) {
 		t.Fatalf("public /api/health must not expose internal etcd endpoints: %s", rec.Body.String())
@@ -763,7 +763,7 @@ func TestObservabilityDRSAndHAAdmissionRoutes(t *testing.T) {
 		if rec.Code != http.StatusOK {
 			t.Fatalf("expected 200 for %s, got %d: %s", path, rec.Code, rec.Body.String())
 		}
-		if path == "/api/metrics" && !bytes.Contains(rec.Body.Bytes(), []byte("sparkve_build_info{version=\"0.15.0\"")) {
+		if path == "/api/metrics" && !bytes.Contains(rec.Body.Bytes(), []byte("sparkve_build_info{version=\"0.15.1\"")) {
 			t.Fatalf("expected Prometheus build info metric, got %s", rec.Body.String())
 		}
 		if path == "/api/cluster/drs/recommendations" && !bytes.Contains(rec.Body.Bytes(), []byte(`"mode":"advisory"`)) {

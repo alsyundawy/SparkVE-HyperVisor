@@ -26,7 +26,6 @@ CORE_PACKAGES=(
   vlan
   curl
   jq
-  postgresql-17
   nginx
   certbot
   zfsutils-linux
@@ -148,8 +147,14 @@ install_packages() {
     packages+=("${CLUSTER_PACKAGES[@]}")
   fi
 
+  local pg_pkg="postgresql"
   if [[ "$OFFLINE" -eq 1 ]]; then
-    log "Offline mode enabled; skipping apt-get update"
+    if dpkg-query -W -f="\${Status}" postgresql-17 2> /dev/null | grep -q 'install ok installed' \
+      || (command -v apt-cache > /dev/null 2>&1 && apt-cache show postgresql-17 > /dev/null 2>&1); then
+      pg_pkg="postgresql-17"
+    fi
+    packages+=("$pg_pkg")
+    log "Offline mode enabled; skipping apt-get update (selected ${pg_pkg})"
     local -a missing=()
     local pkg
     for pkg in "${packages[@]}"; do
@@ -166,6 +171,14 @@ install_packages() {
   fi
 
   run_cmd apt-get update -qq
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    packages+=("postgresql-17")
+    log "DRY-RUN: selects postgresql-17 when available, otherwise postgresql"
+  elif command -v apt-cache > /dev/null 2>&1 && apt-cache show postgresql-17 > /dev/null 2>&1; then
+    packages+=("postgresql-17")
+  else
+    packages+=("postgresql")
+  fi
   run_cmd env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${packages[@]}"
 }
 
@@ -312,7 +325,7 @@ if [[ "$DRY_RUN" -eq 0 ]]; then
   [[ -r /etc/os-release ]] || die "/etc/os-release missing"
   # shellcheck disable=SC1091
   . /etc/os-release
-  [[ "${ID:-}" == "debian" && ("${VERSION_ID:-}" == 13* || "${VERSION_ID:-}" == 14*) ]] || die "Expected Debian 13 (trixie) or Debian 14 (forky), found ${PRETTY_NAME:-unknown}"
+  [[ "${ID:-}" == "debian" && ("${VERSION_ID:-}" == 13* || "${VERSION_ID:-}" == 14* || "${VERSION_CODENAME:-}" == "trixie" || "${VERSION_CODENAME:-}" == "forky") ]] || die "Expected Debian 13 (trixie) or Debian 14 (forky), found ${PRETTY_NAME:-unknown}"
 fi
 
 if [[ -z "$HELPER_BIN" && -n "$SPARKVED_BIN" && -f "$(dirname -- "$SPARKVED_BIN")/sparkved-helper" ]]; then

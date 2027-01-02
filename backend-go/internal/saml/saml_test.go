@@ -21,4 +21,17 @@ func TestBuildAndValidateSAML(t *testing.T) {
 	if _, err := ParseAndValidateResponse([]byte(xxe), "https://idp.example.com", "https://sparkve.example.com", reqID, now); err == nil {
 		t.Fatal("expected XXE rejection")
 	}
+	badPayloads := [][]byte{
+		[]byte(`<!NOTATION n SYSTEM "file:///x">` + resp),
+		[]byte(`<!ATTLIST Response foo CDATA #IMPLIED>` + resp),
+		[]byte(`<!ELEMENT Response ANY>` + resp),
+		[]byte(`<?xml-stylesheet type="text/xsl" href="http://evil/x.xsl"?>` + resp),
+		[]byte(resp + "\x00"),
+		{0xFF, 0xFE, '<', 0x00, 'R', 0x00},
+	}
+	for i, bad := range badPayloads {
+		if _, err := ParseAndValidateResponse(bad, "https://idp.example.com", "https://sparkve.example.com", reqID, now); err == nil {
+			t.Fatalf("expected strict XML rejection for sample %d", i)
+		}
+	}
 }

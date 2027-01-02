@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sparkve/sparkved/internal/helperproto"
 )
@@ -304,5 +305,28 @@ func TestKSMSetBoundsAndBackupBrowseConfinement(t *testing.T) {
 	})
 	if resp.OK || resp.Code != "APPLY_DISABLED" {
 		t.Fatalf("expected APPLY_DISABLED fail-closed response, got %+v", resp)
+	}
+}
+
+func TestMethodTimeout(t *testing.T) {
+	cases := []struct {
+		method helperproto.Method
+		want   time.Duration
+	}{
+		{helperproto.MethodSmartProbe, 15 * time.Second},
+		{helperproto.MethodCephStats, 15 * time.Second},
+		{helperproto.MethodNetworkApply, 75 * time.Second},
+		{helperproto.MethodFirewallApply, 75 * time.Second},
+		{helperproto.MethodSDNApply, 75 * time.Second},
+		{helperproto.MethodLXCExec, 75 * time.Second},
+		{helperproto.MethodLXCUsernsExec, 75 * time.Second},
+		{helperproto.MethodStorageMount, 75 * time.Second},
+		{helperproto.MethodVirtV2VRun, 11 * time.Minute},
+		{helperproto.MethodAPTApply, 6 * time.Minute},
+	}
+	for _, tc := range cases {
+		if got := methodTimeout(string(tc.method)); got != tc.want {
+			t.Fatalf("methodTimeout(%q) = %s, want %s", tc.method, got, tc.want)
+		}
 	}
 }

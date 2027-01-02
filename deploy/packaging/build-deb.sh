@@ -204,6 +204,9 @@ ENVEOF
       echo "sparkve-hypervisor: WARNING: /etc/systemd/system/sparkved.service shadows /lib/systemd/system/sparkved.service." >&2
     fi
     systemctl daemon-reload
+    if systemctl is-active --quiet sparkved-helper.service; then
+      systemctl try-restart sparkved-helper.service || true
+    fi
     if systemctl is-active --quiet sparkved.service; then
       systemctl try-restart sparkved.service || true
     fi
@@ -222,6 +225,10 @@ case "${1:-}" in
     if [ -d /run/systemd/system ] && command -v systemctl > /dev/null 2>&1; then
       systemctl stop sparkved.service || true
       systemctl disable sparkved.service || true
+      if [ -f /lib/systemd/system/sparkved-helper.service ] || [ -f /etc/systemd/system/sparkved-helper.service ]; then
+        systemctl stop sparkved-helper.service || true
+        systemctl disable sparkved-helper.service || true
+      fi
     fi
     ;;
 esac

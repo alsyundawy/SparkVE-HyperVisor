@@ -33,7 +33,10 @@ test('HTTP security: headers, 401 without Bearer, spoofed role rejected, setup l
     assert.equal(health.status, 200);
     assert.equal(health.headers.get('x-content-type-options'), 'nosniff');
     assert.equal(health.headers.get('x-frame-options'), 'DENY');
-    assert.ok(health.headers.get('content-security-policy')?.includes("default-src 'self'"));
+    const csp = health.headers.get('content-security-policy') ?? '';
+    assert.ok(csp.includes("default-src 'self'"));
+    assert.ok(csp.includes("connect-src 'self';"));
+    assert.equal(csp.includes('ws: wss:'), false);
 
     // Spoofed X-SparkVE-Role MUST return 401
     const unauth = await fetch(`${baseUrl}/api/storages`, {
@@ -104,18 +107,20 @@ test('HTTP security: headers, 401 without Bearer, spoofed role rejected, setup l
     assert.equal(nftData.content.includes('flush ruleset'), false);
     assert.ok(nftData.content.includes('flush table inet sparkve_firewall'));
 
-    // Plaintext secretRef rejected on integration create
-    const badSecret = await fetch(`${baseUrl}/api/integrations/vmware`, {
-      method: 'POST',
-      headers: authHeaders,
-      body: JSON.stringify({
-        name: 'vc-bad',
-        endpointUrl: 'https://[::ffff:127.0.0.1]/sdk',
-        username: 'ro',
-        secretRef: 'plain-password',
-      }),
-    });
-    assert.equal(badSecret.status, 400);
+    // Plaintext and empty/newline secretRef values rejected on integration create
+    for (const secretRef of ['plain-password', 'env:', 'vault:   ', 'env:FOO\nBAR']) {
+      const badSecret = await fetch(`${baseUrl}/api/integrations/vmware`, {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify({
+          name: 'vc-bad',
+          endpointUrl: 'https://[::ffff:127.0.0.1]/sdk',
+          username: 'ro',
+          secretRef,
+        }),
+      });
+      assert.equal(badSecret.status, 400, `expected 400 for secretRef ${JSON.stringify(secretRef)}`);
+    }
 
     // IPv4-mapped IPv6 loopback SSRF blocked on /test
     const goodInt = await fetch(`${baseUrl}/api/integrations/vmware`, {
@@ -192,6 +197,12 @@ test('HTTP security: headers, 401 without Bearer, spoofed role rejected, setup l
       headers: authHeaders,
     });
     assert.equal(vvBadRes.status, 400);
+    const vvBadIdRes = await fetch(`${baseUrl}/api/instances/vm..1/console/virt-viewer?kind=spice`, {
+      headers: authHeaders,
+    });
+    assert.equal(vvBadIdRes.status, 400);
+    const vvBadIdBody = (await vvBadIdRes.json()) as { code?: string };
+    assert.equal(vvBadIdBody.code, 'INVALID_VM_ID');
 
     // Audit chain intact
     const auditRes = await fetch(`${baseUrl}/api/audit/verify`, { headers: authHeaders });

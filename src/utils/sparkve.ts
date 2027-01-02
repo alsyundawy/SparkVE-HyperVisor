@@ -457,8 +457,21 @@ export function generateNftablesConfig(
   ].join('\n');
 }
 
+function parseIpv6Groups(addr: string): number[] | null {
+  if (!/^[0-9a-f:]+$/.test(addr) || addr.includes(':::')) return null;
+  const halves = addr.split('::');
+  if (halves.length > 2) return null;
+  const left = halves[0] ? halves[0].split(':') : [];
+  const right = halves.length === 2 && halves[1] ? halves[1].split(':') : [];
+  if ([...left, ...right].some((g) => g.length < 1 || g.length > 4)) return null;
+  const missing = 8 - (left.length + right.length);
+  if (halves.length === 1 ? missing !== 0 : missing < 1) return null;
+  const full = halves.length === 2 ? [...left, ...Array<string>(missing).fill('0'), ...right] : left;
+  return full.map((g) => Number.parseInt(g, 16));
+}
+
 export function isDisallowedProbeHost(hostname: string): boolean {
-  const raw = hostname.trim().toLowerCase().replace(/^\[|\]$/g, '');
+  const raw = hostname.trim().toLowerCase().replace(/^\[|\]$/g, '').replace(/\.+$/, '');
   if (
     !raw ||
     raw === 'localhost' ||
@@ -478,18 +491,47 @@ export function isDisallowedProbeHost(hostname: string): boolean {
   if (ipv4) {
     const a = Number(ipv4[1]);
     const b = Number(ipv4[2]);
+    const c = Number(ipv4[3]);
     if (a === 127 || a === 10 || a === 0) return true;
     if (a === 169 && b === 254) return true;
     if (a === 172 && b >= 16 && b <= 31) return true;
     if (a === 192 && b === 168) return true;
     if (a === 100 && b >= 64 && b <= 127) return true;
+    // Block TEST-NET-1/2/3 (RFC 5737), 192.0.0.0/24, 192.88.99.0/24, and benchmarking space (RFC 2544) from SSRF probes.
+    if (a === 192 && b === 0 && c === 0) return true;
+    if (a === 192 && b === 0 && c === 2) return true;
+    if (a === 192 && b === 88 && c === 99) return true;
+    if (a === 198 && b === 51 && c === 100) return true;
+    if (a === 203 && b === 0 && c === 113) return true;
+    if (a === 198 && (b === 18 || b === 19)) return true;
     if (a >= 224) return true;
   }
-  if (
-    h.includes(':') &&
-    (h.startsWith('fe80:') || h.startsWith('fc') || h.startsWith('fd') || h.startsWith('ff') || h.startsWith('::ffff:'))
-  ) {
-    return true;
+  if (h.includes(':')) {
+    const v6 = parseIpv6Groups(h);
+    if (v6) {
+      // Unspecified (::), loopback (::1), and IPv4-compatible (::/96)
+      if (v6.slice(0, 6).every((g) => g === 0)) return true;
+      // Link-local fe80::/10, ULA fc00::/7, multicast ff00::/8
+      if ((v6[0] & 0xffc0) === 0xfe80 || (v6[0] & 0xfe00) === 0xfc00 || (v6[0] & 0xff00) === 0xff00) return true;
+      // Teredo (2001::/32), NAT64 (64:ff9b::/96, 64:ff9b:1::/48), 6to4 (2002::/16), RFC 3849 docs (2001:db8::/32), 3fff::/20
+      if (
+        (v6[0] === 0x2001 && v6[1] === 0x0000) ||
+        (v6[0] === 0x0064 && v6[1] === 0xff9b) ||
+        v6[0] === 0x2002 ||
+        (v6[0] === 0x2001 && v6[1] === 0x0db8) ||
+        (v6[0] === 0x3fff && (v6[1] & 0xf000) === 0x0000)
+      ) {
+        return true;
+      }
+    } else if (
+      h.startsWith('fe80:') ||
+      h.startsWith('fc') ||
+      h.startsWith('fd') ||
+      h.startsWith('ff') ||
+      h.startsWith('::')
+    ) {
+      return true;
+    }
   }
   return false;
 }

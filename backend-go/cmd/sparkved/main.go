@@ -106,6 +106,7 @@ func main() {
 		store.SetKeyring(kr)
 		log.Println("local secrets KEK initialized")
 	}
+	dbHydrationFailed := false
 	if dsn := strings.TrimSpace(os.Getenv("SPARKVE_DATABASE_URL")); dsn != "" {
 		dbCtx, dbCancel := context.WithTimeout(context.Background(), 12*time.Second)
 		dbClient, dbErr := db.ConnectWithRetry(dbCtx, dsn, db.RetryOptions{MaxAttempts: 3, InitialDelay: 300 * time.Millisecond, MaxDelay: 2 * time.Second, Jitter: true})
@@ -131,9 +132,12 @@ func main() {
 			}
 			partCancel()
 			store.SetDB(dbClient)
-			if hydErr := store.HydrateFromDBStrict(context.Background()); hydErr != nil {
+			hydCtx, hydCancel := context.WithTimeout(context.Background(), 15*time.Second)
+			if hydErr := store.HydrateFromDBStrict(hydCtx); hydErr != nil {
+				dbHydrationFailed = true
 				log.Printf("WARNING: PostgreSQL authoritative hydration warning: %v", hydErr)
 			}
+			hydCancel()
 			defer dbClient.Close()
 			log.Println("PostgreSQL pool connected")
 		}
@@ -148,7 +152,9 @@ func main() {
 		log.Printf("boot splash ready: %s", bootsplash.SplashFilename)
 	}
 	registerEnvTokens(store)
-	if store.SeedDevDefaultAdmin() {
+	if dbHydrationFailed {
+		log.Println("WARNING: skipping default SuperAdmin seed because PostgreSQL hydration failed; resolve DB connectivity and restart sparkved")
+	} else if store.SeedDevDefaultAdmin() {
 		log.Println("WARNING: default SuperAdmin account seeded on fresh install: admin@sparkve.local / sparkve-admin (change password after first sign-in; set SPARKVE_DEV_DEFAULT_LOGIN=0 or SPARKVE_ADMIN_PASSWORD to override)")
 	} else {
 		userCount, envPwSet := store.AuthBootstrapStatus()

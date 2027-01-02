@@ -269,8 +269,8 @@ test('probeSubsystems exposes all 26 probes with Go discovery tier parity', () =
 
     const vma = subs.find((s) => s.id === 'vma');
     assert.ok(vma);
-    assert.equal(vma.available, true);
-    assert.ok(vma.path && (vma.path === 'builtin:internal/vma' || vma.path.endsWith('vma')));
+    assert.equal(vma.path === 'builtin:internal/vma', false);
+    assert.equal(vma.available, Boolean(vma.path && vma.path.endsWith('vma')));
   } finally {
     if (prevPg === undefined) delete process.env.SPARKVE_DATABASE_URL;
     else process.env.SPARKVE_DATABASE_URL = prevPg;

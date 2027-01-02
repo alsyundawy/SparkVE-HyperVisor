@@ -81,8 +81,8 @@ func TestV0150AuditSecurityAndCorrectness(t *testing.T) {
 		req.Header.Set("Authorization", "Bearer "+tok)
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, req)
-		if rec.Code != http.StatusUnauthorized || !bytes.Contains(rec.Body.Bytes(), []byte("CURRENT_MFA_REQUIRED")) {
-			t.Fatalf("expected 401 CURRENT_MFA_REQUIRED, got %d: %s", rec.Code, rec.Body.String())
+		if rec.Code != http.StatusForbidden || !bytes.Contains(rec.Body.Bytes(), []byte("CURRENT_MFA_REQUIRED")) {
+			t.Fatalf("expected 403 CURRENT_MFA_REQUIRED, got %d: %s", rec.Code, rec.Body.String())
 		}
 	})
 

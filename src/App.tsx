@@ -182,9 +182,9 @@ export default function App() {
   }, [searchOpen, token]);
 
   useEffect(() => {
-    if (searchOpen) {
-      window.setTimeout(() => searchInputRef.current?.focus(), 20);
-    }
+    if (!searchOpen) return;
+    const timer = window.setTimeout(() => searchInputRef.current?.focus(), 20);
+    return () => window.clearTimeout(timer);
   }, [searchOpen]);
 
   const filteredSections = useMemo(() => {
@@ -238,17 +238,41 @@ export default function App() {
     return () => document.removeEventListener('mousedown', onPointerDown);
   }, [bellOpen]);
 
-  const handleLogout = useCallback(async () => {
+  const eventStream = useEventStream(token, Boolean(token && authUser));
+  const prevEventSeqRef = useRef(0);
+  const sseRefreshTimerRef = useRef<number | null>(null);
+
+  const handleForceExpire = useCallback(() => {
     sessionGenRef.current += 1;
-    if (token) {
-      await fetch('/api/auth/logout', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-      }).catch(() => undefined);
+    prevEventSeqRef.current = 0;
+    if (sseRefreshTimerRef.current !== null) {
+      window.clearTimeout(sseRefreshTimerRef.current);
+      sseRefreshTimerRef.current = null;
     }
     setToken(null);
     setAuthUser(null);
     setData(null);
+    void checkAuthStatus();
+  }, [checkAuthStatus]);
+
+  const handleLogout = useCallback(async () => {
+    const prevToken = token;
+    sessionGenRef.current += 1;
+    prevEventSeqRef.current = 0;
+    if (sseRefreshTimerRef.current !== null) {
+      window.clearTimeout(sseRefreshTimerRef.current);
+      sseRefreshTimerRef.current = null;
+    }
+    setToken(null);
+    setAuthUser(null);
+    setData(null);
+    setError('');
+    if (prevToken) {
+      void fetch('/api/auth/logout', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${prevToken}` },
+      }).catch(() => undefined);
+    }
     await checkAuthStatus();
   }, [token, checkAuthStatus]);
 
@@ -261,12 +285,10 @@ export default function App() {
       }
       const res = await fetch(url, { ...options, headers });
       const body = await res.json().catch(() => ({}));
-      if (res.status === 401) {
-        sessionGenRef.current += 1;
-        setToken(null);
-        setAuthUser(null);
-        setData(null);
-        void checkAuthStatus();
+      const errCode = typeof body.code === 'string' ? body.code : '';
+      // MFA step-up/disable verification returns 401 for wrong codes without invalidating the session.
+      if (res.status === 401 && errCode !== 'CURRENT_MFA_REQUIRED' && errCode !== 'INVALID_TOTP_CODE') {
+        handleForceExpire();
         throw new Error('Session expired. Please sign in again.');
       }
       if (!res.ok) {
@@ -279,7 +301,7 @@ export default function App() {
       }
       return body as T;
     },
-    [token, checkAuthStatus],
+    [token, handleForceExpire],
   );
 
   const loadCluster = useCallback(async () => {
@@ -298,10 +320,6 @@ export default function App() {
       if (sessionGenRef.current === gen) setLoading(false);
     }
   }, [token, apiFetch]);
-
-  const eventStream = useEventStream(token, Boolean(token && authUser));
-  const prevEventSeqRef = useRef(0);
-  const sseRefreshTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (token) void loadCluster();
@@ -401,75 +419,96 @@ export default function App() {
   const canCreateVm = hasPermission(role, 'vm:create');
 
   const handleDeploy = async (payload: DeployVMPayload) => {
+    const gen = sessionGenRef.current;
     const res = await apiFetch<{ vm?: VMInstance; name?: string; id?: string; overview: ClusterOverview }>('/api/instances', {
       method: 'POST',
       body: JSON.stringify(payload),
     });
+    if (sessionGenRef.current !== gen) return;
     setData(res.overview);
     notify(`Deployed ${res.vm?.name ?? res.name ?? payload.name}`);
   };
 
   const handleVMAction = async (vmId: string, action: 'start' | 'stop' | 'reboot' | 'pause' | 'snapshot') => {
+    const gen = sessionGenRef.current;
     try {
       const res = await apiFetch<{ vm?: VMInstance; id?: string; action?: string; overview: ClusterOverview }>(`/api/instances/${encodeURIComponent(vmId)}/action`, {
         method: 'POST',
         body: JSON.stringify({ action }),
       });
+      if (sessionGenRef.current !== gen) return;
       setData(res.overview);
       notify(`${action} executed on ${res.vm?.name ?? res.id ?? vmId}`);
     } catch (err) {
+      if (sessionGenRef.current !== gen) return;
       notify(err instanceof Error ? err.message : 'Action failed', 'err');
     }
   };
 
   const handleMigrate = async (vmId: string, targetNodeId: string, mode: 'live-precopy' | 'live-postcopy' | 'offline') => {
+    const gen = sessionGenRef.current;
     const res = await apiFetch<{ vm?: VMInstance; id?: string; overview: ClusterOverview }>(`/api/instances/${encodeURIComponent(vmId)}/migrate`, {
       method: 'POST',
       body: JSON.stringify({ targetNodeId, mode }),
     });
+    if (sessionGenRef.current !== gen) return;
     setData(res.overview);
     notify(`Migrated ${res.vm?.name ?? res.id ?? vmId} to ${targetNodeId}`);
   };
 
   const handleDeleteVM = async (vmId: string) => {
+    const gen = sessionGenRef.current;
     try {
       const res = await apiFetch<{ overview: ClusterOverview }>(`/api/instances/${encodeURIComponent(vmId)}`, { method: 'DELETE' });
+      if (sessionGenRef.current !== gen) return;
       setData(res.overview);
       notify('Virtual machine deleted');
     } catch (err) {
+      if (sessionGenRef.current !== gen) return;
       notify(err instanceof Error ? err.message : 'Delete failed', 'err');
     }
   };
 
   const handleToggleMaintenance = async (nodeId: string) => {
+    const gen = sessionGenRef.current;
     try {
       await apiFetch(`/api/nodes/${encodeURIComponent(nodeId)}/maintenance`, { method: 'POST' });
+      if (sessionGenRef.current !== gen) return;
       await loadCluster();
+      if (sessionGenRef.current !== gen) return;
       notify(`Updated maintenance state for ${nodeId}`);
     } catch (err) {
+      if (sessionGenRef.current !== gen) return;
       notify(err instanceof Error ? err.message : 'Unable to enter maintenance mode', 'err');
       await loadCluster();
     }
   };
 
   const handleAddStorage = async (payload: Record<string, unknown>) => {
+    const gen = sessionGenRef.current;
     const res = await apiFetch<{ overview: ClusterOverview }>('/api/storages', { method: 'POST', body: JSON.stringify(payload) });
+    if (sessionGenRef.current !== gen) return;
     setData(res.overview);
     notify('Storage definition saved (unverified)');
   };
 
   const handleUpdateStorage = async (id: string, payload: Record<string, unknown>) => {
+    const gen = sessionGenRef.current;
     const res = await apiFetch<{ overview: ClusterOverview }>(`/api/storages/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(payload) });
+    if (sessionGenRef.current !== gen) return;
     setData(res.overview);
     notify('Storage definition updated');
   };
 
   const handleDeleteStorage = async (id: string) => {
+    const gen = sessionGenRef.current;
     try {
       const res = await apiFetch<{ overview: ClusterOverview }>(`/api/storages/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      if (sessionGenRef.current !== gen) return;
       setData(res.overview);
       notify('Storage definition removed');
     } catch (err) {
+      if (sessionGenRef.current !== gen) return;
       notify(err instanceof Error ? err.message : 'Delete failed', 'err');
     }
   };
@@ -480,6 +519,7 @@ export default function App() {
   };
 
   const handleCreateRbd = async (poolId: string, name: string, sizeGb: number) => {
+    const gen = sessionGenRef.current;
     const res = await apiFetch<{ overview?: ClusterOverview }>(
       `/api/storages/${encodeURIComponent(poolId)}/rbd-images`,
       {
@@ -487,242 +527,312 @@ export default function App() {
         body: JSON.stringify({ name, sizeGb }),
       },
     );
+    if (sessionGenRef.current !== gen) return;
     if (res.overview) {
       setData(res.overview);
     } else {
       await loadCluster();
     }
+    if (sessionGenRef.current !== gen) return;
     notify(`Created RBD volume ${name} (${sizeGb} GiB)`);
   };
 
   const handleDeleteRbd = async (poolId: string, imageName: string) => {
+    const gen = sessionGenRef.current;
     const res = await apiFetch<{ overview?: ClusterOverview }>(
       `/api/storages/${encodeURIComponent(poolId)}/rbd-images/${encodeURIComponent(imageName)}`,
       { method: 'DELETE' },
     );
+    if (sessionGenRef.current !== gen) return;
     if (res.overview) {
       setData(res.overview);
     } else {
       await loadCluster();
     }
+    if (sessionGenRef.current !== gen) return;
     notify(`Deleted RBD image ${imageName}`);
   };
 
   const handleAddNetwork = async (payload: Record<string, unknown>) => {
+    const gen = sessionGenRef.current;
     const res = await apiFetch<{ overview: ClusterOverview }>('/api/networks', { method: 'POST', body: JSON.stringify(payload) });
+    if (sessionGenRef.current !== gen) return;
     setData(res.overview);
     notify('Network definition saved (not applied to host)');
   };
 
   const handleUpdateNetwork = async (id: string, payload: Record<string, unknown>) => {
+    const gen = sessionGenRef.current;
     const res = await apiFetch<{ overview: ClusterOverview }>(`/api/networks/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(payload) });
+    if (sessionGenRef.current !== gen) return;
     setData(res.overview);
     notify('Network definition updated');
   };
 
   const handleDeleteNetwork = async (id: string) => {
+    const gen = sessionGenRef.current;
     try {
       const res = await apiFetch<{ overview: ClusterOverview }>(`/api/networks/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      if (sessionGenRef.current !== gen) return;
       setData(res.overview);
       notify('Network definition removed');
     } catch (err) {
+      if (sessionGenRef.current !== gen) return;
       notify(err instanceof Error ? err.message : 'Delete failed', 'err');
     }
   };
 
   const handleCreateIpPool = async (payload: Record<string, unknown>) => {
+    const gen = sessionGenRef.current;
     const res = await apiFetch<{ overview: ClusterOverview }>('/api/ip-pools', { method: 'POST', body: JSON.stringify(payload) });
+    if (sessionGenRef.current !== gen) return;
     setData(res.overview);
     notify('IP pool created');
   };
 
   const handleUpdateIpPool = async (id: string, payload: Record<string, unknown>) => {
+    const gen = sessionGenRef.current;
     const res = await apiFetch<{ overview: ClusterOverview }>(`/api/ip-pools/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(payload) });
+    if (sessionGenRef.current !== gen) return;
     setData(res.overview);
     notify('IP pool updated');
   };
 
   const handleDeleteIpPool = async (id: string) => {
+    const gen = sessionGenRef.current;
     try {
       const res = await apiFetch<{ overview: ClusterOverview }>(`/api/ip-pools/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      if (sessionGenRef.current !== gen) return;
       setData(res.overview);
       notify('IP pool deleted');
     } catch (err) {
+      if (sessionGenRef.current !== gen) return;
       notify(err instanceof Error ? err.message : 'Delete failed', 'err');
     }
   };
 
   const handleAssignIp = async (poolId: string, ip: string, vmName: string) => {
+    const gen = sessionGenRef.current;
     try {
       const res = await apiFetch<{ overview: ClusterOverview }>(`/api/ip-pools/${encodeURIComponent(poolId)}/assign`, { method: 'POST', body: JSON.stringify({ ip, vmName }) });
+      if (sessionGenRef.current !== gen) return;
       setData(res.overview);
       notify(`Assigned ${ip} to ${vmName}`);
     } catch (err) {
-      notify(err instanceof Error ? err.message : 'Assign failed', 'err');
+      if (sessionGenRef.current === gen) {
+        notify(err instanceof Error ? err.message : 'Assign failed', 'err');
+      }
       throw err;
     }
   };
 
   const handleReleaseIp = async (poolId: string, ip: string) => {
+    const gen = sessionGenRef.current;
     try {
       const res = await apiFetch<{ overview: ClusterOverview }>(`/api/ip-pools/${encodeURIComponent(poolId)}/release`, { method: 'POST', body: JSON.stringify({ ip }) });
+      if (sessionGenRef.current !== gen) return;
       setData(res.overview);
       notify(`Released ${ip}`);
     } catch (err) {
+      if (sessionGenRef.current !== gen) return;
       notify(err instanceof Error ? err.message : 'Release failed', 'err');
     }
   };
 
   const handleRunBackup = async (jobId: string) => {
+    const gen = sessionGenRef.current;
     try {
       await apiFetch(`/api/backups/${encodeURIComponent(jobId)}/run`, { method: 'POST' });
     } catch (err) {
+      if (sessionGenRef.current !== gen) return;
       notify(err instanceof Error ? err.message : 'Backup unavailable', 'err');
       await loadCluster();
     }
   };
 
   const handleCreateBackup = async (payload: Record<string, unknown>) => {
+    const gen = sessionGenRef.current;
     const res = await apiFetch<{ overview: ClusterOverview }>('/api/backups', { method: 'POST', body: JSON.stringify(payload) });
+    if (sessionGenRef.current !== gen) return;
     setData(res.overview);
     notify('Backup schedule saved');
   };
 
   const handleDeleteBackup = async (jobId: string) => {
+    const gen = sessionGenRef.current;
     try {
       const res = await apiFetch<{ overview: ClusterOverview }>(`/api/backups/${encodeURIComponent(jobId)}`, { method: 'DELETE' });
+      if (sessionGenRef.current !== gen) return;
       setData(res.overview);
       notify('Backup schedule deleted');
     } catch (err) {
+      if (sessionGenRef.current !== gen) return;
       notify(err instanceof Error ? err.message : 'Delete failed', 'err');
     }
   };
 
   const handleRestoreArchive = async (archiveId: string) => {
+    const gen = sessionGenRef.current;
     try {
       await apiFetch(`/api/backups/archives/${encodeURIComponent(archiveId)}/restore`, { method: 'POST' });
     } catch (err) {
+      if (sessionGenRef.current !== gen) return;
       notify(err instanceof Error ? err.message : 'Restore unavailable', 'err');
       await loadCluster();
     }
   };
 
   const handleDeleteArchive = async (archiveId: string) => {
+    const gen = sessionGenRef.current;
     try {
       const res = await apiFetch<{ overview: ClusterOverview }>(`/api/backups/archives/${encodeURIComponent(archiveId)}`, { method: 'DELETE' });
+      if (sessionGenRef.current !== gen) return;
       setData(res.overview);
       notify('Backup archive removed');
     } catch (err) {
+      if (sessionGenRef.current !== gen) return;
       notify(err instanceof Error ? err.message : 'Delete failed', 'err');
     }
   };
 
   const handleUpdateVM = async (vmId: string, payload: Record<string, unknown>) => {
+    const gen = sessionGenRef.current;
     const res = await apiFetch<{ vm: VMInstance; overview: ClusterOverview }>(`/api/instances/${encodeURIComponent(vmId)}`, { method: 'PUT', body: JSON.stringify(payload) });
+    if (sessionGenRef.current !== gen) return;
     setData(res.overview);
     notify(`Updated ${res.vm.name}`);
   };
 
   const handleRollbackSnapshot = async (vmId: string, snapId: string) => {
+    const gen = sessionGenRef.current;
     try {
       const res = await apiFetch<{ overview?: ClusterOverview }>(`/api/instances/${encodeURIComponent(vmId)}/snapshots/${encodeURIComponent(snapId)}/rollback`, { method: 'POST' });
+      if (sessionGenRef.current !== gen) return;
       if (res.overview) {
         setData(res.overview);
       }
       notify(`Rolled back ${vmId} to snapshot ${snapId}`);
     } catch (err) {
+      if (sessionGenRef.current !== gen) return;
       notify(err instanceof Error ? err.message : 'Rollback unavailable', 'err');
     }
   };
 
   const handleMigrateRbd = async (vmId: string, storagePool: string) => {
+    const gen = sessionGenRef.current;
     const res = await apiFetch<{ vm?: VMInstance; id?: string; overview: ClusterOverview }>(`/api/instances/${encodeURIComponent(vmId)}/migrate-rbd`, { method: 'POST', body: JSON.stringify({ storagePool }) });
+    if (sessionGenRef.current !== gen) return;
     setData(res.overview);
     notify(`Migrated ${res.vm?.name ?? res.id ?? vmId} disk`);
   };
 
   const handleAddImage = async (payload: Record<string, unknown>) => {
+    const gen = sessionGenRef.current;
     const res = await apiFetch<{ overview: ClusterOverview }>('/api/images', { method: 'POST', body: JSON.stringify(payload) });
+    if (sessionGenRef.current !== gen) return;
     setData(res.overview);
     notify('Image metadata registered');
   };
 
   const handleUploadImage = async (formData: FormData): Promise<string> => {
+    const gen = sessionGenRef.current;
     const res = await apiFetch<{ image: { filename: string; checksumSha256: string }; overview?: ClusterOverview }>('/api/images/upload', {
       method: 'POST',
       body: formData,
     });
+    if (sessionGenRef.current !== gen) return res.image.checksumSha256;
     if (res.overview) {
       setData(res.overview);
     } else {
       await loadCluster();
     }
+    if (sessionGenRef.current !== gen) return res.image.checksumSha256;
     notify(`Uploaded ${res.image.filename} (SHA-256 ${res.image.checksumSha256.slice(0, 12)}…)`);
     return res.image.checksumSha256;
   };
 
   const handleDeleteImage = async (id: string) => {
+    const gen = sessionGenRef.current;
     try {
       const res = await apiFetch<{ overview: ClusterOverview }>(`/api/images/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      if (sessionGenRef.current !== gen) return;
       setData(res.overview);
       notify('Image metadata removed');
     } catch (err) {
+      if (sessionGenRef.current !== gen) return;
       notify(err instanceof Error ? err.message : 'Delete failed', 'err');
     }
   };
 
   const handleSaveTemplate = async (id: string | null, payload: Record<string, unknown>) => {
+    const gen = sessionGenRef.current;
     const url = id ? `/api/cloudinit-templates/${encodeURIComponent(id)}` : '/api/cloudinit-templates';
     const res = await apiFetch<{ overview: ClusterOverview }>(url, { method: id ? 'PUT' : 'POST', body: JSON.stringify(payload) });
+    if (sessionGenRef.current !== gen) return;
     setData(res.overview);
     notify(id ? 'Cloud-Init profile updated' : 'Cloud-Init profile created');
   };
 
   const handleDeleteTemplate = async (id: string) => {
+    const gen = sessionGenRef.current;
     try {
       const res = await apiFetch<{ overview: ClusterOverview }>(`/api/cloudinit-templates/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      if (sessionGenRef.current !== gen) return;
       setData(res.overview);
       notify('Cloud-Init profile deleted');
     } catch (err) {
+      if (sessionGenRef.current !== gen) return;
       notify(err instanceof Error ? err.message : 'Delete failed', 'err');
     }
   };
 
   const handleDeployFromTemplate = async (payload: Record<string, unknown>) => {
+    const gen = sessionGenRef.current;
     const res = await apiFetch<{ vm: VMInstance; overview: ClusterOverview }>('/api/instances/cloudinit', { method: 'POST', body: JSON.stringify(payload) });
+    if (sessionGenRef.current !== gen) return;
     setData(res.overview);
     notify(`Provisioned ${res.vm.name}`);
   };
 
   const handleCreateUser = async (payload: { name: string; email: string; role: Role; password: string }) => {
+    const gen = sessionGenRef.current;
     const res = await apiFetch<{ overview: ClusterOverview }>('/api/auth/users', { method: 'POST', body: JSON.stringify(payload) });
+    if (sessionGenRef.current !== gen) return;
     setData(res.overview);
     notify(`Created ${payload.role} account ${payload.email}`);
   };
 
   const handleDeleteUser = async (id: string) => {
+    const gen = sessionGenRef.current;
     try {
       const res = await apiFetch<{ overview: ClusterOverview }>(`/api/auth/users/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      if (sessionGenRef.current !== gen) return;
       setData(res.overview);
       notify('User account deleted');
     } catch (err) {
+      if (sessionGenRef.current !== gen) return;
       notify(err instanceof Error ? err.message : 'Failed to delete user', 'err');
     }
   };
 
   const handleCreateToken = async (payload: { name: string; role: Role; expiresInDays: number }): Promise<string> => {
+    const gen = sessionGenRef.current;
     const res = await apiFetch<{ token: string; overview: ClusterOverview }>('/api/auth/tokens', { method: 'POST', body: JSON.stringify(payload) });
+    if (sessionGenRef.current !== gen) return res.token;
     setData(res.overview);
     notify(`Issued API token "${payload.name}"`);
     return res.token;
   };
 
   const handleRevokeToken = async (id: string) => {
+    const gen = sessionGenRef.current;
     try {
       const res = await apiFetch<{ overview: ClusterOverview }>(`/api/auth/tokens/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      if (sessionGenRef.current !== gen) return;
       setData(res.overview);
       notify('API token revoked');
     } catch (err) {
+      if (sessionGenRef.current !== gen) return;
       notify(err instanceof Error ? err.message : 'Failed to revoke token', 'err');
     }
   };
@@ -736,11 +846,7 @@ export default function App() {
     if (token) headers.set('Authorization', `Bearer ${token}`);
     const res = await fetch('/api/audit/siem-export', { headers });
     if (res.status === 401) {
-      sessionGenRef.current += 1;
-      setToken(null);
-      setAuthUser(null);
-      setData(null);
-      void checkAuthStatus();
+      handleForceExpire();
       throw new Error('Session expired. Please sign in again.');
     }
     if (!res.ok) {
@@ -931,6 +1037,7 @@ export default function App() {
                   role={role}
                   authToken={token}
                   apiFetch={apiFetch}
+                  onUnauthorized={handleForceExpire}
                   onAction={handleVMAction}
                   onUpdateVM={handleUpdateVM}
                   onRollbackSnapshot={handleRollbackSnapshot}

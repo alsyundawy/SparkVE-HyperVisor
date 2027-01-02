@@ -328,6 +328,47 @@ func (s *EnrollmentStore) Disable(actor string) error {
 	return nil
 }
 
+// RecordSnapshot captures an opaque copy of actor's enrollment state for rollback on external sync errors.
+type RecordSnapshot struct {
+	actor  string
+	exists bool
+	entry  *userEntry
+}
+
+// Snapshot returns a deep copy of actor's current enrollment state.
+func (s *EnrollmentStore) Snapshot(actor string) RecordSnapshot {
+	cleanActor := strings.TrimSpace(actor)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	e, ok := s.entries[cleanActor]
+	if !ok {
+		return RecordSnapshot{actor: cleanActor, exists: false}
+	}
+	return RecordSnapshot{actor: cleanActor, exists: true, entry: cloneUserEntry(e)}
+}
+
+// Restore reverts actor's enrollment state (in memory and via persistence hook) to snap.
+func (s *EnrollmentStore) Restore(snap RecordSnapshot, now time.Time) error {
+	cleanActor := strings.TrimSpace(snap.actor)
+	if cleanActor == "" {
+		return errors.New("account key required")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !snap.exists || snap.entry == nil {
+		delete(s.entries, cleanActor)
+		if s.hook != nil {
+			if err := s.hook.DeleteRecord(cleanActor); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	cp := cloneUserEntry(snap.entry)
+	s.entries[cleanActor] = cp
+	return s.persistLocked(cleanActor, cp, now)
+}
+
 // Status reports safe non-secret MFA enrollment metadata for actor.
 func (s *EnrollmentStore) Status(actor string) EnrollmentStatus {
 	cleanActor := strings.TrimSpace(actor)

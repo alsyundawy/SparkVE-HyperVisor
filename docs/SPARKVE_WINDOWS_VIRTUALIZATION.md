@@ -1,6 +1,6 @@
 # SparkVE — Windows Virtualization Optimization Engine
 
-**Reference Date:** `2027-01-02` · **Version:** `0.15.0`
+**Reference Date:** `2027-01-03` · **Version:** `0.15.1`
 **Driver Source:** Official Fedora/Red Hat VirtIO-Win (`https://github.com/virtio-win/virtio-win-pkg-scripts`, catalog `0.1.302` — 9 driver families: `viostor`, `vioscsi`, `NetKVM`, `Balloon`, `vioserial`, `viorng`, `qxldod`, `virtiofs`, `qemu-ga`).
 **Compliance:** SparkVE never distributes Microsoft ISOs, bypasses licensing/activation, or injects unsigned Windows drivers.
 

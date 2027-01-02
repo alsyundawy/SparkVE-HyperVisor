@@ -43,7 +43,7 @@ func TestRenderPrometheusEscapesAndSanitizes(t *testing.T) {
 
 func TestRenderPrometheusFullExposition70PlusFamilies(t *testing.T) {
 	out := RenderPrometheus(Snapshot{
-		Version:               "0.15.0",
+		Version:               "0.15.1",
 		Hostname:              "node1",
 		Node:                  "node1",
 		CPUCores:              16,
@@ -176,7 +176,7 @@ func TestRenderPrometheusEnforces5000SeriesCap(t *testing.T) {
 		})
 	}
 	out := RenderPrometheus(Snapshot{
-		Version:  "0.15.0",
+		Version:  "0.15.1",
 		Hostname: "node1",
 		VMs:      vms,
 	})

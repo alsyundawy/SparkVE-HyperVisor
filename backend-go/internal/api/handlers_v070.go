@@ -184,14 +184,7 @@ func (store *Store) registerV070Routes(mux *http.ServeMux) {
 			if ca, loadErr := pki.LoadRootCA(certPath, keyPath); loadErr != nil {
 				log.Printf("WARNING: failed to load cluster CA for CRL export: %v", loadErr)
 			} else {
-				if ca.Revoked == nil {
-					ca.Revoked = make(map[string]bool, len(revokedCopy))
-				}
-				for serial, revoked := range revokedCopy {
-					if revoked {
-						ca.Revoked[serial] = true
-					}
-				}
+				ca.SetRevokedSerials(revokedCopy)
 				if _, expErr := ca.ExportX509CRL(stateDir, nil, 7*24*time.Hour); expErr != nil {
 					log.Printf("WARNING: failed to export ca.crl.pem: %v", expErr)
 				} else {

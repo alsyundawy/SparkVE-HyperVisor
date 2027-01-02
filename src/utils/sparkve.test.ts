@@ -652,6 +652,18 @@ test('Track 0 hardening: interfaces CRLF/IPv6, multi-port nftables, SSRF IPv4-ma
   assert.equal(isDisallowedProbeHost('fd01.example.com'), false);
   assert.equal(isDisallowedProbeHost('fd00::1'), true);
   assert.equal(isDisallowedProbeHost('fe80::1'), true);
+  assert.equal(isDisallowedProbeHost('192.0.2.10'), true);
+  assert.equal(isDisallowedProbeHost('198.51.100.10'), true);
+  assert.equal(isDisallowedProbeHost('203.0.113.10'), true);
+  assert.equal(isDisallowedProbeHost('198.18.0.1'), true);
+  assert.equal(isDisallowedProbeHost('198.19.255.1'), true);
+  assert.equal(isDisallowedProbeHost('64:ff9b::1'), true);
+  assert.equal(isDisallowedProbeHost('64:ff9b:1::1'), true);
+  assert.equal(isDisallowedProbeHost('2002:0a00:0001::1'), true);
+  assert.equal(isDisallowedProbeHost('2001:db8::1'), true);
+  assert.equal(isDisallowedProbeHost('2001:0db8::1'), true);
+  assert.equal(isDisallowedProbeHost('localhost.'), true);
+  assert.equal(isDisallowedProbeHost('svc.internal.'), true);
 
   assert.ok(
     validateOrchestratorInput({

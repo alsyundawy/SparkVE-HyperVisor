@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Calculator, Check, CheckCircle2, Download, KeyRound, Minus, ShieldCheck, UserPlus, XCircle } from 'lucide-react';
 import type { AuditVerifyResult, ClusterOverview, RBACAction, Role } from '../types/sparkve';
 import { hasPermission, ROLE_PERMISSIONS } from '../utils/sparkve';
@@ -572,12 +572,23 @@ export function SettingsView({ data, apiFetch }: { data: ClusterOverview; apiFet
   const [mfaStatusError, setMfaStatusError] = useState('');
   const [totpInfo, setTotpInfo] = useState<{ secret: string; uri: string } | null>(null);
   const [totpCode, setTotpCode] = useState('');
+  const [currentMfaCode, setCurrentMfaCode] = useState('');
+  const [disableMfaCode, setDisableMfaCode] = useState('');
+  const [mfaBusy, setMfaBusy] = useState(false);
   const [mfaMsg, setMfaMsg] = useState('');
   const [mfaIsError, setMfaIsError] = useState(false);
+  const mountedRef = useRef(true);
   const [dbMeta, setDbMeta] = useState<DbEntitiesResponse | null>(null);
   const [dbError, setDbError] = useState('');
   const [oidcIssuer, setOidcIssuer] = useState('');
   const [oidcOut, setOidcOut] = useState('');
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -625,47 +636,106 @@ export function SettingsView({ data, apiFetch }: { data: ClusterOverview; apiFet
     };
   }, [apiFetch]);
 
+  const refreshMfaStatus = () => {
+    apiFetch<MfaStatus>('/api/auth/mfa/status')
+      .then((status) => {
+        if (!mountedRef.current) return;
+        setMfaStatusError('');
+        setMfaStatus(status);
+      })
+      .catch((err: unknown) => {
+        if (!mountedRef.current) return;
+        setMfaIsError(true);
+        setMfaMsg(err instanceof Error ? err.message : 'Unable to refresh MFA status.');
+      });
+  };
+
   const handleTotpSetup = async () => {
     setMfaMsg('');
     setMfaIsError(false);
+    const trimmedCurrent = currentMfaCode.trim();
+    if (mfaStatus?.enabled && !trimmedCurrent) {
+      setMfaIsError(true);
+      setMfaMsg('Enter your current TOTP or recovery code to replace active MFA.');
+      return;
+    }
+    setMfaBusy(true);
     try {
-      const res = await apiFetch<{ secret: string; uri: string }>('/api/auth/mfa/totp/enroll', { method: 'POST', body: '{}' });
+      const payload = mfaStatus?.enabled ? { currentCode: trimmedCurrent } : {};
+      const res = await apiFetch<{ secret: string; uri: string }>('/api/auth/mfa/totp/enroll', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      if (!mountedRef.current) return;
       setTotpInfo(res);
-      apiFetch<MfaStatus>('/api/auth/mfa/status')
-        .then(setMfaStatus)
-        .catch((err) => {
-          setMfaIsError(true);
-          setMfaMsg(err instanceof Error ? err.message : 'Unable to refresh MFA status.');
-        });
+      setCurrentMfaCode('');
+      refreshMfaStatus();
     } catch (err) {
+      if (!mountedRef.current) return;
       setTotpInfo(null);
       setMfaIsError(true);
       setMfaMsg(err instanceof Error ? err.message : 'TOTP enrollment failed.');
+    } finally {
+      if (mountedRef.current) setMfaBusy(false);
     }
   };
 
   const handleTotpConfirm = async () => {
     setMfaMsg('');
     setMfaIsError(false);
+    setMfaBusy(true);
     try {
       const res = await apiFetch<{ enabled: boolean; recoveryCodes: string[] }>('/api/auth/mfa/totp/confirm', {
         method: 'POST',
         body: JSON.stringify({ code: totpCode.trim() }),
       });
+      if (!mountedRef.current) return;
       if (res.enabled) {
         setTotpInfo(null);
         setTotpCode('');
         setMfaMsg(`MFA enabled. Save recovery codes: ${res.recoveryCodes.join(', ')}`);
-        apiFetch<MfaStatus>('/api/auth/mfa/status')
-        .then(setMfaStatus)
-        .catch((err) => {
-          setMfaIsError(true);
-          setMfaMsg(err instanceof Error ? err.message : 'Unable to refresh MFA status.');
-        });
+        refreshMfaStatus();
       }
     } catch (err) {
+      if (!mountedRef.current) return;
       setMfaIsError(true);
       setMfaMsg(err instanceof Error ? err.message : 'Verification failed.');
+    } finally {
+      if (mountedRef.current) setMfaBusy(false);
+    }
+  };
+
+  const handleTotpDisable = async (e: FormEvent) => {
+    e.preventDefault();
+    setMfaMsg('');
+    setMfaIsError(false);
+    const trimmed = disableMfaCode.trim();
+    if (!trimmed) {
+      setMfaIsError(true);
+      setMfaMsg('Enter your current TOTP or recovery code to disable MFA.');
+      return;
+    }
+    setMfaBusy(true);
+    try {
+      const res = await apiFetch<{ enabled: boolean }>('/api/auth/mfa/totp/disable', {
+        method: 'POST',
+        body: JSON.stringify({ code: trimmed }),
+      });
+      if (!mountedRef.current) return;
+      if (!res.enabled) {
+        setTotpInfo(null);
+        setTotpCode('');
+        setCurrentMfaCode('');
+        setDisableMfaCode('');
+        setMfaMsg('TOTP MFA disabled.');
+        refreshMfaStatus();
+      }
+    } catch (err) {
+      if (!mountedRef.current) return;
+      setMfaIsError(true);
+      setMfaMsg(err instanceof Error ? err.message : 'Unable to disable MFA.');
+    } finally {
+      if (mountedRef.current) setMfaBusy(false);
     }
   };
 
@@ -698,7 +768,7 @@ export function SettingsView({ data, apiFetch }: { data: ClusterOverview; apiFet
           { label: 'CPU Model / Cores', value: `${host.cpuModel} · ${host.cpuCores} cores · virt=${host.virtExtension}` },
           { label: 'Hypervisor Execution', value: data.hypervisorAvailable ? 'Available' : 'Unavailable (returns HTTP 503 — no simulation)' },
           { label: 'Go Control Plane Spec', value: 'backend-go/ (sparkved, HypervisorDriver, agent/discovery.go, Go 1.27.5 upstream)' },
-          { label: 'Production DB Schema', value: 'backend-go/migrations/0001–0004 (incl. *.down.sql, PostgreSQL 17.12+ (19 target))' },
+          { label: 'Production DB Schema', value: 'backend-go/migrations/0001-0004 (incl. *.down.sql, PostgreSQL 17.12+ (19 target))' },
           { label: 'Authentication Model', value: 'PBKDF2-HMAC-SHA256 600k (sparkved Go) / scrypt (dev TS) + CSPRNG Bearer tokens (in-memory)' },
         ].map((row) => (
           <div key={row.label} className="px-5 py-3.5 grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
@@ -777,13 +847,35 @@ export function SettingsView({ data, apiFetch }: { data: ClusterOverview; apiFet
                 </span>
               )}
             </div>
-            <button
-              type="button"
-              onClick={() => void handleTotpSetup()}
-              className="px-2.5 py-1 text-xs rounded border border-blue-600 text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-500/10 cursor-pointer"
-            >
-              Generate Secret
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              {mfaStatus?.enabled && (
+                <>
+                  <label htmlFor="mfa-current-code" className="text-[11px] font-medium text-slate-700 dark:text-slate-300">
+                    Current code:
+                  </label>
+                  <input
+                    id="mfa-current-code"
+                    type="text"
+                    inputMode="text"
+                    autoComplete="one-time-code"
+                    maxLength={32}
+                    disabled={mfaBusy}
+                    value={currentMfaCode}
+                    onChange={(e) => setCurrentMfaCode(e.target.value)}
+                    placeholder="TOTP or recovery"
+                    className="w-32 px-2 py-1 text-xs font-mono rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B1016] text-slate-900 dark:text-slate-100 disabled:opacity-45"
+                  />
+                </>
+              )}
+              <button
+                type="button"
+                disabled={mfaBusy || (mfaStatus === null && Boolean(mfaStatusError))}
+                onClick={() => void handleTotpSetup()}
+                className="px-2.5 py-1 text-xs rounded border border-blue-600 text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-500/10 disabled:opacity-45 cursor-pointer whitespace-nowrap"
+              >
+                {mfaStatus?.enabled ? 'Re-enroll Secret' : 'Generate Secret'}
+              </button>
+            </div>
           </div>
           {mfaStatusError && (
             <p role="alert" className="text-[11px] text-amber-800 dark:text-amber-300">MFA status: {mfaStatusError}</p>
@@ -792,28 +884,61 @@ export function SettingsView({ data, apiFetch }: { data: ClusterOverview; apiFet
             <div className="text-[11px] font-mono break-all p-3 rounded bg-slate-50 dark:bg-[#0B1016] text-slate-700 dark:text-slate-300 space-y-2">
               <div>Pending Secret: {totpInfo.secret}</div>
               <div>{totpInfo.uri}</div>
-              <div className="flex gap-2 pt-1">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void handleTotpConfirm();
+                }}
+                className="flex flex-wrap gap-2 pt-1"
+              >
                 <input
                   type="text"
                   inputMode="numeric"
                   maxLength={6}
+                  disabled={mfaBusy}
                   aria-label="TOTP 6-digit verification code"
                   value={totpCode}
                   onChange={(e) => setTotpCode(e.target.value)}
                   placeholder="6-digit code"
-                  className="w-32 px-2 py-1 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#121922]"
+                  className="w-32 px-2 py-1 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#121922] disabled:opacity-45"
                 />
                 <button
-                  type="button"
-                  onClick={() => void handleTotpConfirm()}
-                  className="px-2.5 py-1 text-xs rounded bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
+                  type="submit"
+                  disabled={mfaBusy}
+                  className="px-2.5 py-1 text-xs rounded bg-emerald-600 hover:bg-emerald-700 text-white disabled:opacity-45 cursor-pointer"
                 >
                   Confirm
                 </button>
-              </div>
+              </form>
             </div>
           ) : (
             <p className="text-xs text-slate-600 dark:text-slate-400">Enrolls a replay-protected RFC 6238 TOTP secret with 6 SHA-256 recovery codes.</p>
+          )}
+          {mfaStatus?.enabled && (
+            <form onSubmit={(e) => void handleTotpDisable(e)} className="pt-2 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center gap-2">
+              <label htmlFor="mfa-disable-code" className="text-[11px] font-medium text-slate-700 dark:text-slate-300">
+                Disable active MFA:
+              </label>
+              <input
+                id="mfa-disable-code"
+                type="text"
+                inputMode="text"
+                autoComplete="one-time-code"
+                maxLength={32}
+                disabled={mfaBusy}
+                value={disableMfaCode}
+                onChange={(e) => setDisableMfaCode(e.target.value)}
+                placeholder="TOTP or recovery code"
+                className="w-40 px-2 py-1 text-xs font-mono rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B1016] text-slate-900 dark:text-slate-100 disabled:opacity-45"
+              />
+              <button
+                type="submit"
+                disabled={mfaBusy}
+                className="px-2.5 py-1 text-xs font-medium rounded bg-rose-600 hover:bg-rose-700 text-white disabled:opacity-45 cursor-pointer whitespace-nowrap"
+              >
+                Disable MFA
+              </button>
+            </form>
           )}
           {mfaMsg && (
             <p role={mfaIsError ? 'alert' : 'status'} className={`text-[11px] font-mono break-all ${mfaIsError ? 'text-rose-700 dark:text-rose-300' : 'text-emerald-700 dark:text-emerald-300'}`}>

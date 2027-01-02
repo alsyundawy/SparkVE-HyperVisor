@@ -39,8 +39,10 @@ export interface SnippetDraft {
 }
 
 /**
- * Strips C0 control bytes (0x00-0x08, 0x0b, 0x0c, 0x0e-0x1f), DEL (0x7f),
- * and collapses CR/LF so pasted snippets cannot inject unintended newlines.
+ * Strips C0/C1 control bytes (0x00-0x08, 0x0b, 0x0c, 0x0e-0x1f, 0x7f-0x9f),
+ * Unicode line/paragraph separators (U+2028..U+2029), bidi controls
+ * (U+202A..U+202E, U+2066..U+2069), and collapses CR/LF so pasted snippets
+ * cannot inject unintended newlines or spoof visual command order.
  */
 export function sanitizeSnippetText(input: string, maxLen: number): string {
   let out = '';
@@ -55,7 +57,11 @@ export function sanitizeSnippetText(input: string, maxLen: number): string {
       code === 0x0b ||
       code === 0x0c ||
       (code >= 0x0e && code <= 0x1f) ||
-      code === 0x7f
+      (code >= 0x7f && code <= 0x9f) ||
+      code === 0x2028 ||
+      code === 0x2029 ||
+      (code >= 0x202a && code <= 0x202e) ||
+      (code >= 0x2066 && code <= 0x2069)
     ) {
       continue;
     }
@@ -630,7 +636,7 @@ const importItemSchema = z.object({
   command: z.string().min(1).max(MAX_COMMAND_LENGTH * 2),
   category: snippetCategorySchema,
   description: z.string().max(MAX_DESCRIPTION_LENGTH * 2).optional(),
-  risk: snippetRiskSchema.default('read-only'),
+  risk: snippetRiskSchema.default('mutating'),
 });
 
 const importEnvelopeSchema = z.union([

@@ -16,7 +16,7 @@ on:
           - both
         default: both
       kernel_source:
-        description: 'Kernel package source embedded in ISO'
+        description: 'Kernel package source embedded in ISO (custom-korg-pve-7.3-lts default; zabbly-7.3-lts does not bundle Zabbly .debs)'
         required: false
         type: choice
         options:
@@ -57,13 +57,18 @@ on:
         required: false
         type: boolean
         default: false
+      realtek_sha256:
+        description: 'Optional SHA-256 pin(s) for Realtek DKMS tarballs (r8125=<hex>,r8126=<hex>)'
+        required: false
+        type: string
+        default: ''
       publish_release:
         description: 'Create draft GitHub Release, upload .deb/kernel/ISO assets, then publish'
         required: false
         type: boolean
         default: false
       release_tag:
-        description: 'Release tag when publish_release=true (e.g., v0.14.3-iso)'
+        description: 'Release tag when publish_release=true (e.g., v0.15.1-iso)'
         required: false
         type: string
         default: ''
@@ -91,6 +96,7 @@ jobs:
       openzfs_version: ${{ inputs.openzfs_version }}
       include_openzfs: true
       include_dkms: ${{ inputs.include_dkms }}
+      realtek_sha256: ${{ inputs.realtek_sha256 }}
       sign_mok: ${{ inputs.sign_mok }}
     secrets:
       MOK_SIGNING_KEY: ${{ secrets.MOK_SIGNING_KEY }}
@@ -268,6 +274,9 @@ jobs:
           if [ "${SUITE}" = "forky" ] && [ "${effective_kernel}" = "zabbly-7.3-lts" ]; then
             echo "Zabbly does not publish a forky suite; falling back to custom-korg-pve-7.3-lts."
             effective_kernel="custom-korg-pve-7.3-lts"
+          elif [ "${SUITE}" = "trixie" ] && [ "${effective_kernel}" = "zabbly-7.3-lts" ]; then
+            echo "::warning::kernel_source=zabbly-7.3-lts does not build or bundle Zabbly .deb packages in this workflow for trixie (including when target=both). Falling back to debian-stock in ISO metadata; select kernel_source=custom-korg-pve-7.3-lts to embed a 7.3.x LTS kernel on trixie."
+            effective_kernel="debian-stock"
           fi
           mkdir -p iso-out/meta iso-out/pool/sparkve iso-out/boot/grub iso-out/isolinux
 
@@ -330,6 +339,7 @@ jobs:
         env:
           SUITE: ${{ matrix.suite }}
           KERNEL_SOURCE: ${{ inputs.kernel_source }}
+          INCLUDE_DKMS: ${{ inputs.include_dkms }}
           LATEST_FIRMWARE: ${{ inputs.latest_linux_firmware }}
           FIRMWARE_PROFILE: ${{ inputs.firmware_profile }}
           APT_SIGN_GPG_KEY: ${{ secrets.APT_SIGN_GPG_KEY }}
@@ -501,9 +511,13 @@ jobs:
           tar -C iso-out -czf "${archive_name}" pool dists boot meta
           sha256sum "${archive_name}" > "${archive_name}.sha256"
           mv "${archive_name}" "${archive_name}.sha256" iso-publish/
-          cp iso-out/meta/build-manifest.env iso-out/meta/deb-info.txt iso-out/boot/grub/sparkve-profiles.cfg iso-publish/
+          cp iso-out/meta/deb-info.txt iso-out/boot/grub/sparkve-profiles.cfg iso-publish/
+          cp iso-out/meta/build-manifest.env "iso-publish/${SUITE}-build-manifest.env"
           if [ -f iso-out/meta/kernel-manifest.env ]; then
-            cp iso-out/meta/kernel-manifest.env iso-publish/
+            cp iso-out/meta/kernel-manifest.env "iso-publish/${SUITE}-kernel-manifest.env"
+          fi
+          if [ -f iso-out/meta/fw-sizes.txt ]; then
+            cp iso-out/meta/fw-sizes.txt "iso-publish/${SUITE}-fw-sizes.txt"
           fi
 
           sudo apt-get update
@@ -605,7 +619,7 @@ jobs:
             xorriso -indev "${BASE_DIR}/${base_iso}" -du / 2>/dev/null | sort -hr | head -n 20 || true
             echo "=== Extracted WORK_DIR top-level du ==="
             du -sh "${WORK_DIR}"/* 2>/dev/null | sort -hr | head -n 20 || true
-          } > iso-publish/iso-overhead-breakdown.txt
+          } > "iso-publish/${SUITE}-iso-overhead-breakdown.txt"
 
           # High-compression archive of the ISO (.iso.tar.xz) using multi-threaded LZMA2 preset -9.
           out_iso_arc="iso-publish/sparkve-debian-${SUITE}-v${VERSION}-amd64.iso.tar.xz"
@@ -650,8 +664,8 @@ jobs:
             echo "$(basename "${out_iso_arc}") bytes=${arc_bytes} reduction_pct=${iso_red_pct}%"
             echo "$(basename "${out_img}") bytes=${img_bytes}"
             echo "$(basename "${out_img_xz}") bytes=${img_xz_bytes} reduction_pct=${img_red_pct}%"
-          } > iso-publish/iso-size-report.txt
-          cat iso-publish/iso-size-report.txt
+          } > "iso-publish/${SUITE}-iso-size-report.txt"
+          cat "iso-publish/${SUITE}-iso-size-report.txt"
 
           ln -sf "$(basename "${out_iso}")" "iso-publish/sparkve-debian-${SUITE}-amd64.iso"
           ln -sf "$(basename "${out_img}")" "iso-publish/sparkve-debian-${SUITE}-amd64.img"
@@ -733,7 +747,7 @@ jobs:
           scan-type: fs
           scan-ref: iso-out
           format: cyclonedx
-          output: iso-publish/sparkve-iso-sbom.cdx.json
+          output: iso-publish/${{ matrix.suite }}-sparkve-iso-sbom.cdx.json
 
       - name: Upload ISO staging manifest, pool, checksums, and SBOM
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -782,7 +796,7 @@ jobs:
             exit 1
           fi
           mkdir -p rel-pub
-          find rel-in -maxdepth 3 -type f \( -name '*.deb' -o -name '*.tar.xz' -o -name '*.iso' -o -name '*.img' -o -name '*.img.xz' -o -name 'iso-size-report.txt' -o -name 'iso-overhead-breakdown.txt' -o -name 'build-manifest.env' -o -name 'kernel-manifest.env' -o -name '*.cdx.json' \) -print0 \
+          find rel-in -maxdepth 3 -type f \( -name '*.deb' -o -name '*.tar.xz' -o -name '*.iso' -o -name '*.img' -o -name '*.img.xz' -o -name '*-iso-size-report.txt' -o -name '*-iso-overhead-breakdown.txt' -o -name '*-build-manifest.env' -o -name '*-kernel-manifest.env' -o -name '*-fw-sizes.txt' -o -name 'iso-size-report.txt' -o -name 'iso-overhead-breakdown.txt' -o -name 'build-manifest.env' -o -name 'kernel-manifest.env' -o -name 'fw-sizes.txt' -o -name '*.cdx.json' \) -print0 \
             | while IFS= read -r -d '' f; do
               base="$(basename "${f}")"
               if [ ! -f "rel-pub/${base}" ]; then
@@ -831,7 +845,7 @@ jobs:
             echo "# Verify checksum and Sigstore Cosign signature first"
             echo "sha256sum -c SHA256SUMS.txt"
             echo "cosign verify-blob --bundle SHA256SUMS.txt.bundle SHA256SUMS.txt \\"
-            echo "  --certificate-identity-regexp='https://github.com/${REPO}/.*' \\"
+            echo "  --certificate-identity-regexp='^https://github\\.com/${REPO}/\\.github/workflows/.*\$' \\"
             echo "  --certificate-oidc-issuer='https://token.actions.githubusercontent.com'"
             echo ""
             echo "# Flash raw .img directly (replace /dev/sdX carefully!)"

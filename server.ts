@@ -50,7 +50,7 @@ import type {
   Role,
 } from './src/types/sparkve.ts';
 
-const SPARKVE_VERSION = '0.15.0';
+const SPARKVE_VERSION = '0.15.1';
 const PORT = Number(process.env.PORT ?? 3000);
 const isProduction = process.env.NODE_ENV === 'production';
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
@@ -60,7 +60,14 @@ const SAFE_SLAVE_RE = /^[a-zA-Z0-9._-]{1,15}$/;
 
 function isValidSecretRef(ref: string | undefined): boolean {
   const trimmed = (ref ?? '').trim();
-  return trimmed === '' || trimmed.startsWith('env:') || trimmed.startsWith('vault:');
+  if (trimmed === '') return true;
+  if (/[\r\n\0]/.test(trimmed)) return false;
+  for (const prefix of ['env:', 'vault:']) {
+    if (trimmed.startsWith(prefix)) {
+      return trimmed.slice(prefix.length).trim() !== '';
+    }
+  }
+  return false;
 }
 
 function ipToBigInt(ip: string): { version: 4 | 6; value: bigint } | null {
@@ -556,7 +563,7 @@ export function createApp(options?: { stateDir?: string; hmacKey?: string }): ex
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
     res.setHeader(
       'Content-Security-Policy',
-      "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self'; connect-src 'self' ws: wss:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+      "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
     );
     if (tlsEnabled) {
       res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
@@ -631,7 +638,11 @@ export function createApp(options?: { stateDir?: string; hmacKey?: string }): ex
     const setupKey = `setup:${getClientKey(req)}`;
     const limit = loginLimiter.check(setupKey);
     if (!limit.allowed) {
-      res.status(429).json({ error: `Too many attempts. Retry in ${limit.retryAfterSec}s.` });
+      res.setHeader('Retry-After', String(limit.retryAfterSec));
+      res.status(429).json({
+        error: `Too many attempts. Retry in ${limit.retryAfterSec}s.`,
+        retryAfterSeconds: limit.retryAfterSec,
+      });
       return;
     }
     // Fail-closed: NEVER re-open first-run SuperAdmin claim when state.json failed integrity verification
@@ -818,6 +829,13 @@ export function createApp(options?: { stateDir?: string; hmacKey?: string }): ex
     }
 
     // 2. Check durable local user records (scrypt + timingSafeEqual; equalize timing when absent)
+    if (store.integrityError !== null) {
+      res.status(503).json({
+        error: 'State store integrity check failed; sign-in is locked.',
+        code: 'STATE_STORE_LOCKED',
+      });
+      return;
+    }
     const user = store.state.users.find((u) => u.email.toLowerCase() === emailLower && u.status === 'active');
     let ok = false;
     if (user) {
@@ -1084,7 +1102,14 @@ export function createApp(options?: { stateDir?: string; hmacKey?: string }): ex
   });
 
   app.get('/api/instances/:id/console/virt-viewer', requirePermission('vm:operate'), (req: AuthenticatedRequest, res) => {
-    const id = paramId(req);
+    const id = paramId(req).trim();
+    if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/.test(id) || id.includes('..')) {
+      res.status(400).json({
+        error: 'Invalid VM identifier for virt-viewer descriptor.',
+        code: 'INVALID_VM_ID',
+      });
+      return;
+    }
     const rawKind = String(req.query.kind ?? 'spice').trim().toLowerCase();
     if (rawKind !== 'vnc' && rawKind !== 'spice') {
       res.status(400).json({

@@ -21,10 +21,12 @@ import {
   type TerminalSnippetRisk,
 } from '../utils/terminalSnippets';
 import { RibbonBanner } from './RibbonKpiCard';
+import { handleTabListKeyDown } from '../utils/tabKeyboard';
 
 const MIN_FONT_SIZE = 11;
 const MAX_FONT_SIZE = 18;
 const DEFAULT_FONT_SIZE = 13;
+const TERMINAL_TABS: readonly TerminalTab[] = ['pty', 'diagnostics'];
 
 function stripControlSequences(input: string): string {
   // Remove ANSI/OSC/C0/C1 control bytes before printing server messages inside xterm.
@@ -62,7 +64,7 @@ function sanitizeClipboardPaste(input: string): string {
       out += '\r';
       continue;
     }
-    if (code === 0x09 || (code >= 0x20 && code !== 0x7f)) {
+    if (code === 0x09 || (code >= 0x20 && code !== 0x7f && (code < 0x80 || code > 0x9f))) {
       out += input[i];
     }
   }
@@ -182,8 +184,12 @@ export function TerminalView({ apiFetch }: TerminalViewProps) {
   const wsRef = useRef<WebSocket | null>(null);
   const mountedRef = useRef(true);
   const connectSeqRef = useRef(0);
+  const fontSizeRef = useRef(fontSize);
   const importInputRef = useRef<HTMLInputElement | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const fullscreenTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const fullscreenDialogRef = useRef<HTMLDivElement | null>(null);
+  const wasFullscreenRef = useRef(false);
 
   const showToast = useCallback((message: string) => {
     setActionToast(message);
@@ -256,14 +262,39 @@ export function TerminalView({ apiFetch }: TerminalViewProps) {
     }
   }, [sendResize]);
 
-  // Escape exits fullscreen cleanly
+  // Escape exits fullscreen cleanly; move focus into dialog on open and restore trigger focus on close
   useEffect(() => {
-    if (!isFullscreen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setIsFullscreen(false);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    if (isFullscreen) {
+      wasFullscreenRef.current = true;
+      fullscreenTriggerRef.current?.focus();
+      const onKey = (e: KeyboardEvent) => {
+        if (e.key === 'Escape') {
+          setIsFullscreen(false);
+          return;
+        }
+        if (e.key === 'Tab' && fullscreenDialogRef.current) {
+          const focusable = [...fullscreenDialogRef.current.querySelectorAll<HTMLElement>(
+            'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+          )];
+          if (focusable.length === 0) return;
+          const first = focusable[0];
+          const last = focusable[focusable.length - 1];
+          if (e.shiftKey && document.activeElement === first) {
+            e.preventDefault();
+            last.focus();
+          } else if (!e.shiftKey && document.activeElement === last) {
+            e.preventDefault();
+            first.focus();
+          }
+        }
+      };
+      window.addEventListener('keydown', onKey);
+      return () => window.removeEventListener('keydown', onKey);
+    }
+    if (wasFullscreenRef.current) {
+      wasFullscreenRef.current = false;
+      fullscreenTriggerRef.current?.focus();
+    }
   }, [isFullscreen]);
 
   // Refit terminal when fullscreen or snippet drawer layout changes
@@ -273,13 +304,14 @@ export function TerminalView({ apiFetch }: TerminalViewProps) {
     return () => window.cancelAnimationFrame(id);
   }, [isFullscreen, snippetsOpen, activeTab, fitTerminal]);
 
-  // Sync font size dynamically with live xterm instance
+  // Sync font size dynamically with live xterm instance and across tab switches
   useEffect(() => {
+    fontSizeRef.current = fontSize;
     const term = termRef.current;
     if (!term) return;
     term.options.fontSize = fontSize;
     fitTerminal();
-  }, [fontSize, fitTerminal]);
+  }, [fontSize, activeTab, fitTerminal]);
 
   const closeSocket = useCallback((nextState: PtyConnectionState = 'DISCONNECTED') => {
     const ws = wsRef.current;
@@ -309,7 +341,7 @@ export function TerminalView({ apiFetch }: TerminalViewProps) {
       cursorBlink: true,
       convertEol: false,
       scrollback: 5000,
-      fontSize: DEFAULT_FONT_SIZE,
+      fontSize: fontSizeRef.current,
       fontFamily: '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace',
       theme: {
         background: '#070b12',
@@ -545,7 +577,7 @@ export function TerminalView({ apiFetch }: TerminalViewProps) {
     document.body.appendChild(link);
     link.click();
     link.remove();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     showToast('Transcript downloaded.');
   };
 
@@ -651,7 +683,7 @@ export function TerminalView({ apiFetch }: TerminalViewProps) {
     document.body.appendChild(link);
     link.click();
     link.remove();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     setSnippetNotice({
       ok: true,
       message: includeBuiltIn
@@ -741,18 +773,14 @@ export function TerminalView({ apiFetch }: TerminalViewProps) {
       <div
         role="tablist"
         aria-label="Console modes"
-        onKeyDown={(e) => {
-          if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-            e.preventDefault();
-            setActiveTab((prev) => (prev === 'pty' ? 'diagnostics' : 'pty'));
-          }
-        }}
+        onKeyDown={(e) => handleTabListKeyDown(e, TERMINAL_TABS, activeTab, setActiveTab)}
         className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#121922] max-w-full"
       >
         <button
           id="tab-pty"
           type="button"
           role="tab"
+          tabIndex={activeTab === 'pty' ? 0 : -1}
           aria-controls="panel-pty"
           aria-selected={activeTab === 'pty'}
           onClick={() => setActiveTab('pty')}
@@ -769,6 +797,7 @@ export function TerminalView({ apiFetch }: TerminalViewProps) {
           id="tab-diagnostics"
           type="button"
           role="tab"
+          tabIndex={activeTab === 'diagnostics' ? 0 : -1}
           aria-controls="panel-diagnostics"
           aria-selected={activeTab === 'diagnostics'}
           onClick={() => setActiveTab('diagnostics')}
@@ -806,6 +835,10 @@ export function TerminalView({ apiFetch }: TerminalViewProps) {
           )}
 
           <div
+            ref={fullscreenDialogRef}
+            role={isFullscreen ? 'dialog' : undefined}
+            aria-modal={isFullscreen ? true : undefined}
+            aria-label={isFullscreen ? 'Fullscreen terminal console' : undefined}
             className={
               isFullscreen
                 ? 'fixed inset-0 z-50 bg-[#05080d] p-2 sm:p-3 flex flex-col min-w-0'
@@ -941,6 +974,7 @@ export function TerminalView({ apiFetch }: TerminalViewProps) {
                     <i className="fa-solid fa-up-right-and-down-left-from-center text-[10px]" aria-hidden="true" />
                   </button>
                   <button
+                    ref={fullscreenTriggerRef}
                     type="button"
                     onClick={() => setIsFullscreen((prev) => !prev)}
                     aria-label={isFullscreen ? 'Exit fullscreen' : 'Toggle fullscreen'}
@@ -1224,6 +1258,7 @@ export function TerminalView({ apiFetch }: TerminalViewProps) {
                           <div className="flex flex-wrap items-center gap-1">
                             <button
                               type="button"
+                              aria-label={`Insert snippet ${snippet.title}`}
                               onClick={() => sendSnippetToPty(snippet, false)}
                               className="px-2 py-0.5 text-[10px] font-medium rounded border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                             >
@@ -1233,6 +1268,7 @@ export function TerminalView({ apiFetch }: TerminalViewProps) {
                               <>
                                 <button
                                   type="button"
+                                  aria-label={`Confirm run snippet ${snippet.title}`}
                                   onClick={() => sendSnippetToPty(snippet, true)}
                                   className="px-2 py-0.5 text-[10px] font-semibold rounded bg-amber-600 text-white hover:bg-amber-700 cursor-pointer"
                                 >
@@ -1249,6 +1285,7 @@ export function TerminalView({ apiFetch }: TerminalViewProps) {
                             ) : (
                               <button
                                 type="button"
+                                aria-label={`Run snippet ${snippet.title}`}
                                 onClick={() => {
                                   if (snippet.risk === 'mutating') {
                                     setConfirmRunId(snippet.id);

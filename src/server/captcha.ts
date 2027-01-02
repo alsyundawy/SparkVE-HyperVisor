@@ -163,7 +163,6 @@ function renderSvg(code: string): string {
   }
   grid.push('<line x1="0" y1="28" x2="280" y2="28" stroke="#475569" stroke-width="0.6" stroke-opacity="0.16"/>');
 
-  const curves: string[] = [];
   const dots: string[] = [];
   for (let i = 0; i < 12; i++) {
     dots.push(
@@ -190,7 +189,6 @@ function renderSvg(code: string): string {
     '</linearGradient></defs>' +
     '<rect x="0" y="0" width="280" height="56" fill="url(#sparkve-cap-bg)"/>' +
     grid.join('') +
-    curves.join('') +
     dots.join('') +
     chars.join('') +
     '</svg>'

@@ -1,6 +1,6 @@
-# Buku Manual Administrator SparkVE-HyperVisor (`v0.15.0` — Bagian M)
+# Buku Manual Administrator SparkVE-HyperVisor (`v0.15.1` — Bagian M)
 
-Panduan operasional ringkas dan berbasis kode aktual (`v0.15.0`, rilis bersih `8f24c14` / `v0.14.3-clean`, companion ISO [`v0.14.3-iso`](https://github.com/alsyundawy/SparkVE-HyperVisor/releases/tag/v0.14.3-iso) `22` aset, kernel bare-metal `7.3.11-sparkve-alsyundawy` dari `build-kernel.yml` run `53262739565`) untuk mengoperasikan **SparkVE-HyperVisor** pada host Debian 13 (`trixie`, default stabil) dan Debian 14 (`forky`, preview/canary). Seluruh prosedur mengikuti prinsip **zero-simulation / fail-closed**: subsistem atau daemon yang belum tersedia mengembalikan HTTP `503` atau status `unavailable` / `standalone_na` tanpa data sintetis.
+Panduan operasional ringkas dan berbasis kode aktual (`v0.15.1`, rilis bersih `8f24c14` / `v0.14.3-clean`, companion ISO [`v0.14.3-iso`](https://github.com/alsyundawy/SparkVE-HyperVisor/releases/tag/v0.14.3-iso) `22` aset, kernel bare-metal `7.3.11-sparkve-alsyundawy` dari `build-kernel.yml` run `53262739565`) untuk mengoperasikan **SparkVE-HyperVisor** pada host Debian 13 (`trixie`, default stabil) dan Debian 14 (`forky`, preview/canary). Seluruh prosedur mengikuti prinsip **zero-simulation / fail-closed**: subsistem atau daemon yang belum tersedia mengembalikan HTTP `503` atau status `unavailable` / `standalone_na` tanpa data sintetis.
 
 ## Struktur Bab
 
@@ -25,7 +25,7 @@ Panduan operasional ringkas dan berbasis kode aktual (`v0.15.0`, rilis bersih `8
 
 ## Glosarium VMware vSphere/vCenter ↔ Proxmox VE ↔ SparkVE-HyperVisor
 
-| Konsep | VMware vSphere / vCenter | Proxmox VE | SparkVE-HyperVisor (`v0.15.0`) |
+| Konsep | VMware vSphere / vCenter | Proxmox VE | SparkVE-HyperVisor (`v0.15.1`) |
 | --- | --- | --- | --- |
 | Management Daemon | `vpxd` / `hostd` | `pvedaemon` / `pveproxy` | `sparkved` (Go `1.27.5`, `CGO_ENABLED=0`, embedded React 19 UI) |
 | Privileged Boundary | Root host daemon | `pvedaemon` (root Perl) | `sparkved-helper` (Unix socket `/run/sparkve-helper/helper.sock`, peercred) |
@@ -48,4 +48,4 @@ Panduan operasional ringkas dan berbasis kode aktual (`v0.15.0`, rilis bersih `8
 - Ganti seluruh token `<PLACEHOLDER>` (`<NODE_IP>`, `<SPARKVE_URL>`, `<WITNESS_IP>`, `<CLUSTER_VIP>`, `<SSH_PORT>`) sebelum eksekusi.
 - Token API dikirim melalui environment variable `SPARKVE_TOKEN`, **bukan** argumen CLI atau URL query string.
 - Alamat contoh `10.200.0.96/28` merujuk ke subnet privat interconnect RFC 1918 pada template `deploy/`.
-- Dokumen terkait di repositori: [docs/DEPLOYMENT_GUIDE.md](../DEPLOYMENT_GUIDE.md), [docs/openapi.yaml](../openapi.yaml), [docs/dev/PRR_SCORECARD_v0.15.0.md](../dev/PRR_SCORECARD_v0.15.0.md), [docs/dev/ONCALL_ESCALATION_MATRIX.md](../dev/ONCALL_ESCALATION_MATRIX.md), dan [docs/SPARKVE_SECURITY_ARCHITECTURE.md](../SPARKVE_SECURITY_ARCHITECTURE.md).
+- Dokumen terkait di repositori: [docs/DEPLOYMENT_GUIDE.md](../DEPLOYMENT_GUIDE.md), [docs/openapi.yaml](../openapi.yaml), [docs/dev/PRR_SCORECARD_v0.15.1.md](../dev/PRR_SCORECARD_v0.15.1.md), [docs/dev/ONCALL_ESCALATION_MATRIX.md](../dev/ONCALL_ESCALATION_MATRIX.md), dan [docs/SPARKVE_SECURITY_ARCHITECTURE.md](../SPARKVE_SECURITY_ARCHITECTURE.md).

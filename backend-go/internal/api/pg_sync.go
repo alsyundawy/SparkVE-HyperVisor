@@ -449,7 +449,7 @@ func (s *Store) HydrateFromDBStrict(ctx context.Context) error {
 	if dbc == nil {
 		return nil
 	}
-	hCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	hCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 
 	// 1. Critical security tables first (fail-closed on read error).
@@ -495,8 +495,7 @@ func (s *Store) HydrateFromDBStrict(ctx context.Context) error {
 	bks, bErr := dbc.ListBackupJobs(hCtx)
 	arcs, arcErr := dbc.ListBackupArchives(hCtx)
 	desired, dErr := dbc.ListDesiredVMs(hCtx)
-	audStart := max(int64(0), counts.AuditLog-int64(maxAuditEntries))
-	audPage, aErr := dbc.ListAuditEvents(hCtx, audStart, maxAuditEntries)
+	audPage, aErr := dbc.ListLatestAuditEvents(hCtx, maxAuditEntries)
 
 	if kr != nil {
 		hook := &pgTOTPHook{store: s, initial: totpRecords}
@@ -583,7 +582,7 @@ func (s *Store) HydrateFromDBStrict(ctx context.Context) error {
 	if aErr == nil {
 		if len(audPage.Entries) > 0 {
 			s.auditAnchorHash = audPage.Entries[0].PrevHash
-			s.auditTruncatedCount = int(audStart)
+			s.auditTruncatedCount = int(max(int64(0), counts.AuditLog-int64(len(audPage.Entries))))
 			s.auditLog = reverseAuditEvents(audPage.Entries)
 		} else {
 			s.auditAnchorHash = ""

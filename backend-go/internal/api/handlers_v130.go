@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/sparkve/sparkved/internal/bootsplash"
+	"github.com/sparkve/sparkved/internal/captcha"
 	"github.com/sparkve/sparkved/internal/console"
 	"github.com/sparkve/sparkved/internal/db"
 	"github.com/sparkve/sparkved/internal/models"
@@ -61,6 +62,10 @@ func (store *Store) registerV130Routes(mux *http.ServeMux) {
 
 		ch, err := store.captcha.Create()
 		if err != nil {
+			if errors.Is(err, captcha.ErrBusy) {
+				writeTooManyRequests(w, r, 1, "CAPTCHA renderer is busy. Retry shortly.")
+				return
+			}
 			writeProblem(w, r, http.StatusInternalServerError, "CAPTCHA_ERROR", "Unable to generate CAPTCHA challenge.")
 			return
 		}
@@ -201,15 +206,20 @@ func (store *Store) registerV130Routes(mux *http.ServeMux) {
 		}
 		defer func() { _ = f.Close() }()
 
-		info, err := vmimport.InspectOVA(f)
+		res, err := vmimport.ValidateOVAArchive(f)
 		if err != nil {
 			writeProblem(w, r, http.StatusBadRequest, "INVALID_OVA", err.Error())
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{
-			"filename": filename,
-			"info":     info,
-		})
+		resp := map[string]any{
+			"filename":      filename,
+			"info":          res.Info,
+			"orderingValid": res.OrderingValid,
+		}
+		if len(res.Warnings) > 0 {
+			resp["warnings"] = res.Warnings
+		}
+		writeJSON(w, http.StatusOK, resp)
 	}))
 
 	mux.HandleFunc("POST /api/images/inspect-ct", store.withPerm(rbac.ActionManageStorage, func(w http.ResponseWriter, r *http.Request, _ tokenPrincipal) {

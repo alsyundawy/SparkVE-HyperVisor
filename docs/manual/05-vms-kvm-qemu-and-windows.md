@@ -2,7 +2,7 @@
 
 ## 1. Fungsi & Kapan Dipakai
 
-Bab ini mencakup provisioning VM KVM/QEMU via `go-libvirt`, injeksi konfigurasi Cloud-Init (NoCloud), validasi hotplug QMP dan rantai snapshot, penerapan **Windows Profiles (`A`–`H`)** dengan guard Secure Boot/vTPM 2.0, serta persiapan PCI/GPU passthrough (VFIO/IOMMU).
+Bab ini mencakup provisioning VM KVM/QEMU via `go-libvirt`, injeksi konfigurasi Cloud-Init (NoCloud), validasi hotplug QMP dan rantai snapshot, penerapan **Windows Profiles (`A`-`L`)** dengan guard Secure Boot/vTPM 2.0, serta persiapan PCI/GPU passthrough (VFIO/IOMMU).
 
 ## 2. Prasyarat & RBAC
 

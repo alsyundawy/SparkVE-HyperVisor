@@ -99,11 +99,17 @@ func (ca *RootCA) ExportX509CRL(stateDir string, crlNumber *big.Int, validFor ti
 		validFor = 7 * 24 * time.Hour
 	}
 
-	dedup := make(map[string]*big.Int, len(ca.Revoked))
+	ca.mu.RLock()
+	revokedSnapshot := make([]string, 0, len(ca.Revoked))
 	for rawSerial, revoked := range ca.Revoked {
-		if !revoked {
-			continue
+		if revoked {
+			revokedSnapshot = append(revokedSnapshot, rawSerial)
 		}
+	}
+	ca.mu.RUnlock()
+
+	dedup := make(map[string]*big.Int, len(revokedSnapshot))
+	for _, rawSerial := range revokedSnapshot {
 		val, norm, err := NormalizeSerial(rawSerial)
 		if err != nil {
 			return nil, fmt.Errorf("invalid revoked serial %q: %w", rawSerial, err)

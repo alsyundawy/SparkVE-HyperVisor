@@ -39,7 +39,7 @@ grep -E '^[a-z0-9_-]+:' /etc/subuid /etc/subgid
 
 - Boundary `internal/lxc/confinement.go` (`OpenContainerRoot`, `ReadRootFSFile`, `ValidateMountEntry`) menolak path traversal, symlink escape, serta bind-mount direktori host sensitif.
 - Profil AppArmor `sparkved` hanya mengizinkan `lxc-info` dan `lxc-ls` (`ix`). Binary mutasi (`lxc-start`, `lxc-stop`, `lxc-copy`, `lxc-destroy`, `lxc-attach`, `lxc-usernsexec`, `newuidmap`, `newgidmap`) berada pada boundary `sparkved-helper`.
-- Status aktual (`v0.15.0`): metode RPC `lxc.exec` dan `lxc.usernsexec` pada `sparkved-helper` telah diimplementasikan penuh (`start`/`stop`/`freeze`/`unfreeze`/`snapshot`/`info`, blocklist shell/interpreter, validasi `uidMap`/`gidMap`, path absolut tanpa `/tmp`/`NUL`, `os.OpenRoot`) dengan opt-in `SPARKVE_HELPER_ENABLE_APPLY=1` (`APPLY_DISABLED` bila nonaktif, `BINARY_MISSING` bila binary LXC tidak terpasang). Terverifikasi live (`lxc.exec info` + `18/18` RPC) di bawah AppArmor `enforce`.
+- Status aktual (`v0.15.1`): metode RPC `lxc.exec` dan `lxc.usernsexec` pada `sparkved-helper` telah diimplementasikan penuh (`start`/`stop`/`freeze`/`unfreeze`/`snapshot`/`info`, blocklist shell/interpreter, validasi `uidMap`/`gidMap`, path absolut tanpa `/tmp`/`NUL`, `os.OpenRoot`) dengan opt-in `SPARKVE_HELPER_ENABLE_APPLY=1` (`APPLY_DISABLED` bila nonaktif, `BINARY_MISSING` bila binary LXC tidak terpasang). Terverifikasi live (`lxc.exec info` + `18/18` RPC) di bawah AppArmor `enforce`.
 - Skema rollup PostgreSQL (`metric_rollups_{5m,1h,1d}`) sudah mendukung `scope='ct'`, dan `backup_jobs`/`backup_archives` mendukung `guest_kind='ct'`.
 
 ## 6. Troubleshooting & Rollback

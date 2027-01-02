@@ -416,11 +416,11 @@ export function probeSubsystems(checkedAt = new Date().toISOString()): TieredSub
       name: 'Proxmox VMA Archive Extractor',
       category: 'integration',
       tier: 'integration',
-      available: true,
-      path: vmaBin ?? 'builtin:internal/vma',
+      available: Boolean(vmaBin),
+      path: vmaBin ?? undefined,
       reason: vmaBin
-        ? `Found executable at ${vmaBin} (native Go VMA decoder also built in)`
-        : 'Native Go VMA header/cluster decoder built in (external vma CLI optional)',
+        ? `Found executable at ${vmaBin}`
+        : 'vma CLI not installed in PATH (TypeScript dev harness does not include the native Go VMA decoder)',
       checkedAt,
     },
     {

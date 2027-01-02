@@ -35,7 +35,7 @@ import (
 
 // Version reports the semantic release version of sparkved.
 const (
-	Version         = "0.15.0"
+	Version         = "0.15.1"
 	genesisHash     = "0000000000000000000000000000000000000000000000000000000000000000"
 	maxAuditEntries = 500
 )
@@ -119,7 +119,7 @@ var endpointCapabilities = []models.EndpointCapability{
 	{Method: "POST", Path: "/api/cluster/quorum/evaluate", Permission: "cluster:read", Mode: "durable-config", Note: "Strict majority quorum & safe maintenance drain evaluator"},
 	{Method: "POST", Path: "/api/instances/qemu-args", Permission: "vm:create", Mode: "durable-config", Note: "Shell-free qemu-system-x86_64 argv builder incl. DisableVhostNet mitigation"},
 	{Method: "POST", Path: "/api/auth/ldap/validate", Permission: "cluster:manage", Mode: "durable-config", Note: "LDAPS-only config validator & RFC 4515 filter preview (CWE-90)"},
-	{Method: "POST", Path: "/api/auth/saml/validate", Permission: "cluster:manage", Mode: "durable-config", Note: "SAML 2.0 AuthnRequest builder & anti-XXE response validator (CWE-611)"},
+	{Method: "POST", Path: "/api/auth/saml/validate", Permission: "cluster:manage", Mode: "durable-config", Note: "SAML 2.0 AuthnRequest builder & structural/anti-XXE response validator (CWE-611; signatureVerified: false)"},
 	{Method: "GET", Path: "/api/host/discovery", Permission: "cluster:read", Mode: "live-host", Note: "Real Linux /proc, /sys, /dev/kvm discovery"},
 	{Method: "GET", Path: "/api/telemetry", Permission: "cluster:read", Mode: "live-host", Note: "Live host snapshot from sparkve-agent"},
 	{Method: "GET", Path: "/api/cluster/overview", Permission: "cluster:read", Mode: "live-host", Note: "Observed host + persisted definitions"},
@@ -182,8 +182,8 @@ var endpointCapabilities = []models.EndpointCapability{
 	{Method: "POST/DELETE", Path: "/api/auth/tokens, /api/auth/tokens/{id}", Permission: "rbac:manage", Mode: "durable-config", Note: "Issues or revokes scoped opaque API tokens"},
 	{Method: "POST", Path: "/api/auth/mfa/totp/disable", Permission: "cluster:read", Mode: "live-host", Note: "Disables active TOTP MFA after verifying current TOTP or recovery code"},
 	{Method: "POST", Path: "/api/auth/rbac/scope/check", Permission: "cluster:read", Mode: "durable-config", Note: "Evaluates scoped RBAC path permissions for least-privilege checks"},
-	{Method: "POST", Path: "/api/auth/webauthn/validate", Permission: "cluster:read", Mode: "durable-config", Note: "Validates WebAuthn RP ID, origin, and attestation policy parameters"},
-	{Method: "POST", Path: "/api/secrets/openbao/validate", Permission: "cluster:read", Mode: "durable-config", Note: "SSRF-guarded OpenBao endpoint and KV path validator"},
+	{Method: "POST", Path: "/api/auth/webauthn/validate", Permission: "cluster:manage", Mode: "durable-config", Note: "Validates WebAuthn RP ID and origin match against RP ID (no attestation verification)"},
+	{Method: "POST", Path: "/api/secrets/openbao/validate", Permission: "cluster:manage", Mode: "durable-config", Note: "SSRF-guarded OpenBao endpoint and KV path validator"},
 	{Method: "DELETE", Path: "/api/backups/archives/{id}", Permission: "backup:manage", Mode: "durable-config", Note: "Removes unprotected backup archive metadata row"},
 	{Method: "GET", Path: "/api/windows/profiles", Permission: "cluster:read", Mode: "durable-config", Note: "Lists curated Windows A-L compatibility and Secure Boot/vTPM 2.0 profiles"},
 }
@@ -215,6 +215,7 @@ type Store struct {
 	opsReg              *opsanalytics.Registry
 	apiTokenTouchMu     sync.Mutex
 	apiTokenLastTouch   map[string]time.Time
+	mfaOpMu             sync.Mutex
 	pgQueue             chan pgWriteOp
 	pgWG                sync.WaitGroup
 	pgDropped           atomic.Int64

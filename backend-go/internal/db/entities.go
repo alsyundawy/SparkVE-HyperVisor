@@ -92,6 +92,48 @@ func (c *Client) ListAuditEvents(ctx context.Context, afterSeq int64, limit int)
 	return AuditEventPage{Entries: entries, NextCursor: lastSeq}, nil
 }
 
+// ListLatestAuditEvents returns up to limit most recent audit_log rows ordered ascending
+// (oldest returned row at index 0) without assuming dense seq numbering.
+func (c *Client) ListLatestAuditEvents(ctx context.Context, limit int) (AuditEventPage, error) {
+	if err := c.requirePool(); err != nil {
+		return AuditEventPage{}, err
+	}
+	lim := ClampPageLimit(limit)
+	rows, err := c.pool.Query(ctx,
+		`SELECT seq, id, timestamp, actor, role, action, resource, node_id, outcome, detail, prev_hash, hash
+		 FROM audit_log ORDER BY seq DESC LIMIT $1`,
+		lim,
+	)
+	if err != nil {
+		return AuditEventPage{}, err
+	}
+	defer rows.Close()
+
+	entries := make([]models.AuditEvent, 0, lim)
+	var maxSeq int64
+	for rows.Next() {
+		var seq int64
+		var evt models.AuditEvent
+		var role string
+		if scanErr := rows.Scan(&seq, &evt.ID, &evt.Timestamp, &evt.Actor, &role, &evt.Action, &evt.Resource, &evt.NodeID, &evt.Outcome, &evt.Detail, &evt.PrevHash, &evt.Hash); scanErr != nil {
+			return AuditEventPage{}, scanErr
+		}
+		evt.Role = models.Role(role)
+		entries = append(entries, evt)
+		if seq > maxSeq {
+			maxSeq = seq
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return AuditEventPage{}, err
+	}
+	// Reverse DESC query results to ascending order so entries[0] is the oldest returned row.
+	for i, j := 0, len(entries)-1; i < j; i, j = i+1, j-1 {
+		entries[i], entries[j] = entries[j], entries[i]
+	}
+	return AuditEventPage{Entries: entries, NextCursor: maxSeq}, nil
+}
+
 // MaxAuditIDSeq returns the highest numeric suffix across existing "aud-<N>" IDs in audit_log.
 func (c *Client) MaxAuditIDSeq(ctx context.Context) (int64, error) {
 	if err := c.requirePool(); err != nil {

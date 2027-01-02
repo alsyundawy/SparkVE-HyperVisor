@@ -182,7 +182,7 @@ func validateIntegrationURLGo(raw string) (string, bool) {
 
 func isDisallowedIPGo(ip net.IP) bool {
 	if ip == nil {
-		return false
+		return true
 	}
 	if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsUnspecified() || ip.IsMulticast() {
 		return true
@@ -194,27 +194,45 @@ func isDisallowedIPGo(ip net.IP) bool {
 		if v4[0] == 0 {
 			return true
 		}
-		// Block TEST-NET-1/2/3 (RFC 5737) and benchmarking space (RFC 2544) from SSRF probes.
-		if (v4[0] == 192 && v4[1] == 0 && v4[2] == 2) ||
+		// Block TEST-NET-1/2/3 (RFC 5737), IETF protocol assignments (192.0.0.0/24), 6to4 relay (192.88.99.0/24),
+		// benchmarking (RFC 2544), and reserved 240.0.0.0/4 (incl. broadcast).
+		if (v4[0] == 192 && v4[1] == 0 && v4[2] == 0) ||
+			(v4[0] == 192 && v4[1] == 0 && v4[2] == 2) ||
+			(v4[0] == 192 && v4[1] == 88 && v4[2] == 99) ||
 			(v4[0] == 198 && v4[1] == 51 && v4[2] == 100) ||
 			(v4[0] == 203 && v4[1] == 0 && v4[2] == 113) ||
-			(v4[0] == 198 && (v4[1] == 18 || v4[1] == 19)) {
+			(v4[0] == 198 && (v4[1] == 18 || v4[1] == 19)) ||
+			v4[0] >= 240 {
 			return true
 		}
 	}
 	if v6 := ip.To16(); v6 != nil && ip.To4() == nil {
-		// Block NAT64 (64:ff9b::/96, 64:ff9b:1::/48), 6to4 (2002::/16), and RFC 3849 docs (2001:db8::/32).
-		if (v6[0] == 0x00 && v6[1] == 0x64 && v6[2] == 0xff && v6[3] == 0x9b) ||
+		// Block IPv4-compatible ::/96, discard 100::/64, Teredo (2001::/32), benchmarking (2001:2::/48),
+		// ORCHID (2001:10::/28, 2001:20::/28), NAT64 (64:ff9b::/96, 64:ff9b:1::/48),
+		// 6to4 (2002::/16), RFC 3849 docs (2001:db8::/32), and 3fff::/20 docs.
+		isIPv4Compat := v6[0]|v6[1]|v6[2]|v6[3]|v6[4]|v6[5]|v6[6]|v6[7]|v6[8]|v6[9]|v6[10]|v6[11] == 0
+		if isIPv4Compat ||
+			(v6[0] == 0x01 && v6[1] == 0x00 && v6[2]|v6[3]|v6[4]|v6[5]|v6[6]|v6[7] == 0) ||
+			(v6[0] == 0x20 && v6[1] == 0x01 && v6[2] == 0x00 && v6[3] == 0x00) ||
+			(v6[0] == 0x20 && v6[1] == 0x01 && v6[2] == 0x00 && v6[3] == 0x02 && v6[4] == 0x00 && v6[5] == 0x00) ||
+			(v6[0] == 0x20 && v6[1] == 0x01 && v6[2] == 0x00 && (v6[3]&0xf0) == 0x10) ||
+			(v6[0] == 0x20 && v6[1] == 0x01 && v6[2] == 0x00 && (v6[3]&0xf0) == 0x20) ||
+			(v6[0] == 0x00 && v6[1] == 0x64 && v6[2] == 0xff && v6[3] == 0x9b) ||
 			(v6[0] == 0x20 && v6[1] == 0x02) ||
-			(v6[0] == 0x20 && v6[1] == 0x01 && v6[2] == 0x0d && v6[3] == 0xb8) {
+			(v6[0] == 0x20 && v6[1] == 0x01 && v6[2] == 0x0d && v6[3] == 0xb8) ||
+			(v6[0] == 0x3f && v6[1] == 0xff && (v6[2]&0xf0) == 0x00) {
 			return true
 		}
 	}
 	return false
 }
 
+func normalizeProbeHost(hostname string) string {
+	return strings.TrimRight(strings.ToLower(strings.Trim(strings.TrimSpace(hostname), "[]")), ".")
+}
+
 func isDisallowedProbeHostGo(hostname string) bool {
-	h := strings.ToLower(strings.Trim(strings.TrimSpace(hostname), "[]"))
+	h := normalizeProbeHost(hostname)
 	if h == "" || h == "localhost" || strings.HasSuffix(h, ".local") || strings.HasSuffix(h, ".internal") {
 		return true
 	}
@@ -235,7 +253,7 @@ func isProbeHostAllowlisted(hostname, port string) bool {
 	if raw == "" {
 		return false
 	}
-	hNorm := strings.ToLower(strings.Trim(strings.TrimSpace(hostname), "[]"))
+	hNorm := normalizeProbeHost(hostname)
 	pNorm := strings.TrimSpace(port)
 	if hNorm == "" {
 		return false
@@ -251,7 +269,7 @@ func isProbeHostAllowlisted(hostname, port string) bool {
 			candPort = strings.TrimSpace(splitP)
 			hasPort = true
 		}
-		candHost = strings.ToLower(strings.Trim(strings.TrimSpace(candHost), "[]"))
+		candHost = normalizeProbeHost(candHost)
 		if candHost == "" || candHost != hNorm {
 			continue
 		}
@@ -270,7 +288,7 @@ func isProbeHostAllowlisted(hostname, port string) bool {
 // private, loopback, link-local, unspecified, or multicast address unless explicitly permitted
 // by SPARKVE_INTEGRATION_ALLOWED_HOSTS (unspecified, link-local, and multicast remain blocked).
 func ResolveAndValidateProbeHost(ctx context.Context, host, port string) ([]net.IP, error) {
-	h := strings.ToLower(strings.Trim(strings.TrimSpace(host), "[]"))
+	h := normalizeProbeHost(host)
 	if h == "" {
 		return nil, fmt.Errorf("disallowed private/loopback host ''")
 	}

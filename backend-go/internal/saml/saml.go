@@ -2,10 +2,12 @@
 package saml
 
 import (
+	"bytes"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/xml"
 	"errors"
+	"io"
 	"strings"
 	"time"
 )
@@ -56,14 +58,71 @@ type AssertionSummary struct {
 	NotOnOrAfter time.Time
 }
 
-// ParseAndValidateResponse rejects DTD/ENTITY (XXE CWE-611) and checks issuer, audience, InResponseTo, and time bounds.
+func hasNonUTF8BOM(raw []byte) bool {
+	if len(raw) >= 4 {
+		if bytes.Equal(raw[:4], []byte{0x00, 0x00, 0xFE, 0xFF}) || bytes.Equal(raw[:4], []byte{0xFF, 0xFE, 0x00, 0x00}) {
+			return true
+		}
+	}
+	if len(raw) >= 2 {
+		if bytes.Equal(raw[:2], []byte{0xFF, 0xFE}) || bytes.Equal(raw[:2], []byte{0xFE, 0xFF}) {
+			return true
+		}
+	}
+	return false
+}
+
+// ParseAndValidateResponse rejects DTD/ENTITY/NOTATION/ATTLIST/ELEMENT/stylesheet/NUL (XXE CWE-611)
+// and checks issuer, audience, InResponseTo, and time bounds.
 func ParseAndValidateResponse(rawXML []byte, expectedIssuer string, expectedAudience string, expectedRequestID string, now time.Time) (AssertionSummary, error) {
 	if len(rawXML) == 0 || len(rawXML) > 256*1024 {
 		return AssertionSummary{}, errors.New("invalid saml xml payload size")
 	}
-	upper := strings.ToUpper(string(rawXML))
-	if strings.Contains(upper, "<!DOCTYPE") || strings.Contains(upper, "<!ENTITY") {
-		return AssertionSummary{}, errors.New("xml entity/doctype declarations are forbidden")
+	if hasNonUTF8BOM(rawXML) || bytes.IndexByte(rawXML, 0) >= 0 {
+		return AssertionSummary{}, errors.New("xml uses unsupported encoding or contains NUL bytes")
+	}
+	clean := bytes.TrimPrefix(rawXML, []byte{0xEF, 0xBB, 0xBF})
+	upper := bytes.ToUpper(clean)
+	for _, token := range [][]byte{
+		[]byte("<!DOCTYPE"),
+		[]byte("<!ENTITY"),
+		[]byte("<!NOTATION"),
+		[]byte("<!ATTLIST"),
+		[]byte("<!ELEMENT"),
+		[]byte("<?XML-STYLESHEET"),
+	} {
+		if bytes.Contains(upper, token) {
+			return AssertionSummary{}, errors.New("xml entity/doctype declarations are forbidden")
+		}
+	}
+	tokenDec := xml.NewDecoder(bytes.NewReader(clean))
+	tokenDec.Strict = true
+	tokenDec.Entity = map[string]string{}
+	for {
+		tok, err := tokenDec.Token()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return AssertionSummary{}, errors.New("malformed saml xml")
+		}
+		switch t := tok.(type) {
+		case xml.Directive:
+			dirUpper := strings.ToUpper(string(t))
+			if strings.Contains(dirUpper, "DOCTYPE") ||
+				strings.Contains(dirUpper, "ENTITY") ||
+				strings.Contains(dirUpper, "NOTATION") ||
+				strings.Contains(dirUpper, "ATTLIST") ||
+				strings.Contains(dirUpper, "ELEMENT") ||
+				strings.Contains(dirUpper, "SYSTEM") ||
+				strings.Contains(dirUpper, "PUBLIC") {
+				return AssertionSummary{}, errors.New("xml entity/doctype declarations are forbidden")
+			}
+		case xml.ProcInst:
+			if strings.EqualFold(t.Target, "xml-stylesheet") {
+				return AssertionSummary{}, errors.New("xml stylesheet processing instruction is forbidden")
+			}
+		}
 	}
 	var env struct {
 		InResponseTo string `xml:"InResponseTo,attr"`
@@ -81,7 +140,10 @@ func ParseAndValidateResponse(rawXML []byte, expectedIssuer string, expectedAudi
 			} `xml:"Conditions"`
 		} `xml:"Assertion"`
 	}
-	if err := xml.Unmarshal(rawXML, &env); err != nil {
+	dec := xml.NewDecoder(bytes.NewReader(clean))
+	dec.Strict = true
+	dec.Entity = map[string]string{}
+	if err := dec.Decode(&env); err != nil {
 		return AssertionSummary{}, errors.New("malformed saml xml")
 	}
 	a := env.Assertion

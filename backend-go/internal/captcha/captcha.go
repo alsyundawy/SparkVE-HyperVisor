@@ -10,6 +10,7 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
@@ -47,6 +48,9 @@ const (
 	// DefaultMaxEntries caps the number of active challenges held in memory.
 	DefaultMaxEntries = 4096
 
+	// RenderWaitTimeout bounds how long unauthenticated callers wait for a PNG render slot.
+	RenderWaitTimeout = 250 * time.Millisecond
+
 	// 2x Retina raster canvas dimensions (displayed cleanly in ~280x56 box).
 	canvasWidth  = 560
 	canvasHeight = 112
@@ -60,6 +64,9 @@ var (
 	fontOnce   sync.Once
 	parsedFont *opentype.Font
 	fontErr    error
+	// ErrBusy is returned when all concurrent PNG render slots remain occupied past RenderWaitTimeout.
+	ErrBusy   = errors.New("captcha renderer busy")
+	renderSem = make(chan struct{}, 8)
 )
 
 func loadMonoBoldFont() (*opentype.Font, error) {
@@ -321,6 +328,15 @@ func drawSoftDot(img *image.NRGBA, cx, cy, r int, c color.NRGBA) {
 }
 
 func renderPNGDataURI(code string) (string, error) {
+	timer := time.NewTimer(RenderWaitTimeout)
+	defer timer.Stop()
+	select {
+	case renderSem <- struct{}{}:
+		defer func() { <-renderSem }()
+	case <-timer.C:
+		return "", ErrBusy
+	}
+
 	ft, err := loadMonoBoldFont()
 	if err != nil {
 		return "", fmt.Errorf("parse Go Mono Bold font: %w", err)

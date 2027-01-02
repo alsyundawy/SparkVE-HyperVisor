@@ -19,8 +19,8 @@ Bab ini mengatur login default instalasi baru (`admin@sparkve.local` / `sparkve-
 
 ## 3. Langkah GUI (UI Aktual)
 
-1. Saat pertama kali membuka URL SparkVE, halaman **One-Time First-Run Setup** (`00-auth-setup.png`) meminta kredensial `SuperAdmin`.
-2. Pada login berikutnya (`29-auth-login.png`), selesaikan tantangan **Go Mono Bold `560×112` PNG CAPTCHA 6 karakter case-sensitive** (`2` huruf besar + `2` huruf kecil + `2` angka dari `18` karakter disjoin `ADEHMRT`/`bfgnpy`/`23478`, tanpa duplikat; otomatis berganti jika salah, dan IP terkunci 15 menit setelah 10 kegagalan berturut-turut) lalu masukkan email dan kata sandi (ditambah kode TOTP pada langkah kedua bila MFA aktif).
+1. Saat pertama kali membuka URL SparkVE pada instalasi baru, halaman **Sign In** (`29-auth-login.png`) tampil sebagai default (menggunakan akun awal `admin@sparkve.local` / `sparkve-admin` kecuali `SPARKVE_ADMIN_PASSWORD` diisi). Selesaikan tantangan **Go Mono Bold `560×112` PNG CAPTCHA 6 karakter case-sensitive** (`2` huruf besar + `2` huruf kecil + `2` angka dari `18` karakter disjoin `ADEHMRT`/`bfgnpy`/`23478`, tanpa duplikat; otomatis berganti jika salah, dan IP terkunci 15 menit setelah 10 kegagalan berturut-turut) lalu masukkan email dan kata sandi (ditambah kode TOTP pada langkah kedua bila MFA aktif).
+2. Jika `SPARKVE_DEV_DEFAULT_LOGIN=0` diset di `/etc/sparkve/sparkved.env` saat database belum memiliki user, halaman **One-Time First-Run Setup** (`00-auth-setup.png`) muncul lebih dulu untuk membuat kredensial `SuperAdmin` pertama.
 3. Buka **GOVERNANCE → RBAC & Audit** (`#rbac`):
    - Tinjau **Permission Matrix**.
    - Buat/hapus akun pada **Local Accounts** dan token pada **Scoped API Tokens** (misalnya scope `metrics:scrape` untuk Prometheus).
@@ -52,7 +52,7 @@ sparkve-cli mfa-status
 - Password di-hash menggunakan PBKDF2-HMAC-SHA256 `600k` iterasi pada `sparkved` Go (`scrypt` hanya pada server dev TypeScript); rahasia TOTP dienkripsi envelope dengan `SPARKVE_SECRETS_KEY` (wajib berbeda dari `SPARKVE_STATE_HMAC_KEY`) dan disimpan pada `totp_enrollments`.
 - `CanPerformInScope` selalu memeriksa matriks role terlebih dulu (scope tidak pernah menaikkan hak role); aturan explicit `deny` selalu mengalahkan `allow`, dan pola pool tidak valid langsung fail-closed (`false`).
 - Validasi WebAuthn (`internal/webauthn`) memeriksa kesesuaian `Origin` terhadap `RPID`, TTL challenge, serta regresi `sign_count` (deteksi cloning credential).
-- Nginx template menerapkan rate-limit `10r/m` pada `/api/auth/login` dan `30r/m` pada `/api/auth/captcha` (`HTTP 429`).
+- Nginx template menerapkan rate-limit `10r/m` (`burst=5 nodelay`) pada `/api/auth/login`, zona terpisah `sparkve_auth_mfa` `20r/m` (`burst=10 nodelay`) pada `/api/auth/login/mfa`, serta `120r/m` (`burst=40 nodelay`) pada `/api/auth/captcha` (`HTTP 429`).
 
 ## 6. Troubleshooting & Rollback
 

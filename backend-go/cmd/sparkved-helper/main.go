@@ -206,6 +206,24 @@ func (s *helperServer) serve(ctx context.Context, ln net.Listener) error {
 	}
 }
 
+func methodTimeout(method string) time.Duration {
+	switch helperproto.Method(method) {
+	case helperproto.MethodNetworkApply,
+		helperproto.MethodFirewallApply,
+		helperproto.MethodSDNApply,
+		helperproto.MethodLXCExec,
+		helperproto.MethodLXCUsernsExec,
+		helperproto.MethodStorageMount:
+		return 75 * time.Second
+	case helperproto.MethodVirtV2VRun:
+		return 11 * time.Minute
+	case helperproto.MethodAPTApply:
+		return 6 * time.Minute
+	default:
+		return connDeadline
+	}
+}
+
 func (s *helperServer) handleConn(baseCtx context.Context, conn net.Conn) {
 	defer func() { _ = conn.Close() }()
 	start := time.Now()
@@ -233,7 +251,13 @@ func (s *helperServer) handleConn(baseCtx context.Context, conn net.Conn) {
 		return
 	}
 
-	callCtx, cancel := context.WithTimeout(baseCtx, connDeadline-time.Second)
+	timeout := methodTimeout(string(req.Method))
+	_ = conn.SetDeadline(time.Now().Add(timeout))
+	callTimeout := timeout - time.Second
+	if callTimeout <= 0 {
+		callTimeout = timeout
+	}
+	callCtx, cancel := context.WithTimeout(baseCtx, callTimeout)
 	defer cancel()
 
 	resp := s.dispatch(callCtx, req)

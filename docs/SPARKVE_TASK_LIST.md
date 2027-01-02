@@ -1,11 +1,11 @@
 # SparkVE — Atomic Engineering Task List
 
-**Reference Date:** `2027-01-02` · **Version:** `0.15.0`
-**Canonical Master Plan:** [`../SPARKVE-HYPERVISOR-2027-MASTER_TASK_LIST_PLAN.md`](../SPARKVE-HYPERVISOR-2027-MASTER_TASK_LIST_PLAN.md) · **PRR Scorecard:** [`dev/PRR_SCORECARD_v0.15.0.md`](./dev/PRR_SCORECARD_v0.15.0.md) · **Actionable Checklist:** [`../TODO.md`](../TODO.md) · **RFC Compliance:** [`SPARKVE_RFC_COMPLIANCE.md`](./SPARKVE_RFC_COMPLIANCE.md)
+**Reference Date:** `2027-01-03` · **Version:** `0.15.1`
+**Canonical Master Plan:** [`../SPARKVE-HYPERVISOR-2027-MASTER_TASK_LIST_PLAN.md`](../SPARKVE-HYPERVISOR-2027-MASTER_TASK_LIST_PLAN.md) · **PRR Scorecard:** [`dev/PRR_SCORECARD_v0.15.1.md`](./dev/PRR_SCORECARD_v0.15.1.md) · **Actionable Checklist:** [`../TODO.md`](../TODO.md) · **RFC Compliance:** [`SPARKVE_RFC_COMPLIANCE.md`](./SPARKVE_RFC_COMPLIANCE.md)
 
 **Status Legend:** `[x] VERIFIED` | `[~] PARTIAL` | `[E] EXTERNAL`
 
-## Baseline & `v0.15.0` Session Summary (`SESSION-001` → `SESSION-026`)
+## Baseline & `v0.15.1` Session Summary (`SESSION-001` → `SESSION-027`)
 
 | Task ID | Description | Files Affected | Status |
 | --- | --- | --- | --- |
@@ -35,8 +35,9 @@
 | `SESSION-024` | `v0.14.2` Tracks 1–3: `POST /api/backups/swtpm/package`, `POST /api/cluster/locks/force-unlock` + live `sparkve-cli lock force-unlock`, pure-Go `vma.extract`, `SPARKVE_HELPER_ENABLE_APPLY=1`-gated `network.apply`/`firewall.apply` dead-man rollback + typed staging guards, `PriorityLimiter`, `x86-64-v2-AES` cluster CPU default, `ConfirmButton` (`12` views) + empty states + ARIA tablists (`10` components), `openapi.yaml` `0.14.2` (`138`/`163`), `PRR_SCORECARD_v0.14.2.md`, deploy/manual/living docs sync | `backend-go/`, `src/`, `deploy/`, `docs/`, root living docs | `[x] VERIFIED` |
 | `SESSION-025` | `v0.14.3`: `6/6` live `sparkved-helper` executors (`18/18` RPCs/node), AppArmor **`enforce`** (`0` denials), custom `7.3.11-sparkve-alsyundawy` kernel (`build-kernel.yml` run `53262739565`, UEFI FB/DRM `1f26abf`, MBR/GPT/EFI `c0e0cd2`, Dell `Rx1x`+/HPE `Gen7`+ + `phanfw.bin` `8fb347e`/`252974c`, `MISS_MOD=0`), greenfield UEFI `256/512/512` 3-node rollout (`libvirtd.socket 0660`, `uidgid.d/sparkve`, `-net.ipv6.conf.*`, `auth_allow_insecure_global_id_reclaim=false`, Let's Encrypt TLS), `SPARKVE_CLUSTER_TOKEN` least-privilege `RoleAuditor` (`3fcdaf9`), clean repo (`8f24c14` / `v0.14.3-clean`), `.github/dependabot.yml` `bun` fix, `PRR_SCORECARD_v0.14.3.md` & full `v0.14.3` docs rebuild | `backend-go/`, `deploy/`, `.github/`, `docs/`, root living docs | `[x] VERIFIED` (live `3/3`; `6` `EXTERNAL_GATE` open) |
 | `SESSION-026` | `v0.15.0`: `560×112` Go Mono Bold PNG CAPTCHA (`04f764a`, `18`-char disjoint, `120/min`, `10x/15m` lock), fresh-install default `admin@sparkve.local` / `sparkve-admin` (`98ac8f6`), zero-scroll 720p login + two-line `@alsyundawy` footer + two-step TOTP MFA, `42` `xterm.js` snippets, Serial/VNC/SPICE + `.vv` (`authToken`), official upstream APT repo scripts, ISO >1 GiB audit + `server-slim` profile (`0cf2e0d`), `291` `.go` / `120` tests, `87` `.ts`/`.tsx`, `PRR_SCORECARD_v0.15.0.md` | `backend-go/`, `src/`, `deploy/`, `.github/workflows/`, `docs/`, root living docs | `[x] VERIFIED` (live `3/3`; `6` `EXTERNAL_GATE` open) |
+| `SESSION-027` | `v0.15.1`: deep-audit fixes across Tracks 1-3 (`mfaOpMu` + TOTP snapshot rollback, `250ms` `ErrBusy` semaphore, `WHERE NOT EXISTS` seed, `reserveAttempt`, two-pass `resolveSafeTarLink` + `gosec G305` clean, extended SSRF CIDRs, `AuthGate`/`RBAC`/`Instances`/`Terminal` WCAG + race fixes, `build-kernel.yml` `realtek_sha256` fail-closed + single-quote fix, `build-deb.sh` helper-first restart, `sparkve_auth_mfa`, `openapi.yaml` `143`/`168`, `PRR_SCORECARD_v0.15.1.md`, `30` refreshed `v0.15.1` PNGs, `0` issues across all VM linters) | `backend-go/`, `src/`, `server.ts`, `.github/`, `deploy/`, `docs/`, root `*.md` | `[~] PARTIAL` (VM + Playwright verified; CI & live rollout next) |
 
-## Remaining Software & External Items (`v0.15.0` → `v1.0.0`)
+## Remaining Software & External Items (`v0.15.1` → `v1.0.0`)
 
 - **IAM Federation (`IAM-01`–`04`):** Persistent OIDC/SAML/LDAP sessions, WebAuthn & Vault rotation — `[~] PARTIAL`
 - **Live Migration & `migrate-rbd` (`MIG-01`–`02`):** Streaming libvirt migration execution (`503`) — `[~] PARTIAL`

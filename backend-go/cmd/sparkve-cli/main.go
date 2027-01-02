@@ -20,7 +20,7 @@ import (
 
 const (
 	defaultBaseURL = "http://127.0.0.1:8080"
-	cliVersion     = "0.15.0"
+	cliVersion     = "0.15.1"
 )
 
 type cliConfig struct {

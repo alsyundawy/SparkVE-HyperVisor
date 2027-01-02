@@ -99,6 +99,48 @@ func (c *Client) UpsertUser(ctx context.Context, u models.StoredUser) error {
 	return err
 }
 
+// UpsertUserIfAbsent inserts a user only when no row with the same id already exists.
+// Returns (true, nil) when a new row was inserted and (false, nil) on conflict.
+func (c *Client) UpsertUserIfAbsent(ctx context.Context, u models.StoredUser) (bool, error) {
+	if err := c.requirePool(); err != nil {
+		return false, err
+	}
+	if strings.TrimSpace(u.ID) == "" || strings.TrimSpace(u.Email) == "" {
+		return false, errors.New("user id and email required")
+	}
+	algo := strings.TrimSpace(u.PasswordAlgo)
+	if algo == "" {
+		algo = "pbkdf2-sha256"
+	}
+	iter := u.PasswordIter
+	if iter == 0 {
+		iter = 600_000
+	}
+	status := strings.TrimSpace(u.Status)
+	if status == "" {
+		status = "active"
+	}
+	lastActive, err := parseOptionalRFC3339(u.LastActive)
+	if err != nil {
+		return false, errors.New("invalid user lastActive timestamp")
+	}
+	tag, err := c.pool.Exec(ctx,
+		`INSERT INTO users (
+			id, name, email, role, realm, password_algo, password_iter,
+			password_salt_hex, password_hash_hex, mfa_enabled, status, last_active_at, updated_at
+		)
+		SELECT $1,$2,$3,$4,$5,$6,$7,NULLIF($8,''),NULLIF($9,''),$10,$11,$12,NOW()
+		WHERE NOT EXISTS (SELECT 1 FROM users)
+		ON CONFLICT DO NOTHING`,
+		u.ID, u.Name, u.Email, string(u.Role), u.Realm, algo, iter,
+		u.PasswordSaltHex, u.PasswordHashHex, u.MFAEnabled, status, lastActive,
+	)
+	if err != nil {
+		return false, err
+	}
+	return tag.RowsAffected() == 1, nil
+}
+
 // ListUsers reads all persisted users ordered by email.
 func (c *Client) ListUsers(ctx context.Context) ([]models.StoredUser, error) {
 	if err := c.requirePool(); err != nil {

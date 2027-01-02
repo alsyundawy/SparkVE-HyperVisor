@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, type FormEvent } from 'react';
+import { useCallback, useState, useEffect, useRef, type FormEvent } from 'react';
 import {
   Play,
   Square,
@@ -32,9 +32,11 @@ import { exportTableToPdf } from '../utils/pdfExport';
 import { RibbonKpiCard } from './RibbonKpiCard';
 import { StatusText } from './StatusText';
 import { ConfirmButton } from './ConfirmButton';
+import { handleTabListKeyDown } from '../utils/tabKeyboard';
 
 type ConsoleProtocol = 'serial' | 'vnc' | 'spice';
 type SerialWsState = 'DISCONNECTED' | 'CONNECTING' | 'CONNECTED' | 'UNAVAILABLE';
+const CONSOLE_TABS: readonly ConsoleProtocol[] = ['serial', 'vnc', 'spice'];
 
 const SERIAL_STATE_CLASSES: Record<SerialWsState, string> = {
   CONNECTED: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40',
@@ -61,6 +63,7 @@ interface InstancesViewProps {
   role: Role;
   authToken?: string;
   apiFetch?: <T,>(url: string, options?: RequestInit) => Promise<T>;
+  onUnauthorized?: () => void;
   onAction: (vmId: string, action: 'start' | 'stop' | 'reboot' | 'pause' | 'snapshot') => Promise<void>;
   onUpdateVM: (vmId: string, payload: Partial<Pick<VMInstance, 'name' | 'vcpus' | 'memoryGb' | 'diskGb' | 'networkBridge' | 'vlan' | 'haEnabled' | 'tpm2Enabled' | 'description'>>) => Promise<void>;
   onRollbackSnapshot: (vmId: string, snapId: string) => Promise<void>;
@@ -75,6 +78,7 @@ export function InstancesView({
   role,
   authToken,
   apiFetch,
+  onUnauthorized,
   onAction,
   onUpdateVM,
   onRollbackSnapshot,
@@ -84,9 +88,13 @@ export function InstancesView({
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [nodeFilter, setNodeFilter] = useState('all');
-  const [consoleVm, setConsoleVm] = useState<VMInstance | null>(null);
+  const [consoleVmId, setConsoleVmId] = useState<string | null>(null);
   const [consoleTab, setConsoleTab] = useState<ConsoleProtocol>('serial');
   const [detailVmId, setDetailVmId] = useState<string | null>(null);
+  const consoleVm = instances.find((v) => v.id === consoleVmId) ?? null;
+  const consoleVmRef = useRef<VMInstance | null>(null);
+  consoleVmRef.current = consoleVm;
+  const activeConsoleVmId = consoleVm?.id ?? null;
   const [detailTab, setDetailTab] = useState<'edit' | 'snapshots' | 'json'>('edit');
 
   const [editName, setEditName] = useState('');
@@ -217,7 +225,7 @@ export function InstancesView({
     };
   }, []);
 
-  const closeSerialSocket = (nextState: SerialWsState = 'DISCONNECTED') => {
+  const closeSerialSocket = useCallback((nextState: SerialWsState = 'DISCONNECTED') => {
     const ws = serialWsRef.current;
     serialWsRef.current = null;
     if (ws) {
@@ -232,19 +240,21 @@ export function InstancesView({
     if (mountedRef.current) {
       setSerialState(nextState);
     }
-  };
+  }, []);
 
   useEffect(() => {
     setWsRelayStatus(null);
     setVvStatus(null);
     setSerialNotice('');
-  }, [consoleVm?.id, consoleTab]);
+  }, [activeConsoleVmId, consoleTab]);
 
   // Mount and cleanly dispose guest serial xterm.js viewport when Serial tab is active
   useEffect(() => {
-    if (!consoleVm || consoleTab !== 'serial') return;
+    if (!activeConsoleVmId || consoleTab !== 'serial') return;
     const container = serialContainerRef.current;
     if (!container) return;
+    const activeVm = consoleVmRef.current;
+    if (!activeVm) return;
 
     const term = new XTerm({
       cursorBlink: true,
@@ -268,7 +278,7 @@ export function InstancesView({
     serialTermRef.current = term;
     serialFitRef.current = fitAddon;
 
-    term.writeln(`\x1b[1;36mGuest Serial Console — ${stripConsoleControl(consoleVm.name)} (${stripConsoleControl(consoleVm.nodeId)})\x1b[0m`);
+    term.writeln(`\x1b[1;36mGuest Serial Console — ${stripConsoleControl(activeVm.name)} (${stripConsoleControl(activeVm.nodeId)})\x1b[0m`);
     term.writeln('\x1b[90mClick "Connect" to request a single-use serial ticket (kind=serial).\x1b[0m');
     term.writeln('\x1b[90mFail-closed WebSocket relay: requires SPARKVE_SERIAL_TARGET (or SPARKVE_CONSOLE_TARGET) on sparkved.\x1b[0m\r\n');
 
@@ -323,7 +333,7 @@ export function InstancesView({
       serialTermRef.current = null;
       serialFitRef.current = null;
     };
-  }, [consoleVm, consoleTab]);
+  }, [activeConsoleVmId, consoleTab, closeSerialSocket]);
 
   const handleConnectSerial = async (vm: VMInstance) => {
     if (!apiFetch) {
@@ -469,10 +479,24 @@ export function InstancesView({
     document.body.appendChild(link);
     link.click();
     link.remove();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
+  const vvAbortRef = useRef<AbortController | null>(null);
+  const consoleVmIdRef = useRef<string | null>(null);
+  consoleVmIdRef.current = consoleVmId;
+
+  useEffect(() => {
+    return () => {
+      vvAbortRef.current?.abort();
+    };
+  }, [consoleVmId, consoleTab]);
+
   const handleDownloadVirtViewer = async (vm: VMInstance, kind: 'vnc' | 'spice') => {
+    vvAbortRef.current?.abort();
+    const controller = new AbortController();
+    vvAbortRef.current = controller;
+    const reqVmId = vm.id;
     const endpoint = `/api/instances/${encodeURIComponent(vm.id)}/console/virt-viewer?kind=${encodeURIComponent(kind)}`;
     const fallbackName = `${vm.name.replaceAll(/[^a-zA-Z0-9._-]/g, '_')}-${kind}.vv`;
     const envGuide =
@@ -486,7 +510,13 @@ export function InstancesView({
         const res = await fetch(endpoint, {
           method: 'GET',
           headers: { Authorization: `Bearer ${authToken}` },
+          signal: controller.signal,
         });
+        if (controller.signal.aborted || consoleVmIdRef.current !== reqVmId) return;
+        if (res.status === 401) {
+          onUnauthorized?.();
+          throw new Error('Session expired. Please sign in again.');
+        }
         if (!res.ok) {
           const errJson = (await res.json().catch(() => ({}))) as { error?: unknown; detail?: unknown };
           const msg =
@@ -496,6 +526,7 @@ export function InstancesView({
           throw new Error(msg);
         }
         const blob = await res.blob();
+        if (controller.signal.aborted || consoleVmIdRef.current !== reqVmId) return;
         triggerBlobDownload(blob, fallbackName);
         setVvStatus({ ok: true, message: `Downloaded ${fallbackName}. Open with remote-viewer / virt-viewer.` });
         return;
@@ -503,7 +534,8 @@ export function InstancesView({
       if (!apiFetch) {
         throw new Error('API client not attached.');
       }
-      const body = await apiFetch<{ content?: unknown; filename?: unknown }>(endpoint, { method: 'GET' });
+      const body = await apiFetch<{ content?: unknown; filename?: unknown }>(endpoint, { method: 'GET', signal: controller.signal });
+      if (controller.signal.aborted || consoleVmIdRef.current !== reqVmId) return;
       if (typeof body.content === 'string' && body.content.length > 0) {
         const fname = typeof body.filename === 'string' && body.filename ? body.filename : fallbackName;
         triggerBlobDownload(new Blob([body.content], { type: 'application/x-virt-viewer;charset=utf-8' }), fname);
@@ -515,23 +547,40 @@ export function InstancesView({
         });
       }
     } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return;
+      if (controller.signal.aborted || consoleVmIdRef.current !== reqVmId) return;
       setVvStatus({
         ok: false,
         message: `${err instanceof Error ? err.message : `${kind.toUpperCase()} .vv unavailable`} · Operator env: ${envGuide}.`,
       });
     } finally {
-      setVvLoading(false);
+      if (!controller.signal.aborted && consoleVmIdRef.current === reqVmId) {
+        setVvLoading(false);
+      }
     }
   };
 
   useEffect(() => {
-    if (!detailVmId) return;
+    if (!detailVmId || consoleVmId) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setDetailVmId(null);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [detailVmId]);
+  }, [detailVmId, consoleVmId]);
+
+  useEffect(() => {
+    if (!consoleVmId) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        serialConnectSeqRef.current += 1;
+        closeSerialSocket('DISCONNECTED');
+        setConsoleVmId(null);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [consoleVmId, closeSerialSocket]);
 
   const canOperate = hasPermission(role, 'vm:operate');
   const canMigrate = hasPermission(role, 'vm:migrate');
@@ -804,7 +853,7 @@ export function InstancesView({
                           aria-label={`Console ${vm.name}`}
                           title="Open Serial / VNC / SPICE Console"
                           onClick={() => {
-                            setConsoleVm(vm);
+                            setConsoleVmId(vm.id);
                             setConsoleTab('serial');
                           }}
                           className="p-1.5 rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200"
@@ -841,7 +890,7 @@ export function InstancesView({
               onClick={() => {
                 serialConnectSeqRef.current += 1;
                 closeSerialSocket('DISCONNECTED');
-                setConsoleVm(null);
+                setConsoleVmId(null);
               }}
               aria-label="Close console"
               className="p-1 text-slate-400 hover:text-white cursor-pointer"
@@ -853,17 +902,7 @@ export function InstancesView({
           <div
             role="tablist"
             aria-label="Guest console protocols"
-            onKeyDown={(e) => {
-              const order: ConsoleProtocol[] = ['serial', 'vnc', 'spice'];
-              const idx = order.indexOf(consoleTab);
-              if (e.key === 'ArrowRight') {
-                e.preventDefault();
-                setConsoleTab(order[(idx + 1) % order.length]);
-              } else if (e.key === 'ArrowLeft') {
-                e.preventDefault();
-                setConsoleTab(order[(idx + order.length - 1) % order.length]);
-              }
-            }}
+            onKeyDown={(e) => handleTabListKeyDown(e, CONSOLE_TABS, consoleTab, setConsoleTab)}
             className="px-3 py-2 bg-[#0E141C] border-b border-slate-800 flex flex-wrap gap-1.5"
           >
             {([
@@ -876,6 +915,7 @@ export function InstancesView({
                 id={`vm-console-tab-${proto}`}
                 type="button"
                 role="tab"
+                tabIndex={consoleTab === proto ? 0 : -1}
                 aria-controls={`vm-console-panel-${proto}`}
                 aria-selected={consoleTab === proto}
                 onClick={() => setConsoleTab(proto)}

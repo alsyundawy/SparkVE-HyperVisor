@@ -14,11 +14,13 @@ import (
 	"fmt"
 	"math/big"
 	"net"
+	"sync"
 	"time"
 )
 
 // RootCA holds an ECDSA P-256 certificate authority and its revoked serial registry.
 type RootCA struct {
+	mu      sync.RWMutex
 	Cert    *x509.Certificate
 	CertPEM []byte
 	Key     *ecdsa.PrivateKey
@@ -115,8 +117,31 @@ func (ca *RootCA) IssueNodeCert(nodeCN string, dnsNames []string, ips []net.IP, 
 
 // Revoke adds a certificate serial number to the in-memory revocation registry.
 func (ca *RootCA) Revoke(serial *big.Int) {
-	if ca != nil && serial != nil {
-		ca.Revoked[serial.Text(16)] = true
+	if ca == nil || serial == nil {
+		return
+	}
+	ca.mu.Lock()
+	defer ca.mu.Unlock()
+	if ca.Revoked == nil {
+		ca.Revoked = make(map[string]bool)
+	}
+	ca.Revoked[serial.Text(16)] = true
+}
+
+// SetRevokedSerials merges revoked hex serial entries (revoked=true) under the CA mutex.
+func (ca *RootCA) SetRevokedSerials(serials map[string]bool) {
+	if ca == nil {
+		return
+	}
+	ca.mu.Lock()
+	defer ca.mu.Unlock()
+	if ca.Revoked == nil {
+		ca.Revoked = make(map[string]bool, len(serials))
+	}
+	for serial, revoked := range serials {
+		if revoked {
+			ca.Revoked[serial] = true
+		}
 	}
 }
 
@@ -125,6 +150,8 @@ func (ca *RootCA) IsRevoked(cert *x509.Certificate) bool {
 	if ca == nil || cert == nil || cert.SerialNumber == nil {
 		return false
 	}
+	ca.mu.RLock()
+	defer ca.mu.RUnlock()
 	return ca.Revoked[cert.SerialNumber.Text(16)]
 }
 

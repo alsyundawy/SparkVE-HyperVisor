@@ -3,7 +3,7 @@
   hosts: sparkve_nodes
   become: true
   vars:
-    sparkve_version: "0.15.0"
+    sparkve_version: "0.15.1"
     sparkve_disable_vhost_net: false
     sparkve_artifact_dir: "./release-artifacts"
   tasks:
@@ -11,7 +11,9 @@
       ansible.builtin.assert:
         that:
           - ansible_distribution == "Debian"
-          - ansible_distribution_major_version in ["13", "14"]
+          - >-
+            ansible_distribution_major_version in ["13", "14"]
+            or (ansible_distribution_major_version == "NA" and (ansible_distribution_release | default('')) in ["trixie", "forky"])
         fail_msg: "SparkVE requires Debian 13 (trixie) or Debian 14 (forky)."
 
     - name: Ensure sparkve system user exists
@@ -20,7 +22,9 @@
         system: true
         home: /var/lib/sparkve
         shell: /usr/sbin/nologin
-        groups: libvirt
+        groups:
+          - libvirt
+          - kvm
         append: true
 
     - name: Create SparkVE runtime directories
@@ -36,6 +40,7 @@
         - /var/lib/sparkve/iso
         - /var/lib/sparkve/cloudinit
         - /var/lib/sparkve/nvram
+        - /var/lib/sparkve/staging
 
     - name: Install sparkved and sparkve-cli binaries
       ansible.builtin.copy:

@@ -1,6 +1,6 @@
 # SparkVE-HyperVisor — Installation Guide (Standalone Single-Node & 3-Node Cluster)
 
-**Release Version:** `v0.15.0` *(companion ISO & kernel release [`v0.14.3-iso`](https://github.com/alsyundawy/SparkVE-HyperVisor/releases/tag/v0.14.3-iso) `22` assets; prior `v0.14.2` / `v0.14.1` retained)*  
+**Release Version:** `v0.15.1` *(companion ISO & kernel release [`v0.14.3-iso`](https://github.com/alsyundawy/SparkVE-HyperVisor/releases/tag/v0.14.3-iso) `22` assets; prior `v0.15.0` / `v0.14.2` / `v0.14.1` retained)*  
 **Verified Baseline:** Debian `13` (Trixie stable) & Debian `14` (Forky testing) `x86_64` UEFI · Custom **`7.3.11-sparkve-alsyundawy`** (`LSM=lockdown,capability,yama,apparmor`; `7.3.11-zabbly+` optional fallback) · QEMU `11.1.4` · libvirt `12.9.0` · OpenZFS `2.4.5` · Ceph `18.2.7` *(cluster only)* · Corosync `3.1.9` *(cluster only)* · PostgreSQL `17.12` (`0001`–`0004`, optional in standalone) · Go `1.27.5` · Bun `1.5.0` · Node `v26.15.1` LTS · `etcd` `3.7.5` *(cluster only)*  
 **Reference Date:** `2027-01-02`
 
@@ -50,7 +50,7 @@ The installer installs core packages (`qemu-system-x86`, `libvirt`, `ovmf`, `swt
    SPARKVE_PTY_ENABLED=1
    # Optional PostgreSQL 17 DSN (leave unset to use built-in HMAC-verified state.json):
    # SPARKVE_DATABASE_URL=<POSTGRES_DSN_GENERATED_ON_HOST>
-   # Optional headless bootstrap password (leave unset to use Web UI One-Time First-Run Setup):
+   # Optional headless bootstrap password (unset = seeds admin@sparkve.local / sparkve-admin; set SPARKVE_DEV_DEFAULT_LOGIN=0 to open Setup):
    # SPARKVE_ADMIN_PASSWORD=<STRONG_PASSWORD_GENERATED_ON_HOST>
    ```
 
@@ -380,7 +380,7 @@ systemctl is-active libvirtd zfs-zed chrony ssh        # all active
 
 ---
 
-## 6. Cluster Services & SparkVE `v0.15.0` Deployment
+## 6. Cluster Services & SparkVE `v0.15.1` Deployment
 
 ### 6.1 Corosync `3.1.9`, `etcd` `3.7.5`, Ceph `18.2.7` & PostgreSQL `17.12`
 
@@ -393,9 +393,9 @@ systemctl is-active libvirtd zfs-zed chrony ssh        # all active
   - `/etc/postgresql/17/main/pg_hba.conf`: `host sparkve sparkve 10.200.0.96/28 scram-sha-256`.
   - For HA PostgreSQL + VIP failover, see `deploy/patroni/patroni.yml.tmpl` and `deploy/keepalived/keepalived.conf.tmpl`.
 
-### 6.2 Install `sparkved`, `sparkved-helper` & `sparkve-cli` (`v0.15.0`)
+### 6.2 Install `sparkved`, `sparkved-helper` & `sparkve-cli` (`v0.15.1`)
 
-Use verified release artifacts from [`v0.15.0`](https://github.com/alsyundawy/SparkVE-HyperVisor/releases/tag/v0.15.0) (`sha256sum -c SHA256SUMS.txt` + `cosign verify-blob`), then install via `deploy/installer/install-sparkve-debian13.sh` (pass `--official-repos` to also configure upstream Ceph/Docker/Podman/Vagrant/Kubernetes APT repositories):
+Use verified release artifacts for `v0.15.1` once published (or prior [`v0.15.0`](https://github.com/alsyundawy/SparkVE-HyperVisor/releases/tag/v0.15.0); verify with `sha256sum -c SHA256SUMS.txt` + `cosign verify-blob`), then install via `deploy/installer/install-sparkve-debian13.sh` (pass `--official-repos` to also configure upstream Ceph/Docker/Podman/Vagrant/Kubernetes APT repositories):
 
 ```bash
 sudo ./deploy/installer/install-sparkve-debian13.sh --dry-run

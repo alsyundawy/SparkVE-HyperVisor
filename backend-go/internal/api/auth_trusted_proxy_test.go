@@ -61,12 +61,12 @@ func TestClientKeyTrustedProxies(t *testing.T) {
 			want:    "127.0.0.1",
 		},
 		{
-			name:    "malformed-rightmost-xff-falls-back-to-valid-real-ip",
+			name:    "malformed-rightmost-xff-does-not-fall-through-to-real-ip",
 			trusted: "127.0.0.1",
 			remote:  "127.0.0.1:8080",
 			xff:     []string{"198.51.100.99, garbage"},
 			realIP:  "203.0.113.88",
-			want:    "203.0.113.88",
+			want:    "127.0.0.1",
 		},
 		{
 			name:    "all-xff-trusted-falls-back-to-remote",

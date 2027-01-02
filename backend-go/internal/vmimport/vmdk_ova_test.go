@@ -328,3 +328,75 @@ func TestInspectCTStreamDecompression(t *testing.T) {
 		}
 	}
 }
+
+func TestCTArchiveRejectsSymlinkChainsAndSpecialDevices(t *testing.T) {
+	specialEntries := []*tar.Header{
+		{Name: "dev/null", Mode: 0o666, Typeflag: tar.TypeChar},
+		{Name: "dev/sda", Mode: 0o660, Typeflag: tar.TypeBlock},
+		{Name: "run/pipe", Mode: 0o600, Typeflag: tar.TypeFifo},
+	}
+	for _, hdr := range specialEntries {
+		raw := buildTar(t, []struct {
+			hdr  *tar.Header
+			body string
+		}{{hdr: hdr}})
+		if _, err := InspectCTTarStream(bytes.NewReader(raw)); err == nil {
+			t.Fatalf("expected special entry %q (type %d) to be rejected", hdr.Name, hdr.Typeflag)
+		}
+	}
+
+	chainViaParent := buildTar(t, []struct {
+		hdr  *tar.Header
+		body string
+	}{
+		{hdr: &tar.Header{Name: "a/b", Linkname: "..", Typeflag: tar.TypeSymlink}},
+		{hdr: &tar.Header{Name: "a/b/escape", Linkname: "../etc/passwd", Typeflag: tar.TypeSymlink}},
+	})
+	if _, err := InspectCTTarStream(bytes.NewReader(chainViaParent)); err == nil {
+		t.Fatal("expected symlink whose path traverses prior symlink to be rejected")
+	}
+
+	chainViaTarget := buildTar(t, []struct {
+		hdr  *tar.Header
+		body string
+	}{
+		{hdr: &tar.Header{Name: "sym1", Linkname: "realdir", Typeflag: tar.TypeSymlink}},
+		{hdr: &tar.Header{Name: "sym2", Linkname: "sym1/secret", Typeflag: tar.TypeSymlink}},
+	})
+	if _, err := InspectCTTarStream(bytes.NewReader(chainViaTarget)); err == nil {
+		t.Fatal("expected symlink targeting prior symlink to be rejected")
+	}
+
+	hardlinkViaSym := buildTar(t, []struct {
+		hdr  *tar.Header
+		body string
+	}{
+		{hdr: &tar.Header{Name: "sym1", Linkname: "realdir", Typeflag: tar.TypeSymlink}},
+		{hdr: &tar.Header{Name: "hard1", Linkname: "sym1/file", Typeflag: tar.TypeLink}},
+	})
+	if _, err := InspectCTTarStream(bytes.NewReader(hardlinkViaSym)); err == nil {
+		t.Fatal("expected hardlink traversing prior symlink to be rejected")
+	}
+
+	reverseOrderChain := buildTar(t, []struct {
+		hdr  *tar.Header
+		body string
+	}{
+		{hdr: &tar.Header{Name: "x/y/sym2", Linkname: "../sym1/../../etc/passwd", Typeflag: tar.TypeSymlink}},
+		{hdr: &tar.Header{Name: "x/sym1", Linkname: "..", Typeflag: tar.TypeSymlink}},
+	})
+	if _, err := InspectCTTarStream(bytes.NewReader(reverseOrderChain)); err == nil {
+		t.Fatal("expected reverse-order symlink chain escaping root to be rejected")
+	}
+
+	overwriteSym := buildTar(t, []struct {
+		hdr  *tar.Header
+		body string
+	}{
+		{hdr: &tar.Header{Name: "sym1", Linkname: "realdir", Typeflag: tar.TypeSymlink}},
+		{hdr: &tar.Header{Name: "sym1", Mode: 0o644, Typeflag: tar.TypeReg}, body: "payload"},
+	})
+	if _, err := InspectCTTarStream(bytes.NewReader(overwriteSym)); err == nil {
+		t.Fatal("expected overwriting a symlink entry to be rejected")
+	}
+}
