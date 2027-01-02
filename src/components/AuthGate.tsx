@@ -14,6 +14,7 @@ import {
   User,
   X,
 } from 'lucide-react';
+import { AuthFooter } from './auth/AuthFooter';
 import { AuthShowcase, SparkVEBrandMark, SparkVEWaveBackdrop } from './auth/AuthShowcase';
 import { APP_VERSION_LABEL } from '../utils/version';
 import type { AuthStatus, AuthUser } from '../types/sparkve';
@@ -243,9 +244,10 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
   };
 
   return (
-    <div className="relative min-h-dvh sparkve-auth-stage text-slate-100 flex items-center justify-center px-4 sm:px-6 lg:px-10 py-8 overflow-x-hidden">
+    <div className="relative min-h-dvh sparkve-auth-stage text-slate-100 flex flex-col overflow-x-hidden">
       <SparkVEWaveBackdrop />
 
+      <div className="flex-1 flex items-center justify-center px-4 sm:px-6 lg:px-10 py-6 sm:py-8">
       <main className="relative z-10 w-full max-w-6xl grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-12 items-center min-w-0">
         {/* Compact mobile header (< lg) */}
         <header className="lg:hidden flex flex-col items-center text-center gap-2">
@@ -550,6 +552,9 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
           </div>
         </section>
       </main>
+      </div>
+
+      <AuthFooter />
     </div>
   );
 }
