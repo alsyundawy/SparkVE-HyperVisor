@@ -427,6 +427,8 @@ Always add your custom SSH port **before** enabling `ufw` so you never lose acce
 
 ```bash
 SSH_PORT="<YOUR_CUSTOM_SSH_PORT>"
+# On IPv4-only hosts (ipv6.disable=1), set IPV6=no or ufw-init fails on ip6tables-restore:
+[ ! -d /proc/sys/net/ipv6 ] && sudo sed -i 's/^IPV6=yes/IPV6=no/' /etc/default/ufw
 sudo ufw default deny incoming
 sudo ufw default allow outgoing
 sudo ufw allow "${SSH_PORT}/tcp" comment 'SSH management'

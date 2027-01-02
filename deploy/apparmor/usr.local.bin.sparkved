@@ -74,6 +74,7 @@ include <tunables/global>
   /var/log/ceph/** rw,
   /run/sparkve/ r,
   /run/sparkve/** rwk,
+  /run/sparkve-helper/ r,
   /run/sparkve-helper/helper.sock rw,
   /run/systemd/notify w,
   /run/libvirt/libvirt-sock rw,
