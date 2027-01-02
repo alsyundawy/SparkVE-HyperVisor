@@ -2,7 +2,7 @@
 
 ## 1. Fungsi & Kapan Dipakai
 
-Bab ini dipakai saat provisioning host bare-metal baru Debian 13 (`trixie`, default stabil) atau Debian 14 (`forky`, preview/canary), membangun paket `.deb` yang dapat direproduksi, maupun menyiapkan ISO instalasi otomatis melalui GitHub Actions (100% tanpa build lokal di workstation).
+Bab ini dipakai saat provisioning host bare-metal baru Debian 13 (`trixie`, default stabil) atau Debian 14 (`forky`, preview/canary), membangun paket `.deb` yang dapat direproduksi, maupun menyiapkan ISO instalasi otomatis melalui GitHub Actions (100% tanpa build lokal di workstation). Untuk panduan langkah demi langkah mode **Standalone Single-Node** (tanpa Corosync/etcd/Ceph) maupun **Cluster 3-Node**, lihat [docs/DEPLOYMENT_GUIDE.md](../DEPLOYMENT_GUIDE.md).
 
 ## 2. Prasyarat & RBAC
 

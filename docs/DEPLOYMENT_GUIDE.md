@@ -1,14 +1,113 @@
-# SparkVE-HyperVisor — Greenfield Installation & 3-Node Cluster Guide
+# SparkVE-HyperVisor — Installation Guide (Standalone Single-Node & 3-Node Cluster)
 
 **Release Version:** `v0.14.3` *(companion ISO & kernel release [`v0.14.3-iso.1`](https://github.com/alsyundawy/SparkVE-HyperVisor/releases/tag/v0.14.3-iso.1) `15` assets; prior `v0.14.2` / `v0.14.1` retained)*  
-**Verified Baseline:** Debian `13` (Trixie stable) & Debian `14` (Forky testing) `x86_64` UEFI · Custom **`7.3.11-sparkve-alsyundawy`** (`LSM=lockdown,capability,yama,apparmor`; `7.3.11-zabbly+` optional fallback) · QEMU `11.1.4` · libvirt `12.9.0` · OpenZFS `2.4.5` · Ceph `18.2.7` · Corosync `3.1.9` · PostgreSQL `17.12` (`0001`–`0004`) · Go `1.27.5` · Bun `1.5.0` · Node `v26.15.1` LTS · `etcd` `3.7.5`  
+**Verified Baseline:** Debian `13` (Trixie stable) & Debian `14` (Forky testing) `x86_64` UEFI · Custom **`7.3.11-sparkve-alsyundawy`** (`LSM=lockdown,capability,yama,apparmor`; `7.3.11-zabbly+` optional fallback) · QEMU `11.1.4` · libvirt `12.9.0` · OpenZFS `2.4.5` · Ceph `18.2.7` *(cluster only)* · Corosync `3.1.9` *(cluster only)* · PostgreSQL `17.12` (`0001`–`0004`, optional in standalone) · Go `1.27.5` · Bun `1.5.0` · Node `v26.15.1` LTS · `etcd` `3.7.5` *(cluster only)*  
 **Reference Date:** `2027-01-02`
 
 > **Security & Privacy Notice:** This repository uses strictly **RFC 5737 / RFC 1918 / RFC 2606 dummy hostnames and addresses** (`node1.example.com`–`node3.example.com`, `sparkve.example.com`, `203.0.113.10`–`12`, `10.200.0.101`–`103`). Never commit real hostnames, public IPs, SSH ports, passwords, API tokens, or TLS private keys. Keep real environment mappings exclusively in gitignored local files (`.env.vm`, `.env.cluster`, `.local/CLUSTER_SETUP_LOCAL.md`, `chmod 600`).
 
 ---
 
-## 1. Topology & DNS Plan (Greenfield from Scratch)
+## 0. Standalone Single-Node Installation (Debian 13 / 14 — No Cluster Required)
+
+Use **Standalone Mode** (`SPARKVE_MODE=standalone`) for a single server, lab host, or edge node. It requires **no Corosync, no `etcd`, no Ceph, and no secondary private NIC**; cluster analytics tabs show `Standalone N/A` cleanly instead of errors.
+
+### 0.1 Standalone Prerequisites
+
+- **OS:** Fresh Debian `13` (`trixie`) or Debian `14` (`forky`, preview) `amd64` (UEFI recommended; BIOS supported).
+- **CPU / RAM:** `x86_64` with `VT-x`/`AMD-V` enabled (`/dev/kvm` present), minimum `4 vCPU / 8 GiB RAM` (`16+ GiB` recommended for VMs).
+- **Network:** Single NIC (e.g., `ens192` or `eth0`) with static IPv4 (`203.0.113.10/24`) and DNS record `sparkve.example.com` → `203.0.113.10`.
+- **Storage:** OS disk (`sda`, ext4 or ZFS mirror). Optional second disk (`sdb`) for local OpenZFS pool `sparkve-zfs`.
+
+### 0.2 Automated Standalone Install (Recommended)
+
+Verify release checksums first (`sha256sum -c SHA256SUMS.txt` + `cosign verify-blob`), then run the unattended installer:
+
+```bash
+sudo ./deploy/installer/install-sparkve-debian13.sh --mode=standalone --dry-run
+sudo ./deploy/installer/install-sparkve-debian13.sh \
+  --mode=standalone \
+  --sparkved /path/to/sparkved-linux-amd64 \
+  --helper /path/to/sparkved-helper-linux-amd64 \
+  --cli /path/to/sparkve-cli-linux-amd64
+```
+
+The installer installs core packages (`qemu-system-x86`, `libvirt`, `ovmf`, `swtpm`, `zfsutils-linux`, `nginx`, `certbot`, `postgresql-17`, `chrony`, `nftables`, `apparmor-utils`, etc.), applies `libvirtd{,-ro}.socket.d/10-sparkve-perms.conf` (`0660 root:libvirt`), loads both AppArmor profiles, creates `/etc/sparkve/sparkved.env` (`SPARKVE_MODE=standalone`, `0600 root:root`), and starts `libvirtd`, `sparkved-helper`, and `sparkved`.
+
+### 0.3 Manual Standalone Configuration & First-Time SuperAdmin Login
+
+1. **Minimal `/etc/sparkve/sparkved.env` (`0600 root:root`):**
+
+   ```ini
+   SPARKVE_MODE=standalone
+   SPARKVE_LISTEN_ADDR=127.0.0.1:8080
+   SPARKVE_STATE_DIR=/var/lib/sparkve
+   SPARKVE_LIBVIRT_SOCKET=/run/libvirt/libvirt-sock
+   SPARKVE_TLS_ENABLED=true
+   SPARKVE_CORS_ORIGIN=https://sparkve.example.com
+   SPARKVE_STATE_HMAC_KEY=<CSPRNG_64_HEX_ON_HOST>
+   SPARKVE_CAPTCHA_REQUIRED=1
+   SPARKVE_PTY_ENABLED=1
+   # Optional PostgreSQL 17 DSN (leave unset to use built-in HMAC-verified state.json):
+   # SPARKVE_DATABASE_URL=<POSTGRES_DSN_GENERATED_ON_HOST>
+   # Optional headless bootstrap password (leave unset to use Web UI One-Time First-Run Setup):
+   # SPARKVE_ADMIN_PASSWORD=<STRONG_PASSWORD_GENERATED_ON_HOST>
+   ```
+
+   *(Omit `SPARKVE_CLUSTER_PEERS`, `SPARKVE_CLUSTER_TOKEN`, and `SPARKVE_ETCD_ENDPOINTS` in standalone mode.)*
+
+2. **Optional local OpenZFS pool (`sdb` — verify with `lsblk` first, never touch `sda`):**
+
+   ```bash
+   sudo wipefs -a /dev/sdb
+   sudo zpool create -f -o ashift=12 -O compression=lz4 -O atime=off \
+     -O xattr=sa -O acltype=posixacl sparkve-zfs /dev/sdb
+   sudo zfs create -p sparkve-zfs/vms
+   sudo zfs create -p sparkve-zfs/isos
+   sudo zfs create -p sparkve-zfs/backups
+   ```
+
+3. **AppArmor `enforce` (both profiles + `libvirtd` peer rule, zero denials on `zpool list`):**
+
+   ```bash
+   sudo install -m 0644 deploy/apparmor/usr.local.bin.sparkved /etc/apparmor.d/usr.local.bin.sparkved
+   sudo install -m 0644 deploy/apparmor/usr.local.bin.sparkved-helper /etc/apparmor.d/usr.local.bin.sparkved-helper
+   printf 'ptrace (read) peer=/usr/local/bin/sparkved,\n' | sudo tee /etc/apparmor.d/local/usr.sbin.libvirtd
+   sudo rm -f /etc/apparmor.d/force-complain/usr.local.bin.sparkve*
+   sudo apparmor_parser -r -W /etc/apparmor.d/usr.local.bin.sparkved /etc/apparmor.d/usr.local.bin.sparkved-helper /etc/apparmor.d/usr.sbin.libvirtd
+   ```
+
+4. **Helper opt-in (`/etc/sparkve/sparkved-helper.env`, `0600 root:root`, optional):**
+
+   ```ini
+   SPARKVE_HELPER_ENABLE_APPLY=1
+   ```
+
+5. **Nginx + TLS:** copy `deploy/nginx/sparkve.conf`, replace `<SERVER_NAME>` with `sparkve.example.com` (comment out `listen [::]:*` if IPv4-only), run `sudo nginx -t && sudo systemctl reload nginx`, and issue TLS via `sudo certbot --nginx -d sparkve.example.com --redirect`.
+
+6. **First-Time SuperAdmin Login (Important — Production Disables `sparkve-admin`):**
+   - `deploy/systemd/sparkved.service` pins `Environment=SPARKVE_ENV=production`, so the dev-only default `admin@sparkve.local` / `sparkve-admin` is **disabled by design** (`CWE-798` / `CWE-1188`).
+   - **Option A (Interactive Setup — default when `SPARKVE_ADMIN_PASSWORD` is unset):** Open `https://sparkve.example.com/` and complete the **One-Time First-Run Setup** form (name, email, password `min 10 chars`). Setup locks automatically after the first `SuperAdmin` is created.
+   - **Option B (Headless / Automated Deploy):** Set `SPARKVE_ADMIN_PASSWORD=<STRONG_PASSWORD>` in `/etc/sparkve/sparkved.env`, restart `sparkved`, and sign in as `admin@sparkve.local`. Afterwards, create persistent local accounts under **RBAC & Audit**.
+   - **Verify:**
+
+     ```bash
+     curl -fsS https://sparkve.example.com/api/health
+     systemctl is-active libvirtd sparkved-helper sparkved nginx chrony
+     sudo stat -c '%a %U:%G' /run/libvirt/libvirt-sock   # 660 root:libvirt
+     sudo journalctl -u sparkved -n 20 --no-pager         # confirms bootstrap mode
+     ```
+
+7. **Upgrade Later to Multi-Node Cluster (Dry-Run Planner):**
+
+   ```bash
+   sparkve-cli cluster promote --mode=2node-arbiter --cluster-name=sparkve-prod \
+     --node-ip=10.200.0.101 --arbiter-ip=10.200.0.200
+   ```
+
+---
+
+## 1. 3-Node Cluster Topology & DNS Plan (Greenfield from Scratch)
 
 Three-node hypervisor cluster separating **public management/guest traffic (`ens192`)** from **private cluster/storage/migration traffic (`ens224`)**.
 

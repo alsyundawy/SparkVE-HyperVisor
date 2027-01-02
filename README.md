@@ -232,18 +232,24 @@ All `6` workflows in [`.github/workflows/`](.github/workflows/) use SHA-pinned a
 - **Responsive UI &amp; CWV verified (`v0.14.3`):** `13` viewports (`360×800` Galaxy S25/S26/Xiaomi/POCO, `393×852` iPhone 16/Redmi Note, `402×874` iPhone 16/17 Pro, `412×891` Galaxy S25/S26 Ultra, `440×956` iPhone 16/17 Pro Max, `852×393` landscape, `640×480` VGA, `768×1024`/`1024×768` iPad, `1280×720`, `1440×900`, `1920×1080`, `3840×2160` 4K) plus horizontal Terminal with `OVERFLOW_FAILURES=0`, `BROWSER_ERRORS=0`, `ROTATE_45_COUNT_OVERVIEW=0`, `HARDWARE_NA_BADGE_COUNT=4`, `INDEX_CACHE_CONTROL=no-store`, and auth **`LCP 368 ms`**.
 - **Custom Kernel &amp; ISO Releases (`v0.14.3-iso.1`):** Live `7.3.11-sparkve-alsyundawy` (`CONFIG_VMWARE_PVSCSI`, `OVERLAY_FS`, `DM_THIN_PROVISIONING`, `VXLAN`, `NF_TABLES_*`, `SECURITY_APPARMOR`, `SECURITY_YAMA`, `SECURITYFS`, `SECCOMP_FILTER`, `CFS_BANDWIDTH`, `BRIDGE_VLAN_FILTERING`) + MOK-signed OpenZFS `2.4.5` DKMS running on all 3 nodes (`node3 → node2 → node1`), plus `15` assets including Debian `13` (`1.12 GB`) &amp; Debian `14` (`1.43 GB`) hybrid BIOS/UEFI ISOs (`build-iso.yml` run `#53245310026`, `7/7` green).
 
+## First-Time SuperAdmin Login &amp; Installation Modes
+
+- **Fresh Production Deploy (`systemd` pins `SPARKVE_ENV=production`):** The dev-only default `sparkve-admin` account is **intentionally disabled** (`CWE-798` / `CWE-1188` safety). Use one of the two supported bootstrap paths:
+  1. **One-Time First-Run Setup (default when `SPARKVE_ADMIN_PASSWORD` is unset):** Open `https://<HOST>/` and create the initial `SuperAdmin` account (password `min 10 chars`; locks permanently after creation).
+  2. **Environment Bootstrap (headless / automation):** Set `SPARKVE_ADMIN_PASSWORD=<strong-password>` in `/etc/sparkve/sparkved.env` (`0600 root:root`), restart `sparkved`, and sign in as **`admin@sparkve.local`**. Create persistent local accounts afterward under **RBAC &amp; Audit**.
+- **Pre-`v1.0.0` Dev / Local Mode Only (`SPARKVE_ENV=development` or `npm run dev`):** `admin@sparkve.local` / `sparkve-admin` (disabled automatically under `NODE_ENV=production`, `SPARKVE_ENV=production`, `SPARKVE_DEV_DEFAULT_LOGIN=0`, or starting at `v1.0.0`).
+- **Deployment Guides:** [Standalone Single-Node Install (Debian 13/14)](./docs/DEPLOYMENT_GUIDE.md#0-standalone-single-node-installation-debian-13--14--no-cluster-required) · [3-Node Cluster Install](./docs/DEPLOYMENT_GUIDE.md#1-3-node-cluster-topology--dns-plan-greenfield-from-scratch)
+
 ## Documentation
 
 - [README.id.md](./README.id.md) — Panduan Bahasa Indonesia (`v0.14.3`)
 - [docs/dev/PRR_SCORECARD_v0.14.3.md](./docs/dev/PRR_SCORECARD_v0.14.3.md) — Google SRE PRR Scorecard (`v0.14.3`)
 - [docs/dev/ONCALL_ESCALATION_MATRIX.md](./docs/dev/ONCALL_ESCALATION_MATRIX.md) &amp; [docs/dev/POSTMORTEM_TEMPLATE.md](./docs/dev/POSTMORTEM_TEMPLATE.md) — On-call &amp; postmortem templates
 - [docs/SPARKVE_RFC_COMPLIANCE.md](./docs/SPARKVE_RFC_COMPLIANCE.md) — RFC compliance matrix (`RFC 9457`, `RFC 6585`, `RFC 6455`, `RFC 9110`, etc.)
-- [docs/DEPLOYMENT_GUIDE.md](./docs/DEPLOYMENT_GUIDE.md) — Secret-free 3-node Debian `13.8` cluster installation &amp; Nginx HTTPS guide
+- [docs/DEPLOYMENT_GUIDE.md](./docs/DEPLOYMENT_GUIDE.md) — Secret-free Standalone Single-Node &amp; 3-Node Cluster Debian `13`/`14` installation guide
 - [docs/openapi.yaml](./docs/openapi.yaml) — OpenAPI `3.1.0` control-plane specification
 - [CHANGELOG.md](./CHANGELOG.md) — Complete release history
 - [DOCNOTE.md](./DOCNOTE.md) — Architecture notes &amp; state ownership
 - [WIKI.md](./WIKI.md) — Operational runbook, quorum &amp; RBAC guide
 - [ROADMAP.md](./ROADMAP.md) &amp; [TODO.md](./TODO.md) — Evidence-gated roadmap &amp; open tasks
 - [walkthrough.md](./walkthrough.md) — Security audit &amp; verification summary
-
-> **Development-Only Default Login (Pre-`v1.0.0`):** `admin@sparkve.local` / `sparkve-admin` — automatically enabled **only** in local development below release `v1.0.0` when no users or `SPARKVE_ADMIN_PASSWORD` exist. Automatically **disabled** when `NODE_ENV=production`, `SPARKVE_ENV=production`, `SPARKVE_DEV_DEFAULT_LOGIN=0`, or starting at `v1.0.0`.

@@ -218,18 +218,24 @@ Seluruh `6` workflow di [`.github/workflows/`](.github/workflows/) memakai actio
 | [`codeql.yml`](.github/workflows/codeql.yml) | `push` (`main`, `release/**`), `pull_request`, jadwal mingguan, `workflow_dispatch` | Analisis keamanan statis CodeQL v4 Advanced (`actions`, `go`, `javascript-typescript`) dengan unggahan SARIF ke GitHub Code Scanning |
 | [`build-kernel.yml`](.github/workflows/build-kernel.yml) / [`build-iso.yml`](.github/workflows/build-iso.yml) / [`publish-iso-release.yml`](.github/workflows/publish-iso-release.yml) | `workflow_call` / `workflow_dispatch` | Kernel Debian `13`/`14` `7.3.x` LTS `-sparkve-alsyundawy` + OpenZFS `.deb` + `sparkve-nic-firmware`, remaster ISO hybrid BIOS/UEFI, dan publisher release immutable draft-first |
 
+## Login Awal SuperAdmin &amp; Mode Instalasi
+
+- **Deploy Produksi Fresh (`systemd` menetapkan `SPARKVE_ENV=production`):** Akun default khusus dev (`sparkve-admin`) **sengaja dinonaktifkan** demi keamanan (`CWE-798` / `CWE-1188`). Gunakan salah satu jalur bootstrap berikut:
+  1. **One-Time First-Run Setup (default saat `SPARKVE_ADMIN_PASSWORD` kosong):** Buka `https://<HOST>/` lalu buat akun `SuperAdmin` pertama (password minimal `10` karakter; otomatis terkunci setelah dibuat).
+  2. **Bootstrap Environment (headless / otomasi):** Isi `SPARKVE_ADMIN_PASSWORD=<password-kuat>` di `/etc/sparkve/sparkved.env` (`0600 root:root`), restart `sparkved`, lalu login dengan email **`admin@sparkve.local`**. Setelah masuk, buat akun lokal persisten melalui menu **RBAC &amp; Audit**.
+- **Mode Dev / Lokal Pra-`v1.0.0` saja (`SPARKVE_ENV=development` atau `npm run dev`):** `admin@sparkve.local` / `sparkve-admin` (otomatis nonaktif pada `NODE_ENV=production`, `SPARKVE_ENV=production`, `SPARKVE_DEV_DEFAULT_LOGIN=0`, dan mulai `v1.0.0`).
+- **Panduan Instalasi:** [Standalone Single-Node (Debian 13/14)](./docs/DEPLOYMENT_GUIDE.md#0-standalone-single-node-installation-debian-13--14--no-cluster-required) · [Cluster 3-Node](./docs/DEPLOYMENT_GUIDE.md#1-3-node-cluster-topology--dns-plan-greenfield-from-scratch)
+
 ## Dokumentasi Terkait
 
 - [README.md](./README.md) — Dokumentasi Bahasa Inggris (`v0.14.3`)
 - [docs/dev/PRR_SCORECARD_v0.14.3.md](./docs/dev/PRR_SCORECARD_v0.14.3.md) — Google SRE PRR Scorecard (`v0.14.3`)
 - [docs/dev/ONCALL_ESCALATION_MATRIX.md](./docs/dev/ONCALL_ESCALATION_MATRIX.md) &amp; [docs/dev/POSTMORTEM_TEMPLATE.md](./docs/dev/POSTMORTEM_TEMPLATE.md) — Template on-call &amp; postmortem
 - [docs/SPARKVE_RFC_COMPLIANCE.md](./docs/SPARKVE_RFC_COMPLIANCE.md) — Matriks kepatuhan RFC (`RFC 9457`, `RFC 6585`, `RFC 6455`, `RFC 9110`, dll.)
-- [docs/DEPLOYMENT_GUIDE.md](./docs/DEPLOYMENT_GUIDE.md) — Panduan instalasi cluster 3-node Debian `13.8` &amp; Nginx HTTPS tanpa secret
+- [docs/DEPLOYMENT_GUIDE.md](./docs/DEPLOYMENT_GUIDE.md) — Panduan instalasi Standalone Single-Node &amp; Cluster 3-Node Debian `13`/`14` tanpa secret
 - [docs/openapi.yaml](./docs/openapi.yaml) — Spesifikasi API OpenAPI `3.1.0`
 - [CHANGELOG.md](./CHANGELOG.md) — Riwayat rilis lengkap
 - [DOCNOTE.md](./DOCNOTE.md) — Catatan arsitektur &amp; kepemilikan state
 - [WIKI.md](./WIKI.md) — Runbook operasional, kuorum &amp; RBAC
 - [ROADMAP.md](./ROADMAP.md) &amp; [TODO.md](./TODO.md) — Peta jalan berbasis bukti &amp; tugas terbuka
 - [walkthrough.md](./walkthrough.md) — Ringkasan audit keamanan &amp; verifikasi
-
-> **Login Default Khusus Dev (Pra-`v1.0.0`):** `admin@sparkve.local` / `sparkve-admin` — aktif otomatis **hanya** pada mode pengembangan sebelum rilis `v1.0.0` saat belum ada akun user dan `SPARKVE_ADMIN_PASSWORD` kosong. Otomatis **nonaktif** pada `NODE_ENV=production`, `SPARKVE_ENV=production`, `SPARKVE_DEV_DEFAULT_LOGIN=0`, serta mulai rilis `v1.0.0`.

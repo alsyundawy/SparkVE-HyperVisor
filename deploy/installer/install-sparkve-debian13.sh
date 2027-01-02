@@ -226,7 +226,7 @@ configure_libvirt_socket() {
   local conf="/etc/libvirt/libvirtd.conf"
   [[ -f "$conf" ]] || return 0
   if [[ "$DRY_RUN" -eq 1 ]]; then
-    log "DRY-RUN: ensure unix_sock_group = \"libvirt\" and unix_sock_rw_perms = \"0660\" in ${conf}"
+    log "DRY-RUN: ensure unix_sock_group = \"libvirt\" and unix_sock_rw_perms = \"0660\" in ${conf} and systemd socket drop-ins"
     return 0
   fi
   # Harden libvirt Unix socket permissions (CVE-2026-15268: 0660 root:libvirt)
@@ -240,6 +240,16 @@ configure_libvirt_socket() {
   else
     printf 'unix_sock_rw_perms = "0660"\n' >> "$conf"
   fi
+  # Debian 13 systemd socket activation ignores libvirtd.conf permissions without socket drop-ins.
+  local sock_unit
+  for sock_unit in libvirtd.socket libvirtd-ro.socket; do
+    install -d -m 0755 "/etc/systemd/system/${sock_unit}.d"
+    cat > "/etc/systemd/system/${sock_unit}.d/10-sparkve-perms.conf" << 'EOF'
+[Socket]
+SocketGroup=libvirt
+SocketMode=0660
+EOF
+  done
 }
 
 while [[ $# -gt 0 ]]; do
@@ -487,3 +497,7 @@ if [[ -x /usr/local/bin/sparkved ]]; then
 fi
 
 log "SparkVE Debian 13/14 installation completed (mode=${MODE}, offline=${OFFLINE}, dry_run=${DRY_RUN})."
+log "First-Time SuperAdmin Bootstrap (SPARKVE_ENV=production disables dev default sparkve-admin):"
+log "  Option A (default when SPARKVE_ADMIN_PASSWORD is unset): open https://<HOST>/ and complete One-Time First-Run Setup (min 10-char password)."
+log "  Option B (headless/automation): set SPARKVE_ADMIN_PASSWORD=<strong-password> in /etc/sparkve/sparkved.env (0600 root:root), restart sparkved, and sign in as admin@sparkve.local."
+log "  Full Standalone & Cluster guide: docs/DEPLOYMENT_GUIDE.md"

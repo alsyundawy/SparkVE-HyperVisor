@@ -270,6 +270,15 @@ func (s *Store) SeedDevDefaultAdmin() bool {
 	return true
 }
 
+// AuthBootstrapStatus reports the count of persistent local users and whether
+// SPARKVE_ADMIN_PASSWORD is configured for environment bootstrap sign-in.
+func (s *Store) AuthBootstrapStatus() (int, bool) {
+	s.mu.RLock()
+	userCount := len(s.users)
+	s.mu.RUnlock()
+	return userCount, envAdminPassword() != ""
+}
+
 func envAdminPassword() string {
 	return strings.TrimSpace(os.Getenv("SPARKVE_ADMIN_PASSWORD"))
 }

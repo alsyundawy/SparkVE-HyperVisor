@@ -305,9 +305,15 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
                 </div>
               )}
 
+              {isSetup && (
+                <div className="px-3 py-2 rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50/80 dark:bg-emerald-950/35 text-xs text-emerald-800 dark:text-emerald-200 break-words">
+                  First-run production mode disables default <span className="font-mono">sparkve-admin</span> credentials. Create your initial <span className="font-semibold">SuperAdmin</span> account below (or set <span className="font-mono">SPARKVE_ADMIN_PASSWORD</span> in <span className="font-mono">/etc/sparkve/sparkved.env</span>).
+                </div>
+              )}
+
               {status.envPasswordConfigured && !isSetup && (
                 <div className="px-3 py-2 rounded-lg border border-indigo-200 dark:border-indigo-800 bg-indigo-50/80 dark:bg-indigo-950/35 text-xs text-indigo-800 dark:text-indigo-200 break-words">
-                  <span className="font-mono">SPARKVE_ADMIN_PASSWORD</span> is configured. Sign in as <span className="font-mono">admin@sparkve.local</span>.
+                  <span className="font-mono">SPARKVE_ADMIN_PASSWORD</span> is configured on the host (<span className="font-mono">/etc/sparkve/sparkved.env</span>). Sign in as <span className="font-mono">admin@sparkve.local</span>, then create persistent local accounts under <span className="font-semibold">RBAC &amp; Audit</span>.
                 </div>
               )}
 

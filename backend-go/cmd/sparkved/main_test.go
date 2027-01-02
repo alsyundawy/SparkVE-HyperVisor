@@ -182,3 +182,18 @@ func TestRegisterEnvTokensClusterPeerLeastPrivilege(t *testing.T) {
 		t.Fatalf("POST mutating endpoint with SPARKVE_CLUSTER_TOKEN: got %d, want 403", mrec.Code)
 	}
 }
+
+func TestAuthBootstrapStatus(t *testing.T) {
+	t.Setenv("SPARKVE_ADMIN_PASSWORD", "")
+	store := api.NewStore(&hypervisor.UnavailableDriver{Reason: "test"})
+	users, envPw := store.AuthBootstrapStatus()
+	if users != 0 || envPw {
+		t.Fatalf("empty store without env pw: got users=%d envPw=%v, want 0, false", users, envPw)
+	}
+
+	t.Setenv("SPARKVE_ADMIN_PASSWORD", "very-strong-bootstrap-pw")
+	users, envPw = store.AuthBootstrapStatus()
+	if users != 0 || !envPw {
+		t.Fatalf("empty store with env pw: got users=%d envPw=%v, want 0, true", users, envPw)
+	}
+}

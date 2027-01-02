@@ -95,9 +95,9 @@
 - [x] **`OBS-01`–`02`, `MIG-03`, `HA-02`, `WIN-01`–`02`, `VM-01`–`04`, `BKP-01`–`03` Core, `IAM-01`–`03` Core, `LXC-01`, `NW-01`–`04` Core, `HOSTSEC-01`–`02`, `SC-01`–`02`, `ECO-02`–`03` Starter** — All core packages verified in VM/CI.
 - [x] **`DOC-01`–`02`** — Recorded `ADR-001`–`ADR-011` and reconciled all `25` `.md` docs.
 
-## Remaining Runtime & External Work (`v0.14.2` → `v1.0.0`)
+## Remaining Runtime & External Work (`v0.14.3` → `v1.0.0`)
 
-- [ ] **Open PRR Code/Ops Gaps (`PRR_SCORECARD_v0.14.2.md`)** — Staged host execution backends for `sdn.apply`, `lxc.exec`, `lxc.usernsexec`, `virtv2v.run`, `storage.mount`, and `apt.apply` (currently return `NOT_CONFIGURED` after `SPARKVE_HELPER_ENABLE_APPLY=1` + binary check), live `node1`–`node3` `v0.14.0 -> v0.14.2` upgrade, `aa-enforce`, DR rebuild, `pprof` soak, `UPS`/degraded-boot, `MTU 9000` PMTUD + dead-man rollback live tests, `swtpm` live archive/restore drill, and coordinator refresh of `README*`/`DOCNOTE`/`CHANGELOG`/screenshots.
+- [ ] **Open External & Runtime Gates (`PRR_SCORECARD_v0.14.3.md`)** — Staged Ceph `18.2.7 → 20.2.6 → 21.2.2` `cephadm` migration, `5` physical/independent GA gates, DR rebuild, `pprof` soak, `UPS`/degraded-boot, `MTU 9000` PMTUD + dead-man rollback live tests, and `swtpm` live archive/restore drill.
 
 - [~] **`ARCH-01`** — Optional split of dev-only `server.ts` (`2,358`L) and `App.tsx` (`1,103`L).
 - [ ] **`HYP-01`/`VM-01`–`02`** — Live QMP/libvirt hotplug & linked-clone orchestration.
