@@ -139,6 +139,11 @@ func (store *Store) registerV100Routes(mux *http.ServeMux) {
 				res.Available = true
 				res.Output = out
 			}
+		} else if !res.Available && kind == "vagrant" {
+			if out, ok := probeOrchVagrantViaHelper(ctx); ok {
+				res.Available = true
+				res.Output = out
+			}
 		}
 		w.Header().Set("Link", "</api/ops/"+kind+"/telemetry>; rel=\"successor-version\"")
 		writeJSON(w, http.StatusOK, res)

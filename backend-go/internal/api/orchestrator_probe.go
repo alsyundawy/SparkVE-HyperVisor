@@ -82,8 +82,33 @@ func probeOrchContainersViaHelper(ctx context.Context, kind string) (string, boo
 	return formatOrchContainersResult(raw)
 }
 
+func probeOrchVagrantViaHelper(ctx context.Context) (string, bool) {
+	var raw json.RawMessage
+	if err := helperclient.New("", 0).Call(ctx, helperproto.MethodOrchProbe, helperproto.OrchProbeParams{
+		Kind: "vagrant",
+	}, &raw); err != nil {
+		return "", false
+	}
+	var resp struct {
+		Output string `json:"output"`
+	}
+	if err := json.Unmarshal(raw, &resp); err != nil {
+		return "", false
+	}
+	return resp.Output, true
+}
+
 func probeOrchestratorSummary(ctx context.Context, kind string) (available bool, reason, source string) {
 	helperNote := ""
+	if kind == "vagrant" {
+		if out, ok := probeOrchVagrantViaHelper(ctx); ok {
+			if summary := firstLineBounded(out, 140); summary != "" {
+				return true, "vagrant global-status reachable via sparkved-helper", "sparkved-helper"
+			}
+			return true, "vagrant runtime reachable via sparkved-helper", "sparkved-helper"
+		}
+		helperNote = "sparkved-helper probe unavailable"
+	}
 	if kind == "docker" || kind == "podman" {
 		var raw json.RawMessage
 		if err := helperclient.New("", 0).Call(ctx, helperproto.MethodOrchProbe, helperproto.OrchProbeParams{
