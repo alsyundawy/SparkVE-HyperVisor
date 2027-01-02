@@ -1,0 +1,14 @@
+# Install under /etc/systemd/system/etcd-defrag.timer
+# Enable on cluster nodes (B)/(C) only: systemctl enable --now etcd-defrag.timer
+[Unit]
+Description=Weekly Staggered Follower-First etcd Defragmentation Timer (G.6 #7)
+
+[Timer]
+OnCalendar=Sun *-*-* 03:30:00 UTC
+RandomizedDelaySec=15m
+AccuracySec=1m
+Persistent=true
+Unit=etcd-defrag.service
+
+[Install]
+WantedBy=timers.target

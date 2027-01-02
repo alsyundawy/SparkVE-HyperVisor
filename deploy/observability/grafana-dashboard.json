@@ -1,0 +1,436 @@
+{
+  "title": "SparkVE-HyperVisor Observability v2",
+  "uid": "sparkve-observability-v2",
+  "schemaVersion": 39,
+  "version": 2,
+  "refresh": "15s",
+  "tags": ["sparkve", "kvm", "debian13", "observability"],
+  "time": { "from": "now-6h", "to": "now" },
+  "templating": {
+    "list": [
+      {
+        "name": "hostname",
+        "type": "query",
+        "label": "Host / Node",
+        "query": "label_values(sparkve_build_info, hostname)",
+        "refresh": 2,
+        "includeAll": true,
+        "multi": true,
+        "allValue": ".*",
+        "current": { "text": "All", "value": "$__all" }
+      },
+      {
+        "name": "pool",
+        "type": "query",
+        "label": "Storage Pool",
+        "query": "label_values(sparkve_zfs_pool_capacity_used_ratio, pool)",
+        "refresh": 2,
+        "includeAll": true,
+        "multi": true,
+        "allValue": ".*",
+        "current": { "text": "All", "value": "$__all" }
+      },
+      {
+        "name": "nic",
+        "type": "query",
+        "label": "NIC",
+        "query": "label_values(sparkve_nic_rx_bytes_per_second, nic)",
+        "refresh": 2,
+        "includeAll": true,
+        "multi": true,
+        "allValue": ".*",
+        "current": { "text": "All", "value": "$__all" }
+      },
+      {
+        "name": "vmid",
+        "type": "query",
+        "label": "VM ID",
+        "query": "label_values(sparkve_vm_cpu_usage_ratio, vmid)",
+        "refresh": 2,
+        "includeAll": true,
+        "multi": true,
+        "allValue": ".*",
+        "current": { "text": "All", "value": "$__all" }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 101,
+      "type": "row",
+      "title": "Cluster, Quorum, Corosync, etcd & SLA",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 0 }
+    },
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Corosync Quorum",
+      "targets": [{ "refId": "A", "expr": "sparkve_corosync_quorate" }],
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 1 }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Running VMs",
+      "targets": [{ "refId": "A", "expr": "sum(sparkve_vms_running{hostname=~\"$hostname\"})" }],
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 1 }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Healthy etcd Members",
+      "targets": [{ "refId": "A", "expr": "sparkve_etcd_healthy_members" }],
+      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 1 }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Ceph Health OK",
+      "targets": [{ "refId": "A", "expr": "sparkve_ceph_healthy" }],
+      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 1 }
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Corosync knet RTT & Packet Loss",
+      "targets": [
+        { "refId": "A", "expr": "sparkve_knet_rtt_ms{node=~\"$hostname\",nic=~\"$nic\"}" },
+        { "refId": "B", "expr": "sparkve_knet_packet_loss_ratio{node=~\"$hostname\",nic=~\"$nic\"}" }
+      ],
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 5 }
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "SLA Error Budget Remaining & Burn Rates",
+      "targets": [
+        { "refId": "A", "expr": "sparkve_sla_error_budget_remaining_ratio" },
+        { "refId": "B", "expr": "sparkve_sla_burn_rate_1h" },
+        { "refId": "C", "expr": "sparkve_sla_burn_rate_6h" }
+      ],
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 5 }
+    },
+    {
+      "id": 102,
+      "type": "row",
+      "title": "Host Compute, Per-Core, PSI & KSM",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 13 }
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Host CPU Busy Ratio",
+      "targets": [{ "refId": "A", "expr": "sparkve_host_cpu_usage_ratio{hostname=~\"$hostname\"}" }],
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 14 }
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "CPU Mode Breakdown (user / sys / iowait / steal / irq)",
+      "targets": [
+        { "refId": "A", "expr": "sparkve_host_cpu_user_ratio{node=~\"$hostname\"}" },
+        { "refId": "B", "expr": "sparkve_host_cpu_system_ratio{node=~\"$hostname\"}" },
+        { "refId": "C", "expr": "sparkve_host_cpu_iowait_ratio{node=~\"$hostname\"}" },
+        { "refId": "D", "expr": "sparkve_host_cpu_steal_ratio{node=~\"$hostname\"}" },
+        { "refId": "E", "expr": "sparkve_host_cpu_irq_ratio{node=~\"$hostname\"}" }
+      ],
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 14 }
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "Host Memory Utilization",
+      "targets": [{ "refId": "A", "expr": "sparkve_host_memory_bytes_used{hostname=~\"$hostname\"} / sparkve_host_memory_bytes_total{hostname=~\"$hostname\"}" }],
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 22 }
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "Memory Breakdown (Available / Cached / Slab / Dirty)",
+      "targets": [
+        { "refId": "A", "expr": "sparkve_host_memory_available_bytes{node=~\"$hostname\"}" },
+        { "refId": "B", "expr": "sparkve_host_memory_cached_bytes{node=~\"$hostname\"}" },
+        { "refId": "C", "expr": "sparkve_host_memory_slab_bytes{node=~\"$hostname\"}" },
+        { "refId": "D", "expr": "sparkve_host_memory_dirty_bytes{node=~\"$hostname\"}" }
+      ],
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 22 }
+    },
+    {
+      "id": 11,
+      "type": "timeseries",
+      "title": "Linux PSI Pressure (60s avg)",
+      "targets": [{ "refId": "A", "expr": "sparkve_host_psi_avg60_ratio{node=~\"$hostname\"}" }],
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 30 }
+    },
+    {
+      "id": 12,
+      "type": "timeseries",
+      "title": "KSM Saved Bytes & OOM Kills",
+      "targets": [
+        { "refId": "A", "expr": "sparkve_ksm_saved_bytes{node=~\"$hostname\"}" },
+        { "refId": "B", "expr": "increase(sparkve_host_vmstat_oom_kill_total{node=~\"$hostname\"}[15m])" }
+      ],
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 30 }
+    },
+    {
+      "id": 103,
+      "type": "row",
+      "title": "Storage: Ceph, ZFS, Block await & NVMe SMART",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 38 }
+    },
+    {
+      "id": 13,
+      "type": "timeseries",
+      "title": "Ceph Pool IOPS & Bandwidth",
+      "targets": [
+        { "refId": "A", "expr": "sparkve_ceph_pool_iops{pool=~\"$pool\"}" },
+        { "refId": "B", "expr": "sparkve_ceph_pool_bytes_per_second{pool=~\"$pool\"}" }
+      ],
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 39 }
+    },
+    {
+      "id": 14,
+      "type": "stat",
+      "title": "Ceph OSDs Total / Up / In",
+      "targets": [
+        { "refId": "A", "expr": "sparkve_ceph_osds_total" },
+        { "refId": "B", "expr": "sparkve_ceph_osds_up" },
+        { "refId": "C", "expr": "sparkve_ceph_osds_in" }
+      ],
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 39 }
+    },
+    {
+      "id": 15,
+      "type": "timeseries",
+      "title": "ZFS ARC Hit Ratio & Size",
+      "targets": [
+        { "refId": "A", "expr": "sparkve_zfs_arc_hit_ratio{node=~\"$hostname\"}" },
+        { "refId": "B", "expr": "sparkve_zfs_arc_size_bytes{node=~\"$hostname\"}" }
+      ],
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 47 }
+    },
+    {
+      "id": 16,
+      "type": "timeseries",
+      "title": "ZFS Pool Fragmentation & Capacity Used",
+      "targets": [
+        { "refId": "A", "expr": "sparkve_zfs_pool_fragmentation_ratio{node=~\"$hostname\",pool=~\"$pool\"}" },
+        { "refId": "B", "expr": "sparkve_zfs_pool_capacity_used_ratio{node=~\"$hostname\",pool=~\"$pool\"}" }
+      ],
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 47 }
+    },
+    {
+      "id": 17,
+      "type": "timeseries",
+      "title": "Block Device IOPS & await ms",
+      "targets": [
+        { "refId": "A", "expr": "sparkve_block_read_iops{node=~\"$hostname\"} + sparkve_block_write_iops{node=~\"$hostname\"}" },
+        { "refId": "B", "expr": "sparkve_block_await_ms{node=~\"$hostname\"}" }
+      ],
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 55 }
+    },
+    {
+      "id": 18,
+      "type": "timeseries",
+      "title": "NVMe Wear%, Temperature & SMART Health",
+      "targets": [
+        { "refId": "A", "expr": "sparkve_nvme_percentage_used{node=~\"$hostname\"}" },
+        { "refId": "B", "expr": "sparkve_nvme_temperature_celsius{node=~\"$hostname\"}" },
+        { "refId": "C", "expr": "sparkve_smart_healthy{node=~\"$hostname\"}" }
+      ],
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 55 }
+    },
+    {
+      "id": 104,
+      "type": "row",
+      "title": "Network: Per-NIC, Drops, TCP, Conntrack & Time",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 63 }
+    },
+    {
+      "id": 19,
+      "type": "timeseries",
+      "title": "Per-NIC Rx/Tx Throughput",
+      "targets": [
+        { "refId": "A", "expr": "sparkve_nic_rx_bytes_per_second{node=~\"$hostname\",nic=~\"$nic\"}" },
+        { "refId": "B", "expr": "sparkve_nic_tx_bytes_per_second{node=~\"$hostname\",nic=~\"$nic\"}" }
+      ],
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 64 }
+    },
+    {
+      "id": 20,
+      "type": "timeseries",
+      "title": "Per-NIC Packet Drops & Errors",
+      "targets": [
+        { "refId": "A", "expr": "rate(sparkve_nic_rx_drops_total{node=~\"$hostname\",nic=~\"$nic\"}[5m])" },
+        { "refId": "B", "expr": "rate(sparkve_nic_tx_drops_total{node=~\"$hostname\",nic=~\"$nic\"}[5m])" },
+        { "refId": "C", "expr": "rate(sparkve_nic_rx_errors_total{node=~\"$hostname\",nic=~\"$nic\"}[5m])" },
+        { "refId": "D", "expr": "rate(sparkve_nic_tx_errors_total{node=~\"$hostname\",nic=~\"$nic\"}[5m])" }
+      ],
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 64 }
+    },
+    {
+      "id": 21,
+      "type": "timeseries",
+      "title": "TCP Connection States",
+      "targets": [{ "refId": "A", "expr": "sparkve_tcp_connections_state{node=~\"$hostname\"}" }],
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 72 }
+    },
+    {
+      "id": 22,
+      "type": "timeseries",
+      "title": "TCP Retransmit Rate",
+      "targets": [{ "refId": "A", "expr": "rate(sparkve_tcp_retransmits_total{node=~\"$hostname\"}[5m])" }],
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 72 }
+    },
+    {
+      "id": 23,
+      "type": "gauge",
+      "title": "Conntrack Table Utilization Ratio",
+      "targets": [{ "refId": "A", "expr": "sparkve_conntrack_entries{node=~\"$hostname\"} / sparkve_conntrack_max{node=~\"$hostname\"}" }],
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 80 }
+    },
+    {
+      "id": 24,
+      "type": "timeseries",
+      "title": "Chrony Clock Offset ms",
+      "targets": [{ "refId": "A", "expr": "sparkve_chrony_offset_ms{node=~\"$hostname\"}" }],
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 80 }
+    },
+    {
+      "id": 105,
+      "type": "row",
+      "title": "Guest VMs & LXC cgroup v2",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 88 }
+    },
+    {
+      "id": 25,
+      "type": "timeseries",
+      "title": "VM CPU Usage Ratio",
+      "targets": [{ "refId": "A", "expr": "sparkve_vm_cpu_usage_ratio{node=~\"$hostname\",vmid=~\"$vmid\"}" }],
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 89 }
+    },
+    {
+      "id": 26,
+      "type": "timeseries",
+      "title": "VM Memory Used Bytes",
+      "targets": [{ "refId": "A", "expr": "sparkve_vm_memory_used_bytes{node=~\"$hostname\",vmid=~\"$vmid\"}" }],
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 89 }
+    },
+    {
+      "id": 27,
+      "type": "timeseries",
+      "title": "VM Disk IOPS",
+      "targets": [{ "refId": "A", "expr": "sparkve_vm_disk_iops{node=~\"$hostname\",vmid=~\"$vmid\"}" }],
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 97 }
+    },
+    {
+      "id": 28,
+      "type": "timeseries",
+      "title": "VM Network Throughput",
+      "targets": [{ "refId": "A", "expr": "sparkve_vm_net_bytes_per_second{node=~\"$hostname\",vmid=~\"$vmid\"}" }],
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 97 }
+    },
+    {
+      "id": 29,
+      "type": "timeseries",
+      "title": "LXC CPU & Memory Usage",
+      "targets": [
+        { "refId": "A", "expr": "sparkve_ct_cpu_usage_ratio{node=~\"$hostname\"}" },
+        { "refId": "B", "expr": "sparkve_ct_memory_used_bytes{node=~\"$hostname\"}" }
+      ],
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 105 }
+    },
+    {
+      "id": 30,
+      "type": "timeseries",
+      "title": "LXC Active PIDs & OOM Kills",
+      "targets": [
+        { "refId": "A", "expr": "sparkve_ct_pids_current{node=~\"$hostname\"}" },
+        { "refId": "B", "expr": "increase(sparkve_ct_oom_kills_total{node=~\"$hostname\"}[15m])" }
+      ],
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 105 }
+    },
+    {
+      "id": 106,
+      "type": "row",
+      "title": "Control Plane: PG Internals, HTTP p50/p95/p99, Certs & Backups",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 113 }
+    },
+    {
+      "id": 31,
+      "type": "timeseries",
+      "title": "PostgreSQL Connections (active / idle / idle_in_tx)",
+      "targets": [
+        { "refId": "A", "expr": "sparkve_pg_connections_active{node=~\"$hostname\"}" },
+        { "refId": "B", "expr": "sparkve_pg_connections_idle{node=~\"$hostname\"}" },
+        { "refId": "C", "expr": "sparkve_pg_connections_idle_in_tx{node=~\"$hostname\"}" }
+      ],
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 114 }
+    },
+    {
+      "id": 32,
+      "type": "timeseries",
+      "title": "PostgreSQL Lag, Bloat & Dropped Writes",
+      "targets": [
+        { "refId": "A", "expr": "sparkve_pg_replication_lag_bytes{node=~\"$hostname\"}" },
+        { "refId": "B", "expr": "sparkve_pg_table_bloat_ratio{node=~\"$hostname\"}" },
+        { "refId": "C", "expr": "increase(sparkve_pg_dropped_writes_total{node=~\"$hostname\"}[5m])" }
+      ],
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 114 }
+    },
+    {
+      "id": 33,
+      "type": "timeseries",
+      "title": "HTTP API Latency p50 / p95 / p99",
+      "targets": [
+        { "refId": "A", "expr": "histogram_quantile(0.50, sum by (le, route_template) (rate(sparkve_http_request_duration_seconds_bucket[5m])))" },
+        { "refId": "B", "expr": "histogram_quantile(0.95, sum by (le, route_template) (rate(sparkve_http_request_duration_seconds_bucket[5m])))" },
+        { "refId": "C", "expr": "histogram_quantile(0.99, sum by (le, route_template) (rate(sparkve_http_request_duration_seconds_bucket[5m])))" }
+      ],
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 122 }
+    },
+    {
+      "id": 34,
+      "type": "timeseries",
+      "title": "etcd DB Size vs Quota & WAL fsync p99",
+      "targets": [
+        { "refId": "A", "expr": "sparkve_etcd_db_size_bytes{node=~\"$hostname\"} / sparkve_etcd_db_quota_bytes{node=~\"$hostname\"}" },
+        { "refId": "B", "expr": "sparkve_etcd_wal_fsync_p99_seconds{node=~\"$hostname\"}" }
+      ],
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 122 }
+    },
+    {
+      "id": 35,
+      "type": "stat",
+      "title": "TLS Cert & API Token Expiry (Days)",
+      "targets": [
+        { "refId": "A", "expr": "sparkve_tls_cert_expiry_seconds{node=~\"$hostname\"} / 86400" },
+        { "refId": "B", "expr": "sparkve_api_token_expiry_seconds{node=~\"$hostname\"} / 86400" }
+      ],
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 130 }
+    },
+    {
+      "id": 36,
+      "type": "timeseries",
+      "title": "Backup Freshness vs RPO & Failed Systemd Units",
+      "targets": [
+        { "refId": "A", "expr": "sparkve_backup_last_success_age_seconds{pool=~\"$pool\"}" },
+        { "refId": "B", "expr": "sparkve_backup_rpo_seconds{pool=~\"$pool\"}" },
+        { "refId": "C", "expr": "sum by (node) (sparkve_systemd_unit_failed{node=~\"$hostname\"})" }
+      ],
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 130 }
+    }
+  ]
+}

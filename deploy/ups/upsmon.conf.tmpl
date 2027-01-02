@@ -1,0 +1,48 @@
+# SparkVE-HyperVisor — NUT upsmon Configuration Template (G.6 #2)
+# Target path: /etc/nut/upsmon.conf (mode 0640 root:nut)
+#
+# SECURITY:
+#   - Replace ALL <PLACEHOLDER> tokens before deployment. Zero hardcoded passwords or public IPs.
+#   - Restrict file permissions strictly: chown root:nut /etc/nut/upsmon.conf && chmod 0640 /etc/nut/upsmon.conf
+#
+# SHUTDOWN ORDERING (G.6 #2):
+#   Required sequence: guests -> PostgreSQL/Patroni -> host poweroff
+#   Add systemd drop-in ordering where applicable:
+#     libvirt-guests.service (Standalone only): Before=postgresql.service
+#     postgresql.service / patroni.service: After=libvirt-guests.service (on Standalone)
+#
+# TIMING INVARIANT (G.6 #2 — enforced by nut-shutdown.sh and fence.ValidateNUTTiming):
+#   FINALDELAY > max(SHUTDOWN_TIMEOUT) + PG_stop_timeout + OS_buffer
+#   Example: SHUTDOWN_TIMEOUT=300, PG_stop_timeout=120, OS_buffer=60 -> FINALDELAY >= 481 (e.g. 540).
+#
+# CONTROLLED DRILL (maintenance window only, after verifying backups/snapshots):
+#   upsmon -c fSD
+
+# Use "primary" (NUT 2.8+) / "master" for direct UPS host; "secondary" / "slave" for peers.
+MONITOR <UPS_NAME>@<UPS_HOST>:<UPS_PORT> 1 <UPS_MON_USER> <UPS_MON_PASS> primary
+
+MINSUPPLIES 1
+SHUTDOWNCMD "/usr/local/sbin/nut-shutdown.sh --apply --cluster-mode <SPARKVE_MODE> --max-shutdown-timeout <MAX_SHUTDOWN_TIMEOUT> --pg-stop-timeout <PG_STOP_TIMEOUT> --os-buffer <OS_BUFFER> --upsmon-conf /etc/nut/upsmon.conf"
+NOTIFYCMD /usr/sbin/upssched
+
+POLLFREQ 5
+POLLFREQALERT 5
+HOSTSYNC 15
+DEADTIME 15
+POWERDOWNFLAG /etc/killpower
+
+NOTIFYFLAG ONLINE   SYSLOG+WALL
+NOTIFYFLAG ONBATT   SYSLOG+WALL+EXEC
+NOTIFYFLAG LOWBATT  SYSLOG+WALL+EXEC
+NOTIFYFLAG FSD      SYSLOG+WALL+EXEC
+NOTIFYFLAG COMMOK   SYSLOG+WALL
+NOTIFYFLAG COMMBAD  SYSLOG+WALL+EXEC
+NOTIFYFLAG SHUTDOWN SYSLOG+WALL+EXEC
+NOTIFYFLAG REPLBATT SYSLOG+WALL+EXEC
+NOTIFYFLAG NOCOMM   SYSLOG+WALL+EXEC
+
+RBWARNTIME 43200
+NOCOMMWARNTIME 300
+
+# Strictly greater than max(SHUTDOWN_TIMEOUT) + PG_stop_timeout + OS_buffer.
+FINALDELAY <FINAL_DELAY_SEC>

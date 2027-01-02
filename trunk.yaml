@@ -1,0 +1,24 @@
+# Minimal Trunk CLI configuration for VM-only verification (Q.5).
+# Local macOS daemons remain disabled; run on the project VM via `trunk check --ci -j "$(nproc)"`.
+version: 0.1
+lint:
+  ignore:
+    - linters: [ALL]
+      paths:
+        - node_modules/**
+        - dist/**
+        - .sparkve-data/**
+        - megalinter-reports/**
+        - docs/screenshots/**
+        - bun.lock
+        - SPARKVE_ENTERPRISE_HYPERVISOR.md
+  enabled:
+    - actionlint
+    - checkov
+    - gofmt
+    - golangci-lint
+    - markdownlint
+    - shellcheck
+    - shfmt
+    - trivy
+    - yamllint

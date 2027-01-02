@@ -1,0 +1,13 @@
+# Drop-in target: /etc/logrotate.d/sparkve
+# Safe daily log rotation for SparkVE logs (G.2 #3).
+# Uses copytruncate until Wave 3 adds explicit log-reopen signaling.
+/var/log/sparkve/*.log {
+  su sparkve sparkve
+  daily
+  rotate 14
+  compress
+  delaycompress
+  missingok
+  notifempty
+  copytruncate
+}

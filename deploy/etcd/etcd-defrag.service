@@ -1,0 +1,36 @@
+# Install under /etc/systemd/system/etcd-defrag.service
+# Companion EnvironmentFile /etc/sparkve/etcd-defrag.env (mode 0600 root:etcd):
+#   ETCD_ENDPOINTS=https://<NODE1_IP>:2379,https://<NODE2_IP>:2379,https://<NODE3_IP>:2379
+#   ETCD_CACERT=<ETCD_CA_FILE>
+#   ETCD_CERT=<ETCD_CERT_FILE>
+#   ETCD_KEY=<ETCD_KEY_FILE>
+#   ETCD_DATA_DIR=/var/lib/etcd
+[Unit]
+Description=SparkVE Staggered Follower-First etcd Defragmentation (G.6 #7)
+Documentation=https://github.com/alsyundawy/SparkVE-HyperVisor
+After=network-online.target etcd.service
+Wants=network-online.target
+ConditionPathExists=/etc/sparkve/etcd-defrag.env
+# Optional failure alert hook:
+# OnFailure=sparkve-failure-notify@%n.service
+
+[Service]
+Type=oneshot
+User=etcd
+Group=etcd
+EnvironmentFile=/etc/sparkve/etcd-defrag.env
+ExecStart=/usr/local/sbin/etcd-defrag.sh --apply --endpoints "${ETCD_ENDPOINTS}" --cacert "${ETCD_CACERT}" --cert "${ETCD_CERT}" --key "${ETCD_KEY}" --data-dir "${ETCD_DATA_DIR}" --command-timeout=60s
+TimeoutStartSec=15m
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectControlGroups=true
+ProtectKernelModules=true
+ProtectKernelTunables=true
+LockPersonality=true
+RestrictSUIDSGID=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

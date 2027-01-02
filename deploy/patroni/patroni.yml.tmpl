@@ -1,0 +1,135 @@
+# SparkVE-HyperVisor — Patroni 4.0 PostgreSQL 17 HA Configuration Template
+# Target path: /etc/patroni/patroni.yml (mode 0640 root:postgres)
+# Compliance: Blueprint v5.1 G.4 #8 (PITR), G.4 #10 (consensus separation), G.6 #8 (timeout math + exclusive /dev/watchdog)
+#
+# SECURITY:
+#   - Replace ALL <PLACEHOLDER> tokens before deployment. Zero hardcoded passwords, tokens, or keys.
+#   - Supply authentication secrets ONLY via environment variables in a root-owned 0600 EnvironmentFile:
+#       PATRONI_RESTAPI_USERNAME, PATRONI_RESTAPI_PASSWORD
+#       PATRONI_SUPERUSER_USERNAME, PATRONI_SUPERUSER_PASSWORD
+#       PATRONI_REPLICATION_USERNAME, PATRONI_REPLICATION_PASSWORD
+#       PATRONI_REWIND_USERNAME, PATRONI_REWIND_PASSWORD
+#
+# WATCHDOG EXCLUSIVITY (G.6 #8):
+#   Linux allows ONLY ONE daemon to open /dev/watchdog (second opener fails with EBUSY).
+#   Patroni is the EXCLUSIVE owner on cluster nodes:
+#     1. /etc/systemd/system.conf.d/99-sparkve-watchdog.conf: RuntimeWatchdogSec=0
+#     2. systemctl disable --now watchdog.service
+#     3. udev rule or ExecStartPre: chown postgres:postgres /dev/watchdog (mode 0600)
+#     4. Kernel driver: iTCO_wdt (bare-metal) or softdog (nested lab VM ONLY — document explicitly).
+#   Note: sparkved.service WatchdogSec=30s uses pure sd_notify ($NOTIFY_SOCKET), NOT /dev/watchdog.
+#
+# TIMEOUT MATH INVARIANT (G.6 #8):
+#   loop_wait + 2 * retry_timeout <= ttl
+#   Example below: 8 + 2 * 8 = 24 <= 30 (6s headroom) with safety_margin: 5.
+
+scope: <CLUSTER_SCOPE>
+namespace: /sparkve/db/
+name: <NODE_NAME>
+
+restapi:
+  listen: <NODE_IP>:8008
+  connect_address: <NODE_IP>:8008
+  certfile: <PATRONI_TLS_CERT_FILE>
+  keyfile: <PATRONI_TLS_KEY_FILE>
+  cafile: <PATRONI_TLS_CA_FILE>
+  verify_client: required
+  # Inject REST API basic-auth credentials via PATRONI_RESTAPI_USERNAME / PATRONI_RESTAPI_PASSWORD env vars.
+
+etcd3:
+  hosts:
+    - <ETCD_HOST_1>:2379
+    - <ETCD_HOST_2>:2379
+    - <ETCD_HOST_3>:2379
+  protocol: https
+  cacert: <ETCD_CA_FILE>
+  cert: <ETCD_CERT_FILE>
+  key: <ETCD_KEY_FILE>
+
+watchdog:
+  # Use "required" in production HA clusters; use "automatic" only for non-HA lab verification.
+  mode: required
+  device: /dev/watchdog
+  # Seconds before TTL expiry when watchdog forces reset (default 5; set -1 to disable safety margin check).
+  safety_margin: 5
+
+bootstrap:
+  dcs:
+    ttl: 30
+    loop_wait: 8
+    retry_timeout: 8
+    maximum_lag_on_failover: 1048576
+    # Requires TCP 8008 mutually reachable across all Patroni members on <SUBNET> (e.g. 10.200.0.96/28).
+    failsafe_mode: true
+    postgresql:
+      use_pg_rewind: true
+      use_slots: true
+      parameters:
+        wal_level: replica
+        wal_log_hints: "on"
+        hot_standby: "on"
+        max_wal_senders: 10
+        max_replication_slots: 10
+        max_worker_processes: 8
+        # Continuous WAL archiving for PITR (RPO < 5m, G.4 #8) — e.g. WAL-G (pure Go) or pgBackRest to off-host S3/NFS.
+        archive_mode: "on"
+        archive_timeout: 300
+        archive_command: "<WAL_ARCHIVE_COMMAND>"
+        checkpoint_completion_target: 0.9
+        checkpoint_timeout: 15min
+        ssl: "on"
+        ssl_ca_file: <PG_CA_FILE>
+        ssl_cert_file: <PG_CERT_FILE>
+        ssl_key_file: <PG_KEY_FILE>
+        ssl_min_protocol_version: TLSv1.3
+  initdb:
+    - encoding: UTF8
+    - data-checksums
+    - locale: en_US.UTF-8
+  pg_hba:
+    - local all postgres peer
+    - hostssl all all 127.0.0.1/32 scram-sha-256
+    - hostssl all all ::1/128 scram-sha-256
+    - hostssl replication <PATRONI_REPLICATOR_USER> <SUBNET> scram-sha-256 clientcert=verify-full
+    - hostssl all <PATRONI_REWIND_USER> <SUBNET> scram-sha-256 clientcert=verify-full
+    - hostssl all all <SUBNET> scram-sha-256 clientcert=verify-full
+
+postgresql:
+  listen: <NODE_IP>:5432,127.0.0.1:5432
+  connect_address: <NODE_IP>:5432
+  data_dir: /var/lib/postgresql/17/main
+  bin_dir: /usr/lib/postgresql/17/bin
+  pgpass: /var/lib/postgresql/.pgpass
+  authentication:
+    # Supply passwords strictly via PATRONI_SUPERUSER_PASSWORD, PATRONI_REPLICATION_PASSWORD, PATRONI_REWIND_PASSWORD env vars.
+    superuser:
+      username: <PATRONI_SUPERUSER_USER>
+    replication:
+      username: <PATRONI_REPLICATOR_USER>
+    rewind:
+      username: <PATRONI_REWIND_USER>
+  parameters:
+    unix_socket_directories: /var/run/postgresql
+    wal_level: replica
+    wal_log_hints: "on"
+    archive_mode: "on"
+    archive_timeout: 300
+    archive_command: "<WAL_ARCHIVE_COMMAND>"
+    checkpoint_completion_target: 0.9
+    checkpoint_timeout: 15min
+    ssl: "on"
+    ssl_ca_file: <PG_CA_FILE>
+    ssl_cert_file: <PG_CERT_FILE>
+    ssl_key_file: <PG_KEY_FILE>
+    ssl_min_protocol_version: TLSv1.3
+  create_replica_methods:
+    - basebackup
+  basebackup:
+    checkpoint: fast
+    wal-method: stream
+
+tags:
+  nofailover: false
+  noloadbalance: false
+  clonefrom: false
+  nosync: false

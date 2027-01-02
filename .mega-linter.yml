@@ -1,0 +1,64 @@
+# MegaLinter v10 configuration for SparkVE-HyperVisor
+# Reference: https://megalinter.io/configuration/
+# Public open-source repository standard configuration.
+# Runs automatically via .github/workflows/mega-linter.yml (single MegaLinter workflow).
+
+ADDITIONAL_EXCLUDED_DIRECTORIES:
+  - node_modules
+  - dist
+  - .git
+  - .sparkve-data
+  - megalinter-reports
+
+FILTER_REGEX_EXCLUDE: (^node_modules/|^dist/|^package-lock\.json$|^bun\.lock$|^SPARKVE_ENTERPRISE_HYPERVISOR\.md$|\.png$|\.jpg$|\.jpeg$|\.webp$)
+
+# Disable irrelevant language families to keep manual runs fast and accurate
+DISABLE:
+  - C
+  - CPP
+  - CSHARP
+  - PHP
+  - JAVA
+  - RUBY
+  - PYTHON
+  - RUST
+  - SWIFT
+  - KOTLIN
+  - GROOVY
+  - LUA
+  - TERRAFORM
+  - ANSIBLE
+  - CLOUDFORMATION
+  - DOCKERFILE
+  - COPYPASTE
+  - SPELL
+
+# Disable redundant or unconfigured linters (strict tsc, gofmt, go vet, golangci-lint & gosec run directly)
+DISABLE_LINTERS:
+  - ACTION_ZIZMOR
+  # Runs on Go 1.27.5 in ci.yml (go-daemon); MegaLinter v10.2.0 container ships Go 1.26.10 with GOTOOLCHAIN=local.
+  - GO_GOLANGCI_LINT
+  - JAVASCRIPT_ES
+  - JAVASCRIPT_PRETTIER
+  - JAVASCRIPT_STANDARD
+  - TYPESCRIPT_ES
+  - TYPESCRIPT_PRETTIER
+  - TYPESCRIPT_STANDARD
+  - CSS_STYLELINT
+  - MARKDOWN_RUMDL
+  - MARKDOWN_MARKDOWN_TABLE_FORMATTER
+  - SQL_SQLFLUFF
+  - YAML_V8R
+  - REPOSITORY_DEVSKIM
+  - REPOSITORY_DUSTILOCK
+  - REPOSITORY_GRYPE
+  - REPOSITORY_SEMGREP
+  - REPOSITORY_SYFT
+  - REPOSITORY_TRIVY_SBOM
+
+# Keep Trivy, Checkov, Secretlint, Actionlint, Yamllint, JSON, Markdownlint, Spectral, HTMLHint & Go linters active
+SHOW_ELAPSED_TIME: true
+PRINT_ALL_FILES: false
+MARKDOWN_MARKDOWNLINT_ARGUMENTS: --config .markdownlint.json
+BASH_SHELLCHECK_ARGUMENTS: -x
+BASH_SHFMT_ARGUMENTS: -i 2 -ci -bn -sr

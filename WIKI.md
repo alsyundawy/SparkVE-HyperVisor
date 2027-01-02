@@ -1,0 +1,67 @@
+# SparkVE-HyperVisor `v0.14.2` Operational Wiki & Runbook
+
+> **Full Step-by-Step Cluster Install & Deployment:** See [`docs/DEPLOYMENT_GUIDE.md`](./docs/DEPLOYMENT_GUIDE.md) (vSphere nested prep, clone identity reset, IPv4-only setup, ZFS/Ceph disks, `libvirtd` credential fix, and DNS layout). **Admin Manual (`16` ch):** [`docs/manual/README.md`](./docs/manual/README.md). **RFC Error & Protocol Standards:** See [`docs/SPARKVE_RFC_COMPLIANCE.md`](./docs/SPARKVE_RFC_COMPLIANCE.md). **PRR Scorecard:** [`docs/dev/PRR_SCORECARD_v0.14.2.md`](./docs/dev/PRR_SCORECARD_v0.14.2.md).
+
+## 1. Host Prerequisites (Verified 3-Node Debian 13 Lab & Debian 14 Support)
+
+- **Host OS & Kernel (`ADR-009` / `v0.14.0-kernel.1`):** Production baseline is **Debian `13` Stable** security-patched kernel (`x86_64`), with **Debian `14` (`forky`)** installer/Ansible/ISO preview support. Live cluster `node1`–`node3` run `7.3.11-zabbly+` (`ipv6.disable=1` optional for IPv4-only clusters), while companion release [`v0.14.0-kernel.1`](https://github.com/alsyundawy/SparkVE-HyperVisor/releases/tag/v0.14.0-kernel.1) publishes `13` SHA-256 verified Debian 13/14 `7.3.11-sparkve-alsyundawy` + OpenZFS `2.4.5` `.deb`/`.tar.xz` assets.
+- **Virtualization Stack (`trixie-backports`):** **QEMU `11.1.4`** (`1:11.1.4+ds-1~bpo13+2`), **libvirt `12.9.0`**, **OpenZFS `2.4.5`** (`zfs-dkms`), `ovmf`, `swtpm 0.7.1`, `ceph-common 18.2.7` (Reef — EOL, staged upgrade path documented in `PRR_SCORECARD_v0.14.2.md` `G.3 #6`), `corosync 3.1.9`, `corosync-qdevice`, `bridge-utils`, `vlan`, `lvm2`, `open-iscsi`, `multipath-tools`.
+- **Control-Plane Toolchain (SHA-256 verified upstream):** **Go `1.27.5`**, **Node.js `v26.15.1` LTS**, **Bun `1.5.0`**, **etcd `3.7.5`**.
+- **Pre-`1.0.0` Dev-Only Default Login:** `admin@sparkve.local` / `sparkve-admin` *(active only in dev mode prior to `v1.0.0` when zero users exist & `SPARKVE_ADMIN_PASSWORD` is unset; automatically disabled under `NODE_ENV=production` / `SPARKVE_ENV=production` / `SPARKVE_DEV_DEFAULT_LOGIN=0`, and permanently removed at `v1.0.0`)*.
+- **Cluster Domain Convention:** Public panel **`https://sparkve.example.com`** rolled out live to **`v0.14.0`** (`node3 → node2 → node1`; `v0.14.1` released at `4668dee` + companion [`v0.14.1-iso.1`](https://github.com/alsyundawy/SparkVE-HyperVisor/releases/tag/v0.14.1-iso.1) `15` assets; **`v0.14.2`** current on `main`) running privilege-separated **`sparkved` + `sparkved-helper`** (`SO_PEERCRED` over `/run/sparkve-helper/helper.sock`, `Type=notify`, `WatchdogSec=30s`, `CPUQuota=200%`/`100%`, `OnFailure=sparkve-failure-notify@%n.service`, pure-Go `vma.extract`, `SPARKVE_HELPER_ENABLE_APPLY=1`-gated `network.apply`/`firewall.apply` dead-man rollback, priority load-shedding `SPARKVE_BULK_MAX_CONCURRENT`, Gin `v1.13.0`, RFC 9457 / RFC 6585, `9/9` `opsanalytics/*`, Dual-Plane SLA v2, `SPKVBKP2` + `POST /api/backups/swtpm/package`, `POST /api/cluster/locks/force-unlock`, `111` distinct `sparkve_*` metrics, `29` runbook-linked alert rules, `42` Grafana panels, PG `0001`–`0004` partitioned rollups + `VerifySchemaVersion` boot check) behind IPv4-only HTTP/2 + Gzip Nginx (`client_max_body_size 512m;`) + Let's Encrypt TLS. Private internal interfaces handle Corosync, Ceph, etcd, and live migration traffic (no default gateway).
+- **IPv4-Only Nginx Pitfall:** When `ipv6.disable=1` is active, Debian's default `/etc/nginx/sites-enabled/default` fails `nginx -t` with `socket() [::]:80 failed`. Remove `sites-enabled/default` and comment out both `listen [::]:80;` and `listen [::]:443 ssl;` directives in `deploy/nginx/sparkve.conf` (see [`docs/DEPLOYMENT_GUIDE.md`](./docs/DEPLOYMENT_GUIDE.md)).
+- **Clone Pitfall (`libvirtd` `status=243/CREDENTIALS`):** After resetting `/etc/machine-id` on fresh clones, run `systemd-creds setup`, remove the stale `/var/lib/libvirt/secrets/secrets-encryption-key` (fresh hosts with zero secrets only), and restart `virt-secret-init-encryption.service` + `libvirtd`.
+- **QEMU Security (`CVE-2026-137688`, CVSS 8.2):** Monitor Debian Security updates for `vhost-net` (interim toggle: `SPARKVE_DISABLE_VHOST_NET=true`). After updating QEMU packages, perform a **cold stop/start** of VMs (or live-migrate to a patched host); guest reboots do not reload host QEMU binaries.
+- **Guest / Driver Baselines:** Debian `13.8`, Ubuntu `24.04.5` LTS, FreeBSD `15.2-RELEASE` (or `14.5-RELEASE`), `virtio-win-0.1.302.iso`, live PostgreSQL `17.12` (migrations `0001`–`0004` + `*.down.sql`, forward-compatible with PostgreSQL `19`).
+
+## 2. CLI Usage (`sparkve-cli v0.14.2`)
+
+`sparkve-cli` (`29` commands total / `28` excluding `version`, incl. `support-bundle`, `cluster promote`, and `lock force-unlock` — posts to `POST /api/cluster/locks/force-unlock` when `--dry-run=false` and `SPARKVE_URL`/`SPARKVE_API_URL` is set) reuses `pkg/sparkveclient`, reads `SPARKVE_TOKEN` strictly from environment (never CLI flags), enforces TLS 1.2+ (`SPARKVE_CA_FILE` opt-in bundle), disables HTTP redirects, and caps responses at `16 MiB`:
+
+```bash
+export SPARKVE_URL="https://sparkve.example.com"
+export SPARKVE_TOKEN="<operator-api-token>"
+sparkve-cli health
+sparkve-cli reconcile
+sparkve-cli db-entities
+sparkve-cli lxc-list
+sparkve-cli storage-discovery
+sparkve-cli network-runtime
+```
+
+## 3. Cluster Quorum, QDevice, Desired State & Fencing
+
+- **Minimum 3 votes:** Production HA clusters should run at least 3 odd-numbered nodes. For even-node clusters (2 or 4 nodes), deploy an external `corosync-qnetd` QDevice on an independent witness host.
+- **Dedicated Corosync network:** Isolate Corosync ring traffic on a redundant NIC with RTT `< 5 ms`.
+- **Desired State (`ADR-007`):** Operators record intended VM state via `PUT /api/cluster/desired-state/{id}` and inspect advisory drift via `GET /api/cluster/reconcile` (`sparkve-cli reconcile`) without silent mutations.
+- **Redfish & Watchdog Fencing:** `POST /api/cluster/fence/redfish-reset` enforces HTTPS, `SPARKVE_REDFISH_ALLOWED_HOSTS` SSRF allowlisting, and strict **`env:`** `secretRef` prefix validation (zero request-tainted URL fields). Prefer hardware watchdogs (`iTCO_wdt` / `ipmi_watchdog`) over `softdog`.
+
+## 4. CPU Type Compatibility & Live Migration
+
+- **Homogeneous clusters:** Use `host` (host-passthrough) for maximum instruction-set support.
+- **Heterogeneous CPU clusters:** `ResolveGuestCPUXML()` defaults to migration-safe **`x86-64-v2-AES`** when `SPARKVE_MODE=cluster` (and `host-passthrough` in `standalone`); override explicitly via `SPARKVE_CPU_MODE` (`host-passthrough`, `x86-64-v2-AES`, or `x86-64-v3`).
+- Isolate migration traffic on a dedicated VLAN (MTU `9000`) with identical shared storage (`Ceph-RBD` or `NFS-Archive`). Live libvirt migration execution and `migrate-rbd` currently return **`HTTP 503 BACKEND_UNAVAILABLE`** until Track 6 streaming migration lands.
+
+## 5. Role-Based Access Control (RBAC) & MFA
+
+- **SuperAdmin:** Full cluster, RBAC, storage, networking, backup, and VM lifecycle control.
+- **ClusterAdmin:** Infrastructure operations without RBAC mutation rights.
+- **VMOperator:** Day-to-day workload operations without deletion or host/storage edits.
+- **Auditor:** Read-only access across dashboards, inventory, reports, and audit logs.
+- **TOTP MFA:** Replay-protected per-user enrollment with 6 SHA-256 recovery codes and endpoint rate limiting (`POST /api/auth/mfa/totp/*`).
+
+## 6. Storage, Backup & Ceph-RBD Volume Operations
+
+- **Create/List/Delete RBD volumes** under **Storages → RBD Images** (`GET/POST/DELETE /api/storages/{id}/rbd-images`); protected or VM-attached volumes are guarded with `409 Conflict`.
+- **PostgreSQL Persistence:** Mutations write through all 9 durable tables (`internal/api/pg_sync.go`) with drop/error counters exposed for observability.
+- **Backup Workflow:** Pair scheduled libvirt snapshots (`POST /api/snapshots/run`) with durable backup job definitions; dirty-bitmap incremental backup execution and bootable restore remain `503` pending Track 7.
+
+## 7. Persistent Networking, Firewall, Image Import, Boot Splash & Terminal
+
+- **Persistent Networking:** Inspect anti-CRLF Debian bridge/bond/VLAN stanzas (`GET /api/networks/interfaces-config`) and non-destructive diffs (`POST /api/network/dry-run`) before applying on the host.
+- **Firewall Preview:** Review scoped `table inet sparkve_firewall` rules (`GET /api/firewall/nftables-config`) before loading with `nft -f /etc/nftables.conf`.
+- **Proxmox VMA, VMDK, OVA & CT Import:** Place `.vma`, `.vma.zst`, `.vma.gz`, or `.vma.lzo` backups inside `SPARKVE_VMA_BACKUP_DIR` (defaults to `.sparkve-vma-backups/`). Native VMA inspection runs via `POST /api/integrations/proxmox/vma/inspect`; VMDK, OVA, and Proxmox VE CT (`vzdump-lxc-*.tar.*`) inspection runs via `POST /api/images/inspect-{vmdk,ova,ct}` with anti-XXE XML parsing and zip-slip-confined `os.OpenRoot`.
+- **QEMU/KVM Boot Splash Logo:** All non-LXC VMs receive a pure-Go 24-bit `640×480` BMP `SparkVE-HyperVisor` ASCII-art splash via SeaBIOS `fw_cfg` with SMBIOS `manufacturer=SparkVE-HyperVisor` (`GET /api/meta/boot-logo`).
+- **Interactive PTY Terminal & Diagnostic Console:** Use **Terminal** for allowlisted read-only host probes **or** (SuperAdmin-only) an interactive PTY WebSocket session (`@xterm/xterm 6.0.0`, `POST /api/terminal/ticket` → `GET /api/terminal/ws` backed by `github.com/creack/pty v1.1.25`). VM console relay (`GET /api/instances/{id}/console/ws`) enforces single-use HMAC tickets, `Origin` validation, and `503` fail-closed behavior when `SPARKVE_CONSOLE_TARGET` is unset.
+- **Deep Telemetry & SRE SLA Observatory:** Inspect per-core `/proc/stat`, kernel slab/dirty/pageTables memory, Linux PSI, error budgets, `1h`/`6h` burn rates, MTTD/MTTR, `p50`/`p95`/`p99`, and perceptual `log1p` heatmaps via **Reports** (`ReportsView.tsx`, `GET /api/telemetry/deep`, `POST /api/observability/sla/summary`).
+- **Sign-In CAPTCHA:** `AuthGate.tsx` renders an inline 8-character non-ambiguous SVG CAPTCHA from `GET /api/auth/captcha` (`ACDEFGHJKLMNPQRTUVWXY34679`, single-use, `5m` TTL, zero external service).

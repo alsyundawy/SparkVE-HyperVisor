@@ -1,0 +1,179 @@
+name: Publish ISO & Kernel Release (Draft-First)
+
+# Collects artifacts from a completed `build-iso.yml` run (Debian 13 trixie & Debian 14 forky),
+# creates a DRAFT GitHub Release (safe under Immutable Releases), uploads all .deb, kernel,
+# OpenZFS, hybrid BIOS/UEFI .iso (< 2 GiB each), and SHA256SUMS.txt assets, then publishes atomically.
+on:
+  workflow_dispatch:
+    inputs:
+      build_run_id:
+        description: 'Completed build-iso.yml workflow run ID (e.g., 53220730988)'
+        required: true
+        type: string
+      release_tag:
+        description: 'New tag name for the release (must not already be published)'
+        required: true
+        type: string
+        default: 'v0.14.1-iso.1'
+      release_title:
+        description: 'Optional release title (defaults to SparkVE-HyperVisor <tag> Official Release)'
+        required: false
+        type: string
+        default: ''
+      mark_latest:
+        description: 'Mark this release as GitHub Latest (keep false for companion ISO releases)'
+        required: false
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: sparkve-publish-iso-release-${{ inputs.release_tag }}
+  cancel-in-progress: false
+
+jobs:
+  publish-release:
+    name: Stage Draft Release, Upload ISOs & Publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Reclaim runner disk space and validate inputs
+        env:
+          BUILD_RUN_ID: ${{ inputs.build_run_id }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          if ! [[ "${BUILD_RUN_ID}" =~ ^[0-9]+$ ]]; then
+            echo "::error::build_run_id must be numeric (got: ${BUILD_RUN_ID})"
+            exit 1
+          fi
+          if ! [[ "${RELEASE_TAG}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.]+)?$ ]]; then
+            echo "::error::Invalid release_tag format: ${RELEASE_TAG}"
+            exit 1
+          fi
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          sudo apt-get clean
+          df -h /
+
+      - name: Check release tag does not already exist as published immutable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          if draft_state="$(gh release view "${RELEASE_TAG}" --repo "${REPO}" --json isDraft --jq '.isDraft' 2>/dev/null)"; then
+            if [ "${draft_state}" = "false" ]; then
+              echo "::error::Release ${RELEASE_TAG} is already published and locked by Immutable Releases. Choose a new tag."
+              exit 1
+            fi
+            echo "Found existing draft release ${RELEASE_TAG}; will update assets and publish."
+          else
+            echo "Release ${RELEASE_TAG} does not exist yet; will create draft."
+          fi
+
+      - name: Download build-iso.yml artifacts on GitHub runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BUILD_RUN_ID: ${{ inputs.build_run_id }}
+        run: |
+          set -euo pipefail
+          mkdir -p rel-in rel-pub
+          gh run download "${BUILD_RUN_ID}" --repo "${REPO}" -D rel-in
+          find rel-in -maxdepth 3 -type f \( -name '*.deb' -o -name '*.tar.xz' -o -name '*.iso' \) -print0 \
+            | while IFS= read -r -d '' f; do
+              base="$(basename "${f}")"
+              if [ ! -f "rel-pub/${base}" ]; then
+                cp "${f}" "rel-pub/${base}"
+              fi
+            done
+          ls -lh rel-pub/
+
+          # Enforce GitHub 2 GiB single-asset cap with safety margin (1.9 GiB = 2040109465 bytes).
+          asset_count=0
+          for f in rel-pub/*; do
+            [ -f "${f}" ] || continue
+            sz="$(stat -c%s "${f}")"
+            if [ "${sz}" -gt 2040109465 ]; then
+              echo "::error::Asset exceeds 1.9 GiB limit: ${f} (${sz} bytes)"
+              exit 1
+            fi
+            asset_count="$((asset_count + 1))"
+          done
+          if [ "${asset_count}" -eq 0 ]; then
+            echo "::error::No .deb, .tar.xz, or .iso assets found in run ${BUILD_RUN_ID}."
+            exit 1
+          fi
+          (cd rel-pub && sha256sum -- * > SHA256SUMS.txt && cat SHA256SUMS.txt)
+
+      - name: Generate release notes and publish atomically (draft then publish)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BUILD_RUN_ID: ${{ inputs.build_run_id }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          REQ_TITLE: ${{ inputs.release_title }}
+          MARK_LATEST: ${{ inputs.mark_latest }}
+        run: |
+          set -euo pipefail
+          TITLE="${REQ_TITLE}"
+          if [ -z "${TITLE}" ]; then
+            TITLE="SparkVE-HyperVisor ${RELEASE_TAG} Official Release"
+          fi
+          RELEASE_DATE="$(date -u +%F)"
+          {
+            echo "# ${TITLE}"
+            echo ""
+            echo "**Release Version:** \`${RELEASE_TAG}\`<br/>"
+            echo "**Release Date:** ${RELEASE_DATE}<br/>"
+            echo "**Source Actions Run:** [Run #${BUILD_RUN_ID}](https://github.com/${REPO}/actions/runs/${BUILD_RUN_ID})<br/>"
+            echo "**Developer & Maintainer:** [HARRY DERTIN SUTISNA ALSYUNDAWY (@alsyundawy)](https://github.com/alsyundawy), [ALSYUNDAWY IT SOLUTION](https://alsyundawy.com)"
+            echo ""
+            echo "---"
+            echo ""
+            echo "## Summary"
+            echo ""
+            echo "Packages verified Debian 13 (\`trixie\`) and Debian 14 (\`forky\`) hybrid BIOS/UEFI installation ISOs together with their matching control-plane \`.deb\`, custom \`7.3.x\` LTS \`-sparkve-alsyundawy\` kernel, and OpenZFS modules from Actions run \`#${BUILD_RUN_ID}\`. Assets upload to a draft release first before publishing so GitHub Immutable Releases lock cleanly after completion."
+            echo ""
+            echo "## Release Asset Checksums (\`amd64\`)"
+            echo ""
+            echo "| Asset | Size (bytes) | SHA-256 |"
+            echo "| --- | ---: | --- |"
+            while read -r hash fname; do
+              [ "${fname}" = "SHA256SUMS.txt" ] && continue
+              sz="$(stat -c%s "rel-pub/${fname}")"
+              echo "| \`${fname}\` | \`${sz}\` | \`${hash}\` |"
+            done < rel-pub/SHA256SUMS.txt
+            echo ""
+            echo "---"
+            echo ""
+            echo "_Notice: SparkVE-HyperVisor is an independent open-source project. It is not affiliated with, endorsed by, or associated with VMware, Broadcom, Proxmox Server Solutions, or Citrix._"
+          } > release-notes.md
+
+          if ! gh release view "${RELEASE_TAG}" --repo "${REPO}" >/dev/null 2>&1; then
+            gh release create "${RELEASE_TAG}" \
+              --repo "${REPO}" \
+              --target main \
+              --draft \
+              --title "${TITLE}" \
+              --notes-file release-notes.md
+          else
+            gh release edit "${RELEASE_TAG}" \
+              --repo "${REPO}" \
+              --title "${TITLE}" \
+              --notes-file release-notes.md
+          fi
+
+          gh release upload "${RELEASE_TAG}" --repo "${REPO}" --clobber rel-pub/*
+
+          latest_flag="--latest=false"
+          if [ "${MARK_LATEST}" = "true" ]; then
+            latest_flag="--latest"
+          fi
+          gh release edit "${RELEASE_TAG}" --repo "${REPO}" --draft=false "${latest_flag}"
+          gh release view "${RELEASE_TAG}" --repo "${REPO}" --json tagName,url,isDraft,assets --jq '{tagName,url,isDraft,assetCount:(.assets|length)}'

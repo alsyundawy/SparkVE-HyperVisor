@@ -1,0 +1,264 @@
+#!/usr/bin/env bash
+# Builds a reproducible Debian (.deb) package for sparkved + sparkve-cli (SC-01 / I.2).
+# Usage: ./build-deb.sh <version> <sparkved-bin> <sparkve-cli-bin> <out-dir>
+# Optional: set SPARKVED_HELPER_BIN or place sparkved-helper next to <sparkved-bin>.
+set -Eeuo pipefail
+IFS=$'\n\t'
+
+[[ $# -eq 4 ]] || {
+  echo "Usage: $0 <version> <sparkved-bin> <sparkve-cli-bin> <out-dir>" >&2
+  exit 2
+}
+VERSION="$1"
+SPARKVED_BIN="$2"
+CLI_BIN="$3"
+OUT_DIR="$4"
+
+[[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.+~-][0-9A-Za-z.]+)?$ ]] || {
+  echo "Invalid version: $VERSION" >&2
+  exit 2
+}
+[[ -f "$SPARKVED_BIN" ]] || {
+  echo "Missing sparkved binary: $SPARKVED_BIN" >&2
+  exit 1
+}
+[[ -f "$CLI_BIN" ]] || {
+  echo "Missing sparkve-cli binary: $CLI_BIN" >&2
+  exit 1
+}
+command -v dpkg-deb > /dev/null || {
+  echo "dpkg-deb is required" >&2
+  exit 1
+}
+
+HELPER_BIN="${SPARKVED_HELPER_BIN:-}"
+if [[ -n "$HELPER_BIN" ]]; then
+  [[ -f "$HELPER_BIN" ]] || {
+    echo "Missing sparkved-helper binary: $HELPER_BIN" >&2
+    exit 1
+  }
+elif [[ -f "$(dirname -- "$SPARKVED_BIN")/sparkved-helper" ]]; then
+  HELPER_BIN="$(dirname -- "$SPARKVED_BIN")/sparkved-helper"
+fi
+
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+DEPLOY_ROOT="$(cd -- "$SCRIPT_DIR/.." && pwd)"
+
+for req_file in \
+  "$DEPLOY_ROOT/systemd/sparkved.service" \
+  "$DEPLOY_ROOT/systemd/sparkve-failure-notify@.service" \
+  "$DEPLOY_ROOT/systemd/journald-sparkve.conf" \
+  "$DEPLOY_ROOT/logrotate/sparkve" \
+  "$DEPLOY_ROOT/nginx/sparkve.conf" \
+  "$DEPLOY_ROOT/apparmor/usr.local.bin.sparkved"; do
+  [[ -f "$req_file" ]] || {
+    echo "Missing deploy asset: $req_file" >&2
+    exit 1
+  }
+done
+
+STAGE="$(mktemp -d)"
+trap 'rm -rf "$STAGE"' EXIT
+
+install -d -m 0755 "$OUT_DIR" \
+  "$STAGE/DEBIAN" \
+  "$STAGE/usr/local/bin" \
+  "$STAGE/lib/systemd/system" \
+  "$STAGE/etc/systemd/journald.conf.d" \
+  "$STAGE/etc/logrotate.d" \
+  "$STAGE/etc/nginx/sites-available" \
+  "$STAGE/etc/apparmor.d" \
+  "$STAGE/usr/share/doc/sparkve-hypervisor/examples"
+
+install -m 0755 "$SPARKVED_BIN" "$STAGE/usr/local/bin/sparkved"
+install -m 0755 "$CLI_BIN" "$STAGE/usr/local/bin/sparkve-cli"
+if [[ -n "$HELPER_BIN" ]]; then
+  install -m 0755 "$HELPER_BIN" "$STAGE/usr/local/bin/sparkved-helper"
+  if [[ -f "$DEPLOY_ROOT/systemd/sparkved-helper.service" ]]; then
+    install -m 0644 "$DEPLOY_ROOT/systemd/sparkved-helper.service" "$STAGE/lib/systemd/system/sparkved-helper.service"
+  fi
+  if [[ -f "$DEPLOY_ROOT/apparmor/usr.local.bin.sparkved-helper" ]]; then
+    install -m 0644 "$DEPLOY_ROOT/apparmor/usr.local.bin.sparkved-helper" "$STAGE/etc/apparmor.d/usr.local.bin.sparkved-helper"
+  fi
+  printf 'Bundling optional sparkved-helper from %s\n' "$HELPER_BIN"
+fi
+
+install -m 0644 "$DEPLOY_ROOT/systemd/sparkved.service" "$STAGE/lib/systemd/system/sparkved.service"
+install -m 0644 "$DEPLOY_ROOT/systemd/sparkve-failure-notify@.service" "$STAGE/lib/systemd/system/sparkve-failure-notify@.service"
+install -m 0644 "$DEPLOY_ROOT/systemd/journald-sparkve.conf" "$STAGE/etc/systemd/journald.conf.d/sparkve.conf"
+install -m 0644 "$DEPLOY_ROOT/logrotate/sparkve" "$STAGE/etc/logrotate.d/sparkve"
+install -m 0644 "$DEPLOY_ROOT/nginx/sparkve.conf" "$STAGE/etc/nginx/sites-available/sparkve.conf.template"
+install -m 0644 "$DEPLOY_ROOT/apparmor/usr.local.bin.sparkved" "$STAGE/etc/apparmor.d/usr.local.bin.sparkved"
+
+# Stage optional backup scripts/timers and systemd drop-ins as disabled examples (zero live-upgrade side effects).
+for example_script in \
+  "$DEPLOY_ROOT/backup/sparkve-pg-backup.sh" \
+  "$DEPLOY_ROOT/backup/sparkve-host-config-backup.sh"; do
+  if [[ -f "$example_script" ]]; then
+    install -m 0755 "$example_script" "$STAGE/usr/share/doc/sparkve-hypervisor/examples/$(basename -- "$example_script")"
+  fi
+done
+for example_unit in \
+  "$DEPLOY_ROOT/backup/sparkve-pg-backup.service" \
+  "$DEPLOY_ROOT/backup/sparkve-pg-backup.timer" \
+  "$DEPLOY_ROOT/backup/sparkve-host-config-backup.service" \
+  "$DEPLOY_ROOT/backup/sparkve-host-config-backup.timer" \
+  "$DEPLOY_ROOT/systemd/libvirtd-oom.conf" \
+  "$DEPLOY_ROOT/systemd/postgresql-oom.conf" \
+  "$DEPLOY_ROOT/systemd/libvirt-guests-cluster-override.conf"; do
+  if [[ -f "$example_unit" ]]; then
+    install -m 0644 "$example_unit" "$STAGE/usr/share/doc/sparkve-hypervisor/examples/$(basename -- "$example_unit")"
+  fi
+done
+
+cat > "$STAGE/DEBIAN/conffiles" << 'EOF'
+/etc/systemd/journald.conf.d/sparkve.conf
+/etc/logrotate.d/sparkve
+/etc/nginx/sites-available/sparkve.conf.template
+/etc/apparmor.d/usr.local.bin.sparkved
+EOF
+if [[ -f "$STAGE/etc/apparmor.d/usr.local.bin.sparkved-helper" ]]; then
+  printf '%s\n' '/etc/apparmor.d/usr.local.bin.sparkved-helper' >> "$STAGE/DEBIAN/conffiles"
+fi
+
+cat > "$STAGE/DEBIAN/control" << EOF
+Package: sparkve-hypervisor
+Version: ${VERSION}
+Section: admin
+Priority: optional
+Architecture: amd64
+Maintainer: SparkVE-HyperVisor Maintainers <noreply@alsyundawy.com>
+Homepage: https://github.com/alsyundawy/SparkVE-HyperVisor
+Depends: adduser, ca-certificates, apparmor-utils, libvirt-daemon-system, qemu-system-x86, qemu-utils, ovmf, swtpm
+Recommends: nginx, logrotate, zfsutils-linux, smartmontools, chrony, nftables
+Description: SparkVE-HyperVisor single-binary Go control plane and CLI
+ Enterprise bare-metal virtualization control plane (sparkved) and
+ stdlib-only command-line client (sparkve-cli) for Debian 13 (trixie) and Debian 14 (forky).
+EOF
+
+cat > "$STAGE/DEBIAN/postinst" << 'EOF'
+#!/bin/sh
+set -e
+
+if [ "${1:-}" = "configure" ]; then
+  if ! id -u sparkve > /dev/null 2>&1; then
+    adduser --system --group --home /var/lib/sparkve --no-create-home --shell /usr/sbin/nologin sparkve
+  fi
+  if getent group libvirt > /dev/null 2>&1; then
+    usermod -aG libvirt sparkve || true
+  fi
+
+  install -d -m 0750 -o root -g sparkve /etc/sparkve
+  install -d -m 0750 -o sparkve -g sparkve \
+    /var/lib/sparkve \
+    /var/lib/sparkve/images \
+    /var/lib/sparkve/iso \
+    /var/lib/sparkve/cloudinit \
+    /var/lib/sparkve/nvram \
+    /var/lib/sparkve/staging \
+    /var/log/sparkve
+
+  # Migrate legacy /etc/sparkve/sparkve.env only when upgrading an older install.
+  if [ -f /etc/sparkve/sparkve.env ] && [ ! -L /etc/sparkve/sparkve.env ]; then
+    if [ ! -f /etc/sparkve/sparkved.env ]; then
+      mv /etc/sparkve/sparkve.env /etc/sparkve/sparkved.env
+      ln -sfn sparkved.env /etc/sparkve/sparkve.env
+    else
+      echo "sparkve-hypervisor: WARNING: both /etc/sparkve/sparkve.env and /etc/sparkve/sparkved.env exist; review manually." >&2
+    fi
+  fi
+
+  if [ ! -f /etc/sparkve/sparkved.env ]; then
+    (
+      umask 077
+      cat > /etc/sparkve/sparkved.env << 'ENVEOF'
+SPARKVE_MODE=standalone
+SPARKVE_LISTEN_ADDR=127.0.0.1:8080
+SPARKVE_STATE_DIR=/var/lib/sparkve
+SPARKVE_LIBVIRT_SOCKET=/run/libvirt/libvirt-sock
+# Configure TLS + PostgreSQL + secrets externally (never commit credentials).
+# SPARKVE_TLS_ENABLED=true
+# SPARKVE_DATABASE_URL=
+# SPARKVE_DISABLE_VHOST_NET=true
+ENVEOF
+    )
+  fi
+  chmod 0600 /etc/sparkve/sparkved.env
+  chown root:root /etc/sparkve/sparkved.env
+
+  if command -v apparmor_parser > /dev/null 2>&1 \
+    && [ -d /sys/kernel/security/apparmor ]; then
+    if [ -f /etc/apparmor.d/usr.local.bin.sparkved ]; then
+      apparmor_parser -r /etc/apparmor.d/usr.local.bin.sparkved
+    fi
+    if [ -f /etc/apparmor.d/usr.local.bin.sparkved-helper ]; then
+      apparmor_parser -r /etc/apparmor.d/usr.local.bin.sparkved-helper
+    fi
+  fi
+
+  if [ -d /run/systemd/system ] && command -v systemctl > /dev/null 2>&1; then
+    if [ -f /etc/systemd/system/sparkved.service ]; then
+      echo "sparkve-hypervisor: WARNING: /etc/systemd/system/sparkved.service shadows /lib/systemd/system/sparkved.service." >&2
+    fi
+    systemctl daemon-reload
+    if systemctl is-active --quiet sparkved.service; then
+      systemctl try-restart sparkved.service || true
+    fi
+  fi
+fi
+
+exit 0
+EOF
+
+cat > "$STAGE/DEBIAN/prerm" << 'EOF'
+#!/bin/sh
+set -e
+
+case "${1:-}" in
+  remove | deconfigure)
+    if [ -d /run/systemd/system ] && command -v systemctl > /dev/null 2>&1; then
+      systemctl stop sparkved.service || true
+      systemctl disable sparkved.service || true
+    fi
+    ;;
+esac
+
+exit 0
+EOF
+
+cat > "$STAGE/DEBIAN/postrm" << 'EOF'
+#!/bin/sh
+set -e
+
+case "${1:-}" in
+  remove)
+    if [ -d /run/systemd/system ] && command -v systemctl > /dev/null 2>&1; then
+      systemctl daemon-reload || true
+    fi
+    ;;
+  purge)
+    if command -v apparmor_parser > /dev/null 2>&1 \
+      && [ -d /sys/kernel/security/apparmor ]; then
+      if [ -f /etc/apparmor.d/usr.local.bin.sparkved ]; then
+        apparmor_parser -R /etc/apparmor.d/usr.local.bin.sparkved || true
+      fi
+      if [ -f /etc/apparmor.d/usr.local.bin.sparkved-helper ]; then
+        apparmor_parser -R /etc/apparmor.d/usr.local.bin.sparkved-helper || true
+      fi
+    fi
+    if [ -d /run/systemd/system ] && command -v systemctl > /dev/null 2>&1; then
+      systemctl daemon-reload || true
+    fi
+    echo "sparkve-hypervisor: preserved /etc/sparkve and /var/lib/sparkve to prevent accidental data loss."
+    ;;
+esac
+
+exit 0
+EOF
+
+chmod 0755 "$STAGE/DEBIAN/postinst" "$STAGE/DEBIAN/prerm" "$STAGE/DEBIAN/postrm"
+
+DEB_PATH="${OUT_DIR}/sparkve-hypervisor_${VERSION}_amd64.deb"
+dpkg-deb --root-owner-group --build "$STAGE" "$DEB_PATH"
+(cd "$OUT_DIR" && sha256sum "$(basename "$DEB_PATH")" > "$(basename "$DEB_PATH").sha256")
+printf 'Built %s\n' "$DEB_PATH"

@@ -1,0 +1,358 @@
+# SparkVE-HyperVisor — Greenfield Installation & 3-Node Cluster Guide
+
+**Release Version:** `v0.14.3` *(companion ISO & kernel release [`v0.14.3-iso.1`](https://github.com/alsyundawy/SparkVE-HyperVisor/releases/tag/v0.14.3-iso.1) `15` assets; prior `v0.14.2` / `v0.14.1` retained)*  
+**Verified Baseline:** Debian `13` (Trixie stable) & Debian `14` (Forky testing) `x86_64` UEFI · Custom **`7.3.11-sparkve-alsyundawy`** (`LSM=lockdown,capability,yama,apparmor`; `7.3.11-zabbly+` optional fallback) · QEMU `11.1.4` · libvirt `12.9.0` · OpenZFS `2.4.5` · Ceph `18.2.7` · Corosync `3.1.9` · PostgreSQL `17.12` (`0001`–`0004`) · Go `1.27.5` · Bun `1.5.0` · Node `v26.15.1` LTS · `etcd` `3.7.5`  
+**Reference Date:** `2027-01-02`
+
+> **Security & Privacy Notice:** This repository uses strictly **RFC 5737 / RFC 1918 / RFC 2606 dummy hostnames and addresses** (`node1.example.com`–`node3.example.com`, `sparkve.example.com`, `203.0.113.10`–`12`, `10.200.0.101`–`103`). Never commit real hostnames, public IPs, SSH ports, passwords, API tokens, or TLS private keys. Keep real environment mappings exclusively in gitignored local files (`.env.vm`, `.env.cluster`, `.local/CLUSTER_SETUP_LOCAL.md`, `chmod 600`).
+
+---
+
+## 1. Topology & DNS Plan (Greenfield from Scratch)
+
+Three-node hypervisor cluster separating **public management/guest traffic (`ens192`)** from **private cluster/storage/migration traffic (`ens224`)**.
+
+| Node | Hostname (FQDN) | Panel Alias | `ens192` Public (`VMXNET3`) | `ens224` Private (`VMXNET3`, No GW) | Disks (`PVSCSI`) |
+| --- | --- | --- | --- | --- | --- |
+| **Node 1** | `node1.example.com` | `sparkve.example.com` | `203.0.113.10/28` | `10.200.0.101/28` | `sda` 256G OS (UEFI) · `sdb` 512G ZFS · `sdc` 512G raw (Ceph) |
+| **Node 2** | `node2.example.com` | — | `203.0.113.11/28` | `10.200.0.102/28` | `sda` 256G OS (UEFI) · `sdb` 512G ZFS · `sdc` 512G raw (Ceph) |
+| **Node 3** | `node3.example.com` | — | `203.0.113.12/28` | `10.200.0.103/28` | `sda` 256G OS (UEFI) · `sdb` 512G ZFS · `sdc` 512G raw (Ceph) |
+
+> **Subnet Pitfall (`/29` vs `/28`):** Do **not** use `/29` (`10.200.0.96/29`) if Node 3 uses `.103`, because `.103` is the **broadcast address** of `/29`. Use `/28` (`10.200.0.96/28`, usable `.97`–`.110`, broadcast `.111`).
+
+### Public DNS Records (DNS-Only / No Proxy)
+
+| Type | Name | Target | Purpose |
+| --- | --- | --- | --- |
+| `A` | `sparkve` | `203.0.113.10` | Primary Web UI / TLS endpoint (Node 1 or future VIP) |
+| `A` | `node1` | `203.0.113.10` | Node 1 management FQDN |
+| `A` | `node2` | `203.0.113.11` | Node 2 management FQDN |
+| `A` | `node3` | `203.0.113.12` | Node 3 management FQDN |
+
+> Do **not** publish `*.internal` records to public DNS; resolve `node1.internal`–`node3.internal` strictly via `/etc/hosts` for Corosync, Ceph, `etcd`, PostgreSQL, and live migration.
+
+---
+
+## 2. VMware vSphere Master Prerequisites (Powered Off, Before Cloning)
+
+1. **Firmware:** **UEFI** mode. Disable **Secure Boot** before loading DKMS OpenZFS modules, **or** prepare MOK enrollment (`mokutil` + `sbsigntool`) so signed OpenZFS `2.4.5` modules load cleanly.
+2. **CPU:** Enable **Expose hardware assisted virtualization to the guest OS** (`vhv.enable = TRUE` under `Edit Settings → Virtual Hardware → CPU`) so `/dev/kvm` is exposed.
+3. **Optional Virtual TPM 2.0:** Attach a vTPM device in vSphere if you want `/dev/tpmrm0` reported as available (`IPMI BMC /dev/ipmi0` and `IOMMU` remain bare-metal/passthrough features).
+4. **NICs (`VMXNET3` ×2):**
+   - `vNIC 1` (`ens192`): Attach to a trunk Port Group (`VDS` VLAN trunk range or `VSS` `VLAN ID: 4095`). Override Security Policy (`MAC address changes`, `Forged transmits`, `Promiscuous mode`) to **`Accept`** *(or enable `MAC Learning` on VDS)*.
+   - `vNIC 2` (`ens224`): Attach to an **isolated private Port Group** shared solely by the 3 nodes (no gateway, no internet exposure).
+5. **Storage (`PVSCSI`, `256 / 512 / 512`):**
+   - `sda` (`256 GB`): Debian `13` UEFI OS (`/boot/efi` FAT32 `512M–1G`, `/boot`, `swap`, `/` ext4; see `deploy/zfs/zz-sync-esp` if using ZFS root).
+   - `sdb` (`512 GB`): OpenZFS pool `sparkve-zfs`.
+   - `sdc` (`512 GB`): Empty unformatted raw disk reserved for Ceph BlueStore OSD.
+6. **Snapshot:** Take a clean vSphere snapshot (`master-baseline-uefi`) once Section 4 is complete, before cloning Nodes 2 and 3.
+
+---
+
+## 3. Master Host OS, APT, Custom Kernel & Packages (Debian 13 Trixie UEFI)
+
+### 3.1 APT Repositories
+
+Configure `/etc/apt/sources.list` with `main contrib non-free non-free-firmware` plus `trixie-backports`:
+
+```text
+deb http://deb.debian.org/debian trixie main contrib non-free non-free-firmware
+deb http://deb.debian.org/debian-security trixie-security main contrib non-free non-free-firmware
+deb http://deb.debian.org/debian trixie-updates main contrib non-free non-free-firmware
+deb http://deb.debian.org/debian trixie-backports main contrib non-free non-free-firmware
+```
+
+```bash
+sudo apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get full-upgrade -y
+```
+
+### 3.2 Install Custom Kernel `7.3.11-sparkve-alsyundawy` & OpenZFS `2.4.5`
+
+Download and verify the matching Debian `13` (`trixie`) kernel and OpenZFS packages from [`v0.14.3-iso.1`](https://github.com/alsyundawy/SparkVE-HyperVisor/releases/tag/v0.14.3-iso.1) (keep stock Debian kernel or `7.3.11-zabbly+` as the GRUB fallback entry):
+
+- `linux-image-7.3.11-sparkve-alsyundawy_7.3.11-trixie1_amd64.deb`
+- `linux-headers-7.3.11-sparkve-alsyundawy_7.3.11-trixie1_amd64.deb`
+- `sparkve-openzfs-modules-7.3.11-sparkve-alsyundawy_2.4.5-trixie1_amd64.deb`
+
+Built-in assertions guarantee `VMWARE_PVSCSI`, `VMXNET3`, `KVM_INTEL`/`KVM_AMD`, `NF_TABLES`, `SECURITY_APPARMOR`, `SECURITYFS`, `SECURITY_YAMA`, `SECCOMP_FILTER`, `CFS_BANDWIDTH`, and `BRIDGE_VLAN_FILTERING` are enabled.
+
+### 3.3 Install Hypervisor, Storage, Cluster & Security Packages
+
+> Install `ifupdown2` **only when you have active vSphere console access** (swapping `ifupdown` → `ifupdown2` can briefly drop remote SSH).
+
+```bash
+sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+  ovmf swtpm swtpm-tools bridge-utils vlan lvm2 open-iscsi multipath-tools \
+  ceph-common corosync corosync-qdevice cloud-image-utils jq nftables nfs-common \
+  wireguard-tools smartmontools nvme-cli pciutils usbutils ethtool dnsutils \
+  lm-sensors socat tmux htop zstd lz4 ipmitool dosfstools parted gdisk \
+  openvswitch-switch frr dnsmasq nginx certbot python3-certbot-nginx \
+  postgresql-17 apparmor mokutil sbsigntool ca-certificates python3 \
+  curl git rsync unzip tar chrony
+
+# Upgrade QEMU, libvirt, and OpenZFS tooling (matching kernel headers) from trixie-backports
+sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -t trixie-backports --no-install-recommends \
+  qemu-system-x86 qemu-utils libvirt-daemon-system libvirt-clients \
+  zfsutils-linux zfs-dkms zfs-zed
+
+# Keep unconfigured cluster/SDN daemons disabled before cloning
+sudo systemctl disable --now corosync frr openvswitch-switch
+sudo systemctl enable --now libvirtd zfs-zed chrony
+sudo usermod -aG kvm,libvirt <LAB_USER>
+```
+
+Optional orchestration/migration CLIs (detected automatically via `sparkved` `PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin`):
+
+- `docker` (`/usr/bin/docker`), `podman` (`/usr/bin/podman`), `vagrant` (`/usr/bin/vagrant`), `kubectl` (`/usr/bin/kubectl`), `govc` (`/usr/local/bin/govc`), and `virt-v2v` (`/usr/bin/virt-v2v`).
+- **Do not install `k3s`** on cluster nodes running `etcd` to avoid competing consensus stores.
+- External `vma` CLI is absent on Debian `13`; `sparkved` uses its built-in pure-Go decoder (`builtin:internal/vma`).
+
+### 3.4 Control-Plane Toolchain (`/usr/local`, SHA-256 Verified)
+
+- **`etcd` `3.7.5` + `etcdctl`** (`github.com/etcd-io/etcd` `v3.7.5`; keep unstarted until Section 6).
+- Optional on hypervisor hosts (required on build VM only): **Go `1.27.5`**, **Bun `1.5.0`**, **Node.js `v26.15.1` LTS**.
+
+### 3.5 Pre-Clone System Tuning, Hardening & IPv4-Only Baseline
+
+1. **libvirt socket hardening (`/etc/libvirt/libvirtd.conf`):**
+
+   ```ini
+   unix_sock_group = "libvirt"
+   unix_sock_rw_perms = "0660"
+   ```
+
+2. **Sysctl tuning:**
+   - `/etc/sysctl.d/30-ceph-osd.conf`:
+
+     ```ini
+     fs.aio-max-nr = 1048576
+     kernel.pid_max = 4194304
+     ```
+
+   - `/etc/sysctl.d/30-lxc-inotify.conf`:
+
+     ```ini
+     fs.inotify.max_user_instances = 1024
+     ```
+
+   - Apply `deploy/sysctl/99-sparkve.conf` to `/etc/sysctl.d/99-sparkve.conf`.
+
+3. **IPv4-only configuration (persistent across reboot):**
+   - `/etc/sysctl.d/99-disable-ipv6.conf`:
+
+     ```ini
+     net.ipv6.conf.all.disable_ipv6 = 1
+     net.ipv6.conf.default.disable_ipv6 = 1
+     net.ipv6.conf.lo.disable_ipv6 = 1
+     ```
+
+   - `/etc/ssh/sshd_config.d/99-ipv4-only.conf`:
+
+     ```text
+     AddressFamily inet
+     ```
+
+     Verify with `sudo sshd -t`.
+   - `/etc/default/lxc-net`: set `LXC_IPV6_ENABLE="false"` *(prevents `lxc-net.service` startup failure when IPv6 is disabled)*.
+   - `/etc/default/grub`: append `ipv6.disable=1` to `GRUB_CMDLINE_LINUX_DEFAULT`, then run `sudo update-grub`.
+
+Take the vSphere snapshot `master-baseline-uefi`, then clone to Nodes 2 and 3.
+
+---
+
+## 4. Post-Clone Identity Reset (Mandatory on Every Fresh Clone)
+
+Run on **each node** (`node1`, `node2`, `node3`) before starting any cluster service:
+
+```bash
+# 1. Unique FQDN hostname (adjust node1 / node2 / node3)
+sudo hostnamectl set-hostname node2.example.com
+
+# 2. Reset machine-id and dbus symlink
+sudo truncate -s 0 /etc/machine-id
+sudo rm -f /var/lib/dbus/machine-id
+sudo systemd-machine-id-setup
+sudo ln -sf /etc/machine-id /var/lib/dbus/machine-id
+
+# 3. Regenerate SSH host keys
+sudo rm -f /etc/ssh/ssh_host_*
+sudo DEBIAN_FRONTEND=noninteractive dpkg-reconfigure openssh-server
+
+# 4. Regenerate systemd-creds + libvirt 12.9 secrets encryption key
+# Fixes libvirtd failure: status=243/CREDENTIALS ("Failed to determine local credential key")
+sudo systemd-creds setup
+sudo rm -f /var/lib/libvirt/secrets/secrets-encryption-key
+sudo systemctl reset-failed virt-secret-init-encryption.service libvirtd.service libvirtd.socket libvirtd-ro.socket libvirtd-admin.socket
+sudo systemctl start virt-secret-init-encryption.service
+sudo systemctl restart libvirtd.socket libvirtd-ro.socket libvirtd-admin.socket libvirtd.service
+```
+
+> Only remove `secrets-encryption-key` on fresh greenfield clones containing zero libvirt secrets.
+
+---
+
+## 5. Networking, `/etc/hosts` & Storage Disk Initialization
+
+### 5.1 `/etc/hosts` (No `127.0.1.1`, No Duplicate Lines)
+
+```text
+127.0.0.1     localhost
+
+# Public Web / TLS / Management
+203.0.113.10  sparkve.example.com node1.example.com node1
+203.0.113.11  node2.example.com node2
+203.0.113.12  node3.example.com node3
+
+# Private Internal (Corosync / Ceph / etcd / PostgreSQL / Live Migration)
+10.200.0.101  node1.internal node1-priv
+10.200.0.102  node2.internal node2-priv
+10.200.0.103  node3.internal node3-priv
+```
+
+### 5.2 Interfaces (Single Default Gateway on `ens192` Only)
+
+`/etc/network/interfaces`:
+
+```text
+source /etc/network/interfaces.d/*
+
+auto lo
+iface lo inet loopback
+
+allow-hotplug ens192
+iface ens192 inet static
+    address 203.0.113.<10|11|12>/28
+    gateway 203.0.113.1
+    dns-nameservers 1.1.1.1 8.8.8.8
+```
+
+`/etc/network/interfaces.d/ens224`:
+
+```text
+# Secondary private interface — IPv4 only, NO gateway
+auto ens224
+iface ens224 inet static
+    address 10.200.0.<101|102|103>/28
+```
+
+### 5.3 Data Disks (`2× 512 GB`)
+
+Verify device names with `lsblk` **before** running `wipefs` (never touch `sda`).
+
+```bash
+# sdb (512G): OpenZFS pool for VM disks, ISOs, and backups
+sudo wipefs -a /dev/sdb
+sudo zpool create -f -o ashift=12 -O compression=lz4 -O atime=off \
+  -O xattr=sa -O acltype=posixacl sparkve-zfs /dev/sdb
+sudo zfs create -p sparkve-zfs/vms
+sudo zfs create -p sparkve-zfs/isos
+sudo zfs create -p sparkve-zfs/backups
+
+# sdc (512G): Leave completely RAW & unformatted for Ceph BlueStore OSD
+sudo wipefs -a /dev/sdc
+```
+
+Reboot all 3 nodes (`sudo systemctl reboot`) and verify:
+
+```bash
+hostname -f
+uname -r                                               # 7.3.11-sparkve-alsyundawy
+cat /sys/kernel/security/lsm                           # lockdown,capability,yama,apparmor
+cat /etc/machine-id                                    # unique per node
+ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub       # unique per node
+ip -6 addr | wc -l                                     # 0
+ping -c 1 10.200.0.101 && ping -c 1 10.200.0.102 && ping -c 1 10.200.0.103
+test -c /dev/kvm && echo KVM_OK
+zpool list -o name,size,health                         # sparkve-zfs ONLINE
+lsblk -dn -o NAME,SIZE,FSTYPE /dev/sdc                 # FSTYPE empty (raw)
+systemctl is-active libvirtd zfs-zed chrony ssh        # all active
+```
+
+---
+
+## 6. Cluster Services & SparkVE `v0.14.3` Deployment
+
+### 6.1 Corosync `3.1.9`, `etcd` `3.7.5`, Ceph `18.2.7` & PostgreSQL `17.12`
+
+- **Corosync (`knet`, `aes256`/`sha256`, `secauth: on`):** bind `ring0_addr` strictly to `10.200.0.101`–`103` (`quorum: 2/3`).
+- **`etcd` `3.7.5`:** create `/etc/systemd/system/etcd.service` (hardened `User=etcd`, `ProtectSystem=strict`, `NoNewPrivileges=true`), listening on `10.200.0.<101|102|103>:2380` (peer) and `10.200.0.<101|102|103>:2379,127.0.0.1:2379` (client).
+- **Ceph `18.2.7` (Reef, Debian `13`):** bind `public_network` & `cluster_network` to `10.200.0.96/28`, set `ms_bind_ipv6 = false`, `ms_bind_ipv4 = true`, `osd_pool_default_size = 3`, `osd_pool_default_min_size = 2`, bootstrap `3 MON / 3 OSD` using raw `sdc` (`512 GB`).
+  - *Note:* Upstream `debian-squid/trixie` (`19.2`) and `debian-tentacle/trixie` (`20.2`) return HTTP `404`; direct jump Reef `18.2` → Umbrella `21.2` is unsupported by Ceph. Keep Reef `18.2.7` until staged `cephadm` migration (`18.2.7 → 20.2.6 → 21.2.2`).
+- **PostgreSQL `17.12` (Primary `node1`):**
+  - `listen_addresses = '127.0.0.1,10.200.0.101'` in `/etc/postgresql/17/main/postgresql.conf`.
+  - `/etc/postgresql/17/main/pg_hba.conf`: `host sparkve sparkve 10.200.0.96/28 scram-sha-256`.
+  - For HA PostgreSQL + VIP failover, see `deploy/patroni/patroni.yml.tmpl` and `deploy/keepalived/keepalived.conf.tmpl`.
+
+### 6.2 Install `sparkved`, `sparkved-helper` & `sparkve-cli` (`v0.14.3`)
+
+Use verified release artifacts from [`v0.14.3`](https://github.com/alsyundawy/SparkVE-HyperVisor/releases/tag/v0.14.3) (`sha256sum -c SHA256SUMS.txt` + `cosign verify-blob`), then install via `deploy/installer/install-sparkve-debian13.sh` (or `deploy/ansible/playbook.yml`):
+
+```bash
+sudo ./deploy/installer/install-sparkve-debian13.sh --dry-run
+sudo ./deploy/installer/install-sparkve-debian13.sh \
+  --sparkved /path/to/sparkved-linux-amd64 \
+  --helper /path/to/sparkved-helper-linux-amd64 \
+  --cli /path/to/sparkve-cli-linux-amd64
+```
+
+### 6.3 Canonical Environment Files & AppArmor `enforce`
+
+Use `/etc/sparkve/sparkved.env` directly (`0600 root:root`; do **not** create legacy `sparkved.env -> sparkve.env` symlinks). Generate all secrets locally with CSPRNG:
+
+- **Primary (`node1`):**
+
+  ```ini
+  SPARKVE_LISTEN_ADDR=127.0.0.1:8080
+  SPARKVE_STATE_DIR=/var/lib/sparkve
+  SPARKVE_TLS_ENABLED=true
+  SPARKVE_CORS_ORIGIN=https://sparkve.example.com
+  SPARKVE_ADMIN_PASSWORD=<CSPRNG_GENERATED_ON_HOST>
+  SPARKVE_STATE_HMAC_KEY=<CSPRNG_64_HEX_ON_HOST>
+  SPARKVE_DATABASE_URL=postgres://sparkve:<DB_PASSWORD>@127.0.0.1:5432/sparkve?sslmode=disable
+  SPARKVE_CLUSTER_PEERS=http://10.200.0.102:8080,http://10.200.0.103:8080
+  SPARKVE_CLUSTER_TOKEN=<CSPRNG_64_HEX_SHARED>
+  SPARKVE_ETCD_ENDPOINTS=http://10.200.0.101:2379,http://10.200.0.102:2379,http://10.200.0.103:2379
+  SPARKVE_CAPTCHA_REQUIRED=1
+  SPARKVE_PTY_ENABLED=1
+  ```
+
+- **Workers (`node2`, `node3`):** bind `SPARKVE_LISTEN_ADDR=10.200.0.<102|103>:8080`, keep the shared `SPARKVE_CLUSTER_TOKEN`, `SPARKVE_STATE_DIR`, `SPARKVE_STATE_HMAC_KEY`, and **omit** `SPARKVE_DATABASE_URL` (Primary–Worker pattern).
+- **Helper opt-in (`/etc/sparkve/sparkved-helper.env`, `0600 root:root`):**
+
+  ```ini
+  SPARKVE_HELPER_ENABLE_APPLY=1
+  ```
+
+- **AppArmor `enforce` (both profiles):**
+
+  ```bash
+  sudo install -m 0644 deploy/apparmor/usr.local.bin.sparkved /etc/apparmor.d/usr.local.bin.sparkved
+  sudo install -m 0644 deploy/apparmor/usr.local.bin.sparkved-helper /etc/apparmor.d/usr.local.bin.sparkved-helper
+  sudo rm -f /etc/apparmor.d/force-complain/usr.local.bin.sparkve*
+  sudo apparmor_parser -r -W /etc/apparmor.d/usr.local.bin.sparkved /etc/apparmor.d/usr.local.bin.sparkved-helper
+  ```
+
+  Verify `0` denials in `journalctl -k | grep -i apparmor`.
+
+- **Nginx IPv4-Only Reverse Proxy:** copy `deploy/nginx/sparkve.conf` (`client_max_body_size 512m;` on `/api/images/upload`), comment out `listen [::]:80;` and `listen [::]:443 ssl;` on IPv4-only hosts, remove `/etc/nginx/sites-enabled/default`, run `nginx -t`, and issue TLS via `certbot --nginx -d sparkve.example.com --redirect`.
+
+### 6.4 Developer / CI Build Offload (`100% Zero-Local-Build` on macOS)
+
+Store build VM credentials exclusively in gitignored `.env.vm` (`chmod 600`):
+
+```bash
+VM_HOST='<BUILD_VM_HOST>'
+VM_SSH_PORT='<SSH_PORT>'
+VM_SSH_USER='<LAB_USER>'
+VM_WORKSPACE_DIR='/home/<LAB_USER>/workspaces/SparkVE-HyperVisor'
+```
+
+Run linters, tests, and builds strictly on the build VM:
+
+```bash
+/usr/local/bin/bash ~/.gemini/config/scripts/vm-exec.sh lint --all
+/usr/local/bin/bash ~/.gemini/config/scripts/vm-exec.sh run -- \
+  'bun install --frozen-lockfile && bun audit && npm test && npm run build'
+/usr/local/bin/bash ~/.gemini/config/scripts/vm-exec.sh run -- \
+  'cd backend-go && gofmt -l . && go vet ./... && go test -race -count=1 ./... && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o sparkved ./cmd/sparkved'
+```

@@ -1,0 +1,32 @@
+// SparkVE-HyperVisor — unattended-upgrades Hypervisor Stack Blacklist
+// Target path: /etc/apt/apt.conf.d/50unattended-upgrades-sparkve (mode 0644 root:root)
+// Compliance: Blueprint v5.1 G.4 #5 (prevent uncontrolled skew/reboots) & G.6 #10 (cold VM restart after QEMU update).
+//
+// Upgrades to kernel, QEMU, libvirt, OpenZFS, Corosync, etcd, Patroni, Ceph, PostgreSQL,
+// and sparkve-hypervisor MUST follow controlled rolling maintenance windows (node3 -> node2 -> node1).
+// Remember: after any QEMU update, perform a cold stop/start of all running VMs (G.6 #10).
+
+Unattended-Upgrade::Automatic-Reboot "false";
+Unattended-Upgrade::Automatic-Reboot-WithUsers "false";
+Unattended-Upgrade::Remove-Unused-Kernel-Packages "false";
+Unattended-Upgrade::Remove-New-Unused-Dependencies "false";
+
+Unattended-Upgrade::Package-Blacklist {
+    "^linux-";
+    "^qemu-";
+    "^libvirt-";
+    "^openzfs";
+    "^zfs-";
+    "^zfsutils-";
+    "^libzfs";
+    "^corosync";
+    "^etcd";
+    "^patroni";
+    "^ceph-";
+    "^keepalived";
+    "^postgresql-";
+    "^openvswitch-";
+    "^frr";
+    "^ifupdown2";
+    "^sparkve-hypervisor";
+};

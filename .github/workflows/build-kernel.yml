@@ -1,0 +1,611 @@
+name: Build SparkVE Custom Kernel (7.3.x LTS)
+
+# Builds the GPL-2.0 custom kernel (`-sparkve-alsyundawy`) plus native OpenZFS
+# kernel module `.deb` & tarball for Debian 13 (trixie) and Debian 14 (forky).
+# Supports both manual dispatch and reusable workflow_call from build-iso.yml.
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 'Debian release target'
+        required: false
+        type: choice
+        options:
+          - trixie
+          - forky
+          - both
+        default: both
+      kernel_version:
+        description: 'Linux 7.3.x LTS version (auto = latest 7.3.x from kernel.org)'
+        required: false
+        type: string
+        default: 'auto'
+      openzfs_version:
+        description: 'OpenZFS release version (auto = latest stable semver on GitHub)'
+        required: false
+        type: string
+        default: 'auto'
+      include_openzfs:
+        description: 'Build native OpenZFS kernel modules (zfs.ko / spl.ko) for ABI match'
+        required: false
+        type: boolean
+        default: true
+      include_dkms:
+        description: 'Build latest Realtek r8125/r8126 out-of-tree modules against headers'
+        required: false
+        type: boolean
+        default: false
+      sign_mok:
+        description: 'Sign kernel image with MOK secrets (MOK_SIGNING_KEY / MOK_SIGNING_CERT)'
+        required: false
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      target:
+        description: 'Debian release target (trixie, forky, or both)'
+        required: false
+        type: string
+        default: 'both'
+      kernel_version:
+        description: 'Linux 7.3.x LTS version or auto'
+        required: false
+        type: string
+        default: 'auto'
+      openzfs_version:
+        description: 'OpenZFS release version or auto'
+        required: false
+        type: string
+        default: 'auto'
+      include_openzfs:
+        description: 'Build native OpenZFS kernel modules'
+        required: false
+        type: boolean
+        default: true
+      include_dkms:
+        description: 'Build latest Realtek r8125/r8126 modules'
+        required: false
+        type: boolean
+        default: false
+      sign_mok:
+        description: 'Sign kernel image with MOK secrets'
+        required: false
+        type: boolean
+        default: false
+    secrets:
+      MOK_SIGNING_KEY:
+        required: false
+      MOK_SIGNING_CERT:
+        required: false
+
+permissions: {}
+
+concurrency:
+  group: sparkve-build-kernel-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-kernel:
+    name: Kernel 7.3.x LTS alsyundawy (${{ matrix.suite }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: ${{ inputs.target == 'both' && fromJSON('["trixie","forky"]') || fromJSON(format('["{0}"]', inputs.target)) }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Reclaim runner disk space and enforce >= 40 GiB guard
+        run: |
+          set -euo pipefail
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          sudo apt-get clean
+          df -h /
+          avail_kb="$(df -Pk / | awk 'NR==2 {print $4}')"
+          avail_gib="$((avail_kb / 1024 / 1024))"
+          echo "Available root disk space: ${avail_gib} GiB"
+          if [ "${avail_gib}" -lt 40 ]; then
+            echo "::error::Insufficient free disk space (${avail_gib} GiB < 40 GiB required for kernel build)."
+            exit 1
+          fi
+
+      - name: Resolve latest kernel 7.3.x LTS, OpenZFS, and validate patches
+        id: resolve
+        env:
+          REQ_KERNEL: ${{ inputs.kernel_version }}
+          REQ_ZFS: ${{ inputs.openzfs_version }}
+          SUITE: ${{ matrix.suite }}
+        run: |
+          set -euo pipefail
+          case "${SUITE}" in
+            trixie|forky) ;;
+            *)
+              echo "::error::Invalid Debian suite: ${SUITE}"
+              exit 1
+              ;;
+          esac
+
+          kver="${REQ_KERNEL:-auto}"
+          if [ "${kver}" = "auto" ]; then
+            kver="$(curl -fsSL https://www.kernel.org/releases.json \
+              | jq -r '.releases[] | select(.version | test("^7\\.3\\.[0-9]+$")) | .version' \
+              | sort -V | tail -n1)"
+            if [ -z "${kver}" ]; then
+              echo "::error::Failed to resolve latest Linux 7.3.x LTS from kernel.org/releases.json"
+              exit 1
+            fi
+          fi
+          if ! [[ "${kver}" =~ ^7\.3\.[0-9]+$ ]]; then
+            echo "::error::kernel_version must match ^7\\.3\\.[0-9]+\$ (got: ${kver})"
+            exit 1
+          fi
+
+          zver="${REQ_ZFS:-auto}"
+          if [ "${zver}" = "auto" ]; then
+            zver="$(curl -fsSL "https://api.github.com/repos/openzfs/zfs/releases?per_page=30" \
+              | jq -r '.[] | select(.prerelease == false and (.tag_name | test("^zfs-[0-9]+\\.[0-9]+\\.[0-9]+$"))) | .tag_name | sub("^zfs-"; "")' \
+              | sort -V | tail -n1)"
+            if [ -z "${zver}" ]; then
+              echo "::error::Failed to resolve latest OpenZFS semver from GitHub API"
+              exit 1
+            fi
+          fi
+          if ! [[ "${zver}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::openzfs_version must match semver X.Y.Z (got: ${zver})"
+            exit 1
+          fi
+
+          if [ -d deploy/kernel/patches ]; then
+            shopt -s nullglob
+            for patch in deploy/kernel/patches/*.patch; do
+              name="$(basename "${patch}")"
+              case "${name}" in
+                *Revert-UBUNTU-SAUCE*)
+                  echo "::error::Refusing Ubuntu-specific revert patch in clean kernel.org series: ${name}"
+                  exit 1
+                  ;;
+              esac
+              if ! grep -q '^Signed-off-by: ' "${patch}"; then
+                echo "::error::GPL-2.0 patch missing required Signed-off-by trailer: ${name}"
+                exit 1
+              fi
+            done
+          fi
+
+          echo "Resolved suite=${SUITE} kernel=${kver} openzfs=${zver} localversion=-sparkve-alsyundawy"
+          {
+            echo "kernel_version=${kver}"
+            echo "openzfs_version=${zver}"
+          } >> "${GITHUB_OUTPUT}"
+
+      - name: Build custom kernel & OpenZFS .deb packages inside Debian ${{ matrix.suite }} container
+        env:
+          SUITE: ${{ matrix.suite }}
+          KERNEL_VERSION: ${{ steps.resolve.outputs.kernel_version }}
+          OPENZFS_VERSION: ${{ steps.resolve.outputs.openzfs_version }}
+          INCLUDE_OPENZFS: ${{ inputs.include_openzfs }}
+          INCLUDE_DKMS: ${{ inputs.include_dkms }}
+          SIGN_MOK: ${{ inputs.sign_mok }}
+          MOK_SIGNING_KEY: ${{ secrets.MOK_SIGNING_KEY }}
+          MOK_SIGNING_CERT: ${{ secrets.MOK_SIGNING_CERT }}
+        run: |
+          set -euo pipefail
+          mkdir -p out-kernel/work out-kernel/debs
+
+          if [ "${SIGN_MOK}" = "true" ] && { [ -z "${MOK_SIGNING_KEY}" ] || [ -z "${MOK_SIGNING_CERT}" ]; }; then
+            echo "::error::sign_mok=true requires MOK_SIGNING_KEY and MOK_SIGNING_CERT repository secrets."
+            exit 1
+          fi
+
+          MOK_DIR=""
+          cleanup() {
+            if [ -n "${MOK_DIR}" ] && [ -d "${MOK_DIR}" ]; then
+              rm -rf "${MOK_DIR}"
+            fi
+          }
+          trap cleanup EXIT
+
+          docker_mok_args=()
+          if [ "${SIGN_MOK}" = "true" ]; then
+            MOK_DIR="$(mktemp -d)"
+            chmod 0700 "${MOK_DIR}"
+            (
+              umask 077
+              printf '%s\n' "${MOK_SIGNING_KEY}" > "${MOK_DIR}/mok.key"
+              printf '%s\n' "${MOK_SIGNING_CERT}" > "${MOK_DIR}/mok.crt"
+            )
+            docker_mok_args=(-v "${MOK_DIR}:/mok:ro")
+          fi
+
+          docker run --rm \
+            -e SUITE="${SUITE}" \
+            -e KERNEL_VERSION="${KERNEL_VERSION}" \
+            -e OPENZFS_VERSION="${OPENZFS_VERSION}" \
+            -e INCLUDE_OPENZFS="${INCLUDE_OPENZFS}" \
+            -e INCLUDE_DKMS="${INCLUDE_DKMS}" \
+            -e SIGN_MOK="${SIGN_MOK}" \
+            -v "${GITHUB_WORKSPACE}:/repo:ro" \
+            -v "${GITHUB_WORKSPACE}/out-kernel:/out" \
+            "${docker_mok_args[@]}" \
+            "debian:${SUITE}" \
+            bash -euo pipefail -c '
+              export DEBIAN_FRONTEND=noninteractive
+              LOCALVER="-sparkve-alsyundawy"
+              KREL="${KERNEL_VERSION}${LOCALVER}"
+              PKGVER="${KERNEL_VERSION}-${SUITE}1"
+
+              # First step: configure suite APT sources (main contrib non-free non-free-firmware) and full-upgrade.
+              # Keep trixie and forky isolated per container so apt full-upgrade never cross-upgrades suites.
+              rm -f /etc/apt/sources.list.d/debian.sources
+              printf "%s\n" \
+                "deb http://deb.debian.org/debian ${SUITE} main contrib non-free non-free-firmware" \
+                "deb http://deb.debian.org/debian-security ${SUITE}-security main contrib non-free non-free-firmware" \
+                "deb http://deb.debian.org/debian ${SUITE}-updates main contrib non-free non-free-firmware" \
+                "deb http://deb.debian.org/debian/ ${SUITE}-backports main contrib non-free non-free-firmware" \
+                > /etc/apt/sources.list
+              apt-get update
+              apt-get full-upgrade -y
+              apt-get --purge autoremove -y
+
+              apt-get install -y --no-install-recommends \
+                autoconf automake bc bison build-essential ca-certificates cpio curl \
+                debhelper dpkg-dev dwarves dirmngr fakeroot file flex gawk git gnupg jq \
+                kmod libdw-dev libelf-dev libssl-dev libtool libblkid-dev libffi-dev \
+                libtirpc-dev libudev-dev lsb-release zlib1g-dev uuid-dev make patch \
+                python3 rsync sbsigntool xz-utils zstd
+
+              cd /out/work
+              TARBALL="linux-${KERNEL_VERSION}.tar.xz"
+              curl -fsSLO "https://cdn.kernel.org/pub/linux/kernel/v7.x/${TARBALL}"
+              curl -fsSLO "https://cdn.kernel.org/pub/linux/kernel/v7.x/sha256sums.asc"
+              expected_sha="$(grep -F "  ${TARBALL}" sha256sums.asc | cut -d" " -f1 | head -n1)"
+              if [ -z "${expected_sha}" ]; then
+                echo "Missing SHA-256 entry for ${TARBALL} in sha256sums.asc" >&2
+                exit 1
+              fi
+              echo "${expected_sha}  ${TARBALL}" | sha256sum -c -
+
+              GNUPGHOME="$(mktemp -d)"
+              export GNUPGHOME
+              cleanup_gpg() {
+                rm -rf "${GNUPGHOME}"
+              }
+              trap cleanup_gpg EXIT
+              gpg --batch --locate-keys torvalds@kernel.org gregkh@kernel.org autosigner@kernel.org || true
+              gpg --batch --verify sha256sums.asc
+
+              tar -xf "${TARBALL}"
+              cd "linux-${KERNEL_VERSION}"
+
+              shopt -s nullglob
+              for patch in /repo/deploy/kernel/patches/*.patch; do
+                echo "Applying GPL-2.0 patch: $(basename "${patch}")"
+                git apply --check "${patch}"
+                git apply "${patch}"
+              done
+
+              # Baseline SparkVE Kconfig tuning + alsyundawy localversion + enterprise NIC/storage drivers.
+              make defconfig
+              ./scripts/config --set-str CONFIG_LOCALVERSION "${LOCALVER}"
+              ./scripts/config --disable CONFIG_LOCALVERSION_AUTO
+              ./scripts/config --enable CONFIG_TRANSPARENT_HUGEPAGE_MADVISE
+              ./scripts/config --disable CONFIG_TRANSPARENT_HUGEPAGE_ALWAYS
+              ./scripts/config --enable CONFIG_CPU_FREQ_DEFAULT_GOV_PERFORMANCE
+              ./scripts/config --enable CONFIG_ZSTD_COMPRESS
+              ./scripts/config --enable CONFIG_SQUASHFS_DECOMP_MULTI_PERCPU
+              ./scripts/config --enable CONFIG_KVM
+              ./scripts/config --module CONFIG_KVM_INTEL
+              ./scripts/config --module CONFIG_KVM_AMD
+              ./scripts/config --module CONFIG_VHOST_NET
+              ./scripts/config --module CONFIG_CEPH_FS
+              ./scripts/config --module CONFIG_BLK_DEV_RBD
+              ./scripts/config --module CONFIG_BLK_DEV_NBD
+              ./scripts/config --module CONFIG_BLK_DEV_UBLK
+              ./scripts/config --module CONFIG_BLK_DEV_NVME
+              ./scripts/config --module CONFIG_SCSI_MPT3SAS
+              ./scripts/config --module CONFIG_MEGARAID_SAS
+              ./scripts/config --module CONFIG_SCSI_HPSA
+              ./scripts/config --module CONFIG_VFIO
+              ./scripts/config --module CONFIG_VFIO_PCI
+              ./scripts/config --module CONFIG_VFIO_IOMMU_TYPE1
+              ./scripts/config --enable CONFIG_HYPERV
+              ./scripts/config --enable CONFIG_BRIDGE
+              ./scripts/config --enable CONFIG_BRIDGE_NETFILTER
+              ./scripts/config --module CONFIG_OPENVSWITCH
+              ./scripts/config --module CONFIG_NF_TABLES
+              ./scripts/config --module CONFIG_ICE
+              ./scripts/config --module CONFIG_I40E
+              ./scripts/config --module CONFIG_IGC
+              ./scripts/config --module CONFIG_IGB
+              ./scripts/config --module CONFIG_IXGBE
+              ./scripts/config --module CONFIG_E1000E
+              ./scripts/config --module CONFIG_MLX5_CORE
+              ./scripts/config --module CONFIG_BNXT
+              ./scripts/config --module CONFIG_BNX2X
+              ./scripts/config --module CONFIG_TG3
+              ./scripts/config --module CONFIG_AQTION
+              ./scripts/config --module CONFIG_SFC
+              ./scripts/config --module CONFIG_R8169
+              ./scripts/config --module CONFIG_VIRTIO_NET
+              ./scripts/config --module CONFIG_VMXNET3
+              ./scripts/config --module CONFIG_VMWARE_PVSCSI
+              ./scripts/config --module CONFIG_VMWARE_BALLOON
+              ./scripts/config --module CONFIG_VMWARE_VMCI
+              ./scripts/config --module CONFIG_ISCSI_TCP
+              ./scripts/config --module CONFIG_DM_THIN_PROVISIONING
+              ./scripts/config --module CONFIG_DM_SNAPSHOT
+              ./scripts/config --module CONFIG_OVERLAY_FS
+              ./scripts/config --module CONFIG_BTRFS_FS
+              ./scripts/config --module CONFIG_XFS_FS
+              ./scripts/config --module CONFIG_FUSE_FS
+              ./scripts/config --module CONFIG_CIFS
+              ./scripts/config --module CONFIG_VSOCKETS
+              ./scripts/config --module CONFIG_VHOST_VSOCK
+              ./scripts/config --enable CONFIG_TUN
+              ./scripts/config --module CONFIG_WIREGUARD
+              ./scripts/config --module CONFIG_VXLAN
+              ./scripts/config --module CONFIG_GENEVE
+              ./scripts/config --module CONFIG_MACVLAN
+              ./scripts/config --module CONFIG_IPVLAN
+              ./scripts/config --module CONFIG_VETH
+              ./scripts/config --module CONFIG_BONDING
+              ./scripts/config --module CONFIG_VLAN_8021Q
+              ./scripts/config --module CONFIG_DUMMY
+              ./scripts/config --module CONFIG_VRF
+              ./scripts/config --enable CONFIG_NF_TABLES_INET
+              ./scripts/config --module CONFIG_NF_TABLES_BRIDGE
+              ./scripts/config --enable CONFIG_NF_TABLES_IPV4
+              ./scripts/config --enable CONFIG_NF_TABLES_IPV6
+              ./scripts/config --module CONFIG_NFT_CT
+              ./scripts/config --module CONFIG_NFT_NAT
+              ./scripts/config --module CONFIG_NFT_MASQ
+              ./scripts/config --module CONFIG_NFT_LIMIT
+              ./scripts/config --module CONFIG_NFT_LOG
+              ./scripts/config --module CONFIG_NFT_COUNTER
+              ./scripts/config --module CONFIG_NFT_COMPAT
+              ./scripts/config --module CONFIG_NFT_FIB
+              ./scripts/config --module CONFIG_NFT_FIB_INET
+              ./scripts/config --module CONFIG_IP_VS
+              ./scripts/config --module CONFIG_NETFILTER_XT_MATCH_COMMENT
+              ./scripts/config --module CONFIG_NETFILTER_XT_MATCH_MULTIPORT
+              ./scripts/config --module CONFIG_NETFILTER_XT_TARGET_MASQUERADE
+              ./scripts/config --enable CONFIG_EXT4_FS_POSIX_ACL
+              ./scripts/config --enable CONFIG_EXT4_FS_SECURITY
+              ./scripts/config --enable CONFIG_BPF_SYSCALL
+              ./scripts/config --enable CONFIG_CGROUP_BPF
+              ./scripts/config --enable CONFIG_USER_NS
+              ./scripts/config --enable CONFIG_MEMCG
+              ./scripts/config --enable CONFIG_CGROUP_PIDS
+              ./scripts/config --enable CONFIG_BLK_CGROUP
+              ./scripts/config --enable CONFIG_NET_CLS_BPF
+              ./scripts/config --enable CONFIG_NET_CLS_CGROUP
+              ./scripts/config --module CONFIG_CRYPTO_AES_NI_INTEL
+              ./scripts/config --enable CONFIG_MEMCG_KMEM
+              ./scripts/config --enable CONFIG_CFS_BANDWIDTH
+              ./scripts/config --enable CONFIG_BRIDGE_VLAN_FILTERING
+              ./scripts/config --enable CONFIG_SECCOMP
+              ./scripts/config --enable CONFIG_SECCOMP_FILTER
+              ./scripts/config --enable CONFIG_SECURITY
+              ./scripts/config --enable CONFIG_SECURITYFS
+              ./scripts/config --enable CONFIG_SECURITY_NETWORK
+              ./scripts/config --enable CONFIG_INTEGRITY
+              ./scripts/config --enable CONFIG_SECURITY_YAMA
+              ./scripts/config --enable CONFIG_SECURITY_APPARMOR
+              ./scripts/config --enable CONFIG_DEFAULT_SECURITY_APPARMOR
+              ./scripts/config --set-str CONFIG_LSM "lockdown,yama,integrity,apparmor"
+              ./scripts/config --enable CONFIG_SECURITY_LOCKDOWN_LSM
+              ./scripts/config --enable CONFIG_SECURITY_LOCKDOWN_LSM_EARLY
+              ./scripts/config --enable CONFIG_MODULE_SIG
+              ./scripts/config --enable CONFIG_MODULE_SIG_ALL
+              ./scripts/config --enable CONFIG_MODULE_SIG_SHA512
+              ./scripts/config --enable CONFIG_PAGE_TABLE_ISOLATION
+              ./scripts/config --enable CONFIG_MODULE_ALLOW_BTF_MISMATCH
+              ./scripts/config --enable CONFIG_UNWINDER_ORC
+              ./scripts/config --disable CONFIG_DEBUG_INFO_DWARF_TOOLCHAIN_DEFAULT
+              ./scripts/config --enable CONFIG_DEBUG_INFO_NONE
+              ./scripts/config --disable CONFIG_DEBUG_INFO_BTF
+              ./scripts/config --disable CONFIG_RUST
+              make olddefconfig
+              for req_sym in \
+                CONFIG_VMWARE_PVSCSI CONFIG_VMXNET3 CONFIG_BLK_DEV_DM CONFIG_DM_THIN_PROVISIONING \
+                CONFIG_OVERLAY_FS CONFIG_BTRFS_FS CONFIG_XFS_FS CONFIG_FUSE_FS CONFIG_CIFS \
+                CONFIG_VXLAN CONFIG_GENEVE CONFIG_VETH CONFIG_TUN CONFIG_WIREGUARD \
+                CONFIG_VHOST_VSOCK CONFIG_NF_TABLES_INET CONFIG_NF_TABLES_BRIDGE CONFIG_NFT_CT \
+                CONFIG_NFT_NAT CONFIG_NFT_MASQ CONFIG_NFT_COMPAT CONFIG_USER_NS CONFIG_BPF_SYSCALL \
+                CONFIG_CGROUP_BPF CONFIG_KVM_INTEL CONFIG_KVM_AMD CONFIG_BLK_DEV_RBD CONFIG_OPENVSWITCH \
+                CONFIG_SECURITY_APPARMOR CONFIG_SECURITY_YAMA CONFIG_SECURITYFS CONFIG_SECCOMP_FILTER \
+                CONFIG_CFS_BANDWIDTH CONFIG_BRIDGE_VLAN_FILTERING; do
+                if ! grep -qE "^${req_sym}=(y|m)$" .config; then
+                  echo "CRITICAL: required kernel symbol ${req_sym} is not enabled after olddefconfig" >&2
+                  exit 1
+                fi
+              done
+
+              JOBS="$(nproc)"
+              make -j "${JOBS}" KDEB_PKGVERSION="${PKGVER}" KDEB_CHANGELOG_DIST="${SUITE}" bindeb-pkg
+
+              ACTUAL_KREL="$(make -s kernelrelease)"
+              echo "Built kernel release: ${ACTUAL_KREL}"
+              if [ "${ACTUAL_KREL}" != "${KREL}" ]; then
+                echo "Kernel release mismatch: expected ${KREL}, got ${ACTUAL_KREL}" >&2
+                exit 1
+              fi
+
+              if [ "${SIGN_MOK}" = "true" ]; then
+                sbsign --key /mok/mok.key --cert /mok/mok.crt \
+                  --output "/out/debs/vmlinuz-${KREL}.efi.signed" \
+                  arch/x86/boot/bzImage
+              fi
+
+              shopt -s nullglob
+              built_debs=(/out/work/*.deb)
+              if [ "${#built_debs[@]}" -eq 0 ]; then
+                echo "No kernel .deb packages produced by bindeb-pkg" >&2
+                exit 1
+              fi
+              mv "${built_debs[@]}" /out/debs/
+
+              if [ "${INCLUDE_OPENZFS}" = "true" ]; then
+                cd /out/work
+                ZFS_TAR="zfs-${OPENZFS_VERSION}.tar.gz"
+                ZFS_URL="https://github.com/openzfs/zfs/releases/download/zfs-${OPENZFS_VERSION}/${ZFS_TAR}"
+                curl -fsSLO "${ZFS_URL}"
+                expected_zfs_sha="$(curl -fsSL "https://api.github.com/repos/openzfs/zfs/releases/tags/zfs-${OPENZFS_VERSION}" \
+                  | jq -r --arg name "${ZFS_TAR}" ".assets[]? | select(.name == \$name) | .digest // empty" \
+                  | sed "s/^sha256://" | head -n1 || true)"
+                if [ -z "${expected_zfs_sha}" ]; then
+                  zfs_sha_url="$(curl -fsSL "https://api.github.com/repos/openzfs/zfs/releases/tags/zfs-${OPENZFS_VERSION}" \
+                    | jq -r --arg name "${ZFS_TAR}.sha256" ".assets[]? | select(.name == \$name) | .browser_download_url // empty" \
+                    | head -n1 || true)"
+                  if [ -n "${zfs_sha_url}" ]; then
+                    expected_zfs_sha="$(curl -fsSL "${zfs_sha_url}" | awk "{print \$1; exit}" || true)"
+                  fi
+                fi
+                if [ -n "${expected_zfs_sha}" ]; then
+                  echo "${expected_zfs_sha}  ${ZFS_TAR}" | sha256sum -c -
+                else
+                  echo "WARNING: upstream OpenZFS release zfs-${OPENZFS_VERSION} did not publish a SHA-256 digest for ${ZFS_TAR}; proceeding without digest check." >&2
+                fi
+                tar -xf "${ZFS_TAR}"
+                cd "zfs-${OPENZFS_VERSION}"
+                ./autogen.sh
+                ./configure --with-config=kernel --with-linux="/out/work/linux-${KERNEL_VERSION}"
+                make -j "${JOBS}"
+
+                ZFS_STAGE="/out/debs/openzfs-modules-${KREL}"
+                mkdir -p "${ZFS_STAGE}/usr/local/share/zfs"
+                make DESTDIR="${ZFS_STAGE}" install
+                tar -C "/out/debs" -cJf "/out/debs/sparkve-openzfs-${OPENZFS_VERSION}-k${KREL}-${SUITE}-amd64.tar.xz" "openzfs-modules-${KREL}"
+
+                # Package signed spl.ko / zfs.ko into a proper APT-installable .deb for ISO & host installs.
+                ZFS_DEB_STAGE="/out/work/zfs-deb"
+                mkdir -p "${ZFS_DEB_STAGE}/DEBIAN" "${ZFS_DEB_STAGE}/lib/modules/${KREL}/extra"
+                cp -a "${ZFS_STAGE}/lib/modules/${KREL}/extra/." "${ZFS_DEB_STAGE}/lib/modules/${KREL}/extra/"
+                printf "%s\n" \
+                  "Package: sparkve-openzfs-modules-${KREL}" \
+                  "Version: ${OPENZFS_VERSION}-${SUITE}1" \
+                  "Section: kernel" \
+                  "Priority: optional" \
+                  "Architecture: amd64" \
+                  "Maintainer: SparkVE-HyperVisor Maintainers <noreply@alsyundawy.com>" \
+                  "Depends: linux-image-${KREL}" \
+                  "Provides: zfs-modules" \
+                  "Description: OpenZFS ${OPENZFS_VERSION} kernel modules (spl.ko, zfs.ko) for ${KREL}" \
+                  " Natively compiled and signed against ${KREL} on Debian ${SUITE}." \
+                  > "${ZFS_DEB_STAGE}/DEBIAN/control"
+                printf "%s\n" \
+                  "#!/bin/sh" \
+                  "set -e" \
+                  "if [ \"\${1:-}\" = \"configure\" ] && command -v depmod >/dev/null 2>&1; then" \
+                  "  depmod -a \"${KREL}\" || true" \
+                  "fi" \
+                  "exit 0" \
+                  > "${ZFS_DEB_STAGE}/DEBIAN/postinst"
+                printf "%s\n" \
+                  "#!/bin/sh" \
+                  "set -e" \
+                  "if command -v depmod >/dev/null 2>&1; then" \
+                  "  depmod -a \"${KREL}\" || true" \
+                  "fi" \
+                  "exit 0" \
+                  > "${ZFS_DEB_STAGE}/DEBIAN/postrm"
+                chmod 0755 "${ZFS_DEB_STAGE}/DEBIAN/postinst" "${ZFS_DEB_STAGE}/DEBIAN/postrm"
+                dpkg-deb --root-owner-group --build "${ZFS_DEB_STAGE}" "/out/debs/sparkve-openzfs-modules-${KREL}_${OPENZFS_VERSION}-${SUITE}1_amd64.deb"
+                rm -rf "${ZFS_STAGE}" "${ZFS_DEB_STAGE}"
+              fi
+
+              if [ "${INCLUDE_DKMS}" = "true" ]; then
+                for drv in r8125 r8126; do
+                  repo="awesometic/realtek-${drv}-dkms"
+                  tag="$(curl -fsSL "https://api.github.com/repos/${repo}/releases?per_page=5" \
+                    | jq -r ".[0].tag_name")"
+                  if [ -z "${tag}" ] || [ "${tag}" = "null" ]; then
+                    echo "Failed to resolve latest release for ${repo}" >&2
+                    exit 1
+                  fi
+                  echo "Building out-of-tree ${drv} ${tag} against ${KREL}"
+                  cd /out/work
+                  curl -fsSL "https://github.com/${repo}/archive/refs/tags/${tag}.tar.gz" -o "${drv}-${tag}.tar.gz"
+                  mkdir -p "${drv}-src"
+                  tar -xf "${drv}-${tag}.tar.gz" -C "${drv}-src" --strip-components=1
+                  src_dir="$(find "${drv}-src" -maxdepth 2 -name Makefile -printf "%h\n" | head -n1)"
+                  if [ -z "${src_dir}" ]; then
+                    echo "Makefile not found for ${drv}" >&2
+                    exit 1
+                  fi
+                  make -C "/out/work/linux-${KERNEL_VERSION}" M="/out/work/${src_dir}" -j "${JOBS}" modules
+                  drv_stage="/out/work/${drv}-deb"
+                  mkdir -p "${drv_stage}/DEBIAN" "${drv_stage}/lib/modules/${KREL}/updates/${drv}"
+                  cp "/out/work/${src_dir}/${drv}.ko" "${drv_stage}/lib/modules/${KREL}/updates/${drv}/"
+                  printf "%s\n" \
+                    "Package: sparkve-${drv}-modules-${KREL}" \
+                    "Version: ${tag}-${SUITE}1" \
+                    "Section: kernel" \
+                    "Priority: optional" \
+                    "Architecture: amd64" \
+                    "Maintainer: SparkVE-HyperVisor Maintainers <noreply@alsyundawy.com>" \
+                    "Depends: linux-image-${KREL}" \
+                    "Description: Realtek ${drv} driver built against ${KREL} (${SUITE})" \
+                    > "${drv_stage}/DEBIAN/control"
+                  printf "%s\n" \
+                    "#!/bin/sh" \
+                    "set -e" \
+                    "if [ \"\${1:-}\" = \"configure\" ] && command -v depmod >/dev/null 2>&1; then" \
+                    "  depmod -a \"${KREL}\" || true" \
+                    "fi" \
+                    "exit 0" \
+                    > "${drv_stage}/DEBIAN/postinst"
+                  chmod 0755 "${drv_stage}/DEBIAN/postinst"
+                  dpkg-deb --root-owner-group --build "${drv_stage}" "/out/debs/sparkve-${drv}-modules-${KREL}_${tag}-${SUITE}1_amd64.deb"
+                  rm -rf "${drv_stage}" "${drv}-src"
+                done
+              fi
+
+              printf "%s\n" \
+                "DEBIAN_SUITE=${SUITE}" \
+                "KERNEL_VERSION=${KERNEL_VERSION}" \
+                "KERNEL_RELEASE=${KREL}" \
+                "KERNEL_PKGVERSION=${PKGVER}" \
+                "OPENZFS_VERSION=${OPENZFS_VERSION}" \
+                "INCLUDE_OPENZFS=${INCLUDE_OPENZFS}" \
+                "INCLUDE_DKMS=${INCLUDE_DKMS}" \
+                "SIGN_MOK=${SIGN_MOK}" \
+                > /out/debs/kernel-manifest.env
+
+              cd /out/debs
+              sha256sum ./*.deb ./*.tar.xz > SHA256SUMS.txt
+              if [ "${SIGN_MOK}" = "true" ]; then
+                sha256sum ./*.efi.signed >> SHA256SUMS.txt
+              fi
+              ls -lh /out/debs
+            '
+
+      - name: Generate CycloneDX manifest and verify artifact size
+        run: |
+          set -euo pipefail
+          ls -lh out-kernel/debs
+          total_bytes="$(du -sb out-kernel/debs | awk '{print $1}')"
+          echo "Total kernel output bytes (${{ matrix.suite }}): ${total_bytes}"
+
+      - name: Generate CycloneDX SBOM for kernel packages
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: out-kernel/debs
+          format: cyclonedx
+          output: out-kernel/debs/sparkve-kernel-${{ matrix.suite }}-sbom.cdx.json
+
+      - name: Upload kernel packages and checksums
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sparkve-kernel-${{ matrix.suite }}-7.3-lts-amd64
+          path: out-kernel/debs
+          if-no-files-found: error
+          retention-days: 14

@@ -1,0 +1,5203 @@
+openapi: 3.1.0
+info:
+  title: SparkVE-HyperVisor Control Plane API
+  version: "0.14.3"
+  contact:
+    name: SparkVE-HyperVisor Maintainers
+    url: https://github.com/alsyundawy/SparkVE-HyperVisor
+  description: 'Enterprise bare-metal hypervisor control-plane API (Go sparkved daemon with privilege-separated
+    sparkved-helper and React 19 SPA parity). All non-public endpoints require server-side Authorization: Bearer
+    authentication; client role headers are never trusted. Hypervisor, Ceph, CA, PostgreSQL, console, and
+    orchestrator runtime endpoints fail closed with HTTP 503 when backend drivers are unavailable. v0.14.3
+    adds typed sparkved-helper executors (pure-Go vma.extract plus SPARKVE_HELPER_ENABLE_APPLY=1-gated
+    network.apply/firewall.apply with systemd-run dead-man rollback and validated staging guards), swtpm
+    vTPM 2.0 NVRAM packaging (POST /api/backups/swtpm/package), SuperAdmin resource_locks force-unlock
+    (POST /api/cluster/locks/force-unlock), priority load-shedding protecting health/metrics/fence/maintenance
+    (SPARKVE_BULK_MAX_CONCURRENT, HTTP 503 LOAD_SHED_BULK + Retry-After: 2), migration-safe x86-64-v2-AES
+    cluster CPU default, keyless Sigstore Cosign signing (SHA256SUMS.txt.bundle), and draft-first ISO release
+    publishing (v0.14.1-iso.1), building on v0.14.0/v0.14.1 opsanalytics (9/9 domains), Dual-Plane SLA v2,
+    SPKVBKP2 backups, partitioned PostgreSQL 0004 rollups, and v0.13.x SVG CAPTCHA, boot splash, VMDK/OVA/CT
+    inspectors, deep telemetry, and PTY WebSocket terminal.'
+servers:
+  - url: https://sparkve.example.com
+    description: Lab VIP control plane (Debian 13.8 / node1)
+  - url: http://localhost:8080
+    description: Local sparkved daemon
+security:
+  - BearerAuth: []
+tags:
+  - name: System
+    description: Health, capability inventory, database status, outbox, updates, and diagnostics.
+  - name: Auth
+    description: Setup, login, logout, session identity, RBAC users/tokens, TOTP MFA, and OIDC PKCE.
+  - name: Host
+    description: Live Linux host discovery, sysfs hardware inventory, IOMMU/VFIO, and SMART probes.
+  - name: Observability
+    description: Live telemetry, history TSDB, Prometheus metrics, SSE events, audit trail, and SIEM.
+  - name: Cluster
+    description: Overview, maintenance, DRS, HA, PKI, desired-state, reconciliation, fencing, SLO, and upgrades.
+  - name: Instances
+    description: KVM/libvirt domain lifecycle, Cloud-Init, hotplug, snapshots, console relay, QGA, and migrations.
+  - name: Windows
+    description: Windows Hardware Profiles A-L, requirement validation, and domain XML rendering.
+  - name: Storage
+    description: Storage pools, Ceph-RBD volumes, SAN discovery/validation, ISO/base images, and Cloud-Init
+      templates.
+  - name: Ceph
+    description: Live Ceph cluster status, safe non-destructive actions, and bootstrap plans.
+  - name: Network
+    description: Bridges/bonds/VLANs, interfaces preview, dry-run diff, SDN previews, IPAM pools, and firewall
+      rules.
+  - name: Backups
+    description: Backup schedules, archives, and snapshot schedule policies/execution.
+  - name: Orchestrators
+    description: Docker, Podman, Vagrant, and Kubernetes deployment plans, runtime probes, and inspect argv
+      builders.
+  - name: LXC
+    description: Host LXC container discovery and argv command previews.
+  - name: Integrations
+    description: VMware/Proxmox connections, SSRF-guarded tests, and Proxmox VMA scan/inspect/import.
+  - name: Migrations
+    description: VM migration plan queue management.
+  - name: Tenants
+    description: Multi-tenant resource quota enforcement and showback cost estimation.
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      description: CSPRNG opaque session token (svs_...) or scoped API token (svk_...).
+  parameters:
+    IdParam:
+      name: id
+      in: path
+      required: true
+      description: Resource or domain identifier.
+      schema:
+        type: string
+    SnapIdParam:
+      name: snapId
+      in: path
+      required: true
+      description: Domain snapshot identifier.
+      schema:
+        type: string
+    ImageNameParam:
+      name: imageName
+      in: path
+      required: true
+      description: Ceph-RBD volume name.
+      schema:
+        type: string
+    KindParam:
+      name: kind
+      in: path
+      required: true
+      description: Orchestrator kind (docker, podman, vagrant, kubernetes).
+      schema:
+        type: string
+        enum:
+          - docker
+          - podman
+          - vagrant
+          - kubernetes
+    ProviderParam:
+      name: provider
+      in: path
+      required: true
+      description: Integration provider (vmware, proxmox).
+      schema:
+        type: string
+        enum:
+          - vmware
+          - proxmox
+    AuditLimitParam:
+      name: limit
+      in: query
+      required: false
+      description: Maximum audit entries to return (1-500).
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 500
+    AuditAfterParam:
+      name: after
+      in: query
+      required: false
+      description: Cursor audit entry ID for pagination.
+      schema:
+        type: string
+    EventsSinceParam:
+      name: since
+      in: query
+      required: false
+      description: Replay events with sequence greater than this value.
+      schema:
+        type: integer
+        minimum: 0
+    LastEventIdHeader:
+      name: Last-Event-ID
+      in: header
+      required: false
+      description: Standard SSE resume event sequence identifier.
+      schema:
+        type: string
+    TelemetryWindowParam:
+      name: window
+      in: query
+      required: false
+      description: TSDB query window.
+      schema:
+        type: string
+        enum:
+          - 1h
+          - 24h
+          - 7d
+          - 30d
+        default: 1h
+    IommuBdfParam:
+      name: bdf
+      in: query
+      required: true
+      description: PCI device Bus:Device.Function identifier (e.g. 0000:01:00.0).
+      schema:
+        type: string
+    ConsoleTicketParam:
+      name: ticket
+      in: query
+      required: true
+      description: Single-use console ticket issued by POST /api/instances/{id}/console-ticket.
+      schema:
+        type: string
+    TerminalTicketParam:
+      name: ticket
+      in: query
+      required: true
+      description: Single-use PTY terminal ticket issued by POST /api/terminal/ticket.
+      schema:
+        type: string
+  schemas:
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+        code:
+          type: string
+      required:
+        - error
+    GenericObject:
+      type: object
+      additionalProperties: true
+    AuthSetupRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 80
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 10
+          maxLength: 256
+      required:
+        - name
+        - email
+        - password
+    AuthLoginRequest:
+      type: object
+      properties:
+        email:
+          type: string
+        password:
+          type: string
+          maxLength: 256
+      required:
+        - email
+        - password
+    CreateUserRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 80
+        email:
+          type: string
+          format: email
+        role:
+          type: string
+          enum:
+            - super-admin
+            - cluster-admin
+            - vm-operator
+            - auditor
+        password:
+          type: string
+          minLength: 10
+          maxLength: 256
+      required:
+        - name
+        - email
+        - role
+        - password
+    CreateTokenRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 64
+        role:
+          type: string
+          enum:
+            - super-admin
+            - cluster-admin
+            - vm-operator
+            - auditor
+        expiresInDays:
+          type: integer
+          minimum: 1
+          maximum: 365
+          default: 30
+      required:
+        - name
+        - role
+    TOTPVerifyRequest:
+      type: object
+      properties:
+        secret:
+          type: string
+        code:
+          type: string
+      required:
+        - secret
+        - code
+    TOTPConfirmRequest:
+      type: object
+      properties:
+        code:
+          type: string
+      required:
+        - code
+    OIDCPKCERequest:
+      type: object
+      properties:
+        issuerUrl:
+          type: string
+          format: uri
+      required:
+        - issuerUrl
+    VMInstanceRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        nodeId:
+          type: string
+        osType:
+          type: string
+        vcpus:
+          type: integer
+          minimum: 1
+        memoryGb:
+          type: integer
+          minimum: 1
+        diskGb:
+          type: integer
+          minimum: 1
+        diskFormat:
+          type: string
+          enum:
+            - qcow2
+            - raw
+            - rbd
+        storagePool:
+          type: string
+        networkBridge:
+          type: string
+        vlan:
+          type: integer
+          minimum: 0
+          maximum: 4094
+        tpm2Enabled:
+          type: boolean
+        cloudInit:
+          type: boolean
+        virtio:
+          type: boolean
+        uefi:
+          type: boolean
+        haEnabled:
+          type: boolean
+        haPriority:
+          type: integer
+        tags:
+          type: array
+          maxItems: 1000
+          items:
+            type: string
+      required:
+        - name
+        - vcpus
+        - memoryGb
+        - diskGb
+    CloudInitVMRequest:
+      type: object
+      properties:
+        templateId:
+          type: string
+        name:
+          type: string
+        nodeId:
+          type: string
+        storagePool:
+          type: string
+        diskFormat:
+          type: string
+          enum:
+            - qcow2
+            - raw
+            - rbd
+        networkBridge:
+          type: string
+        vlan:
+          type: integer
+          minimum: 0
+          maximum: 4094
+        vcpus:
+          type: integer
+          minimum: 1
+        memoryGb:
+          type: integer
+          minimum: 1
+        diskGb:
+          type: integer
+          minimum: 1
+        haEnabled:
+          type: boolean
+      required:
+        - templateId
+        - name
+        - vcpus
+        - memoryGb
+        - diskGb
+    UpdateVMResourcesRequest:
+      type: object
+      properties:
+        vcpus:
+          type: integer
+          minimum: 1
+        memoryGb:
+          type: integer
+          minimum: 1
+      required:
+        - vcpus
+        - memoryGb
+    VMActionRequest:
+      type: object
+      properties:
+        action:
+          type: string
+          enum:
+            - start
+            - stop
+            - shutdown
+            - force-stop
+            - destroy
+            - reboot
+            - reset
+            - pause
+            - suspend
+            - resume
+            - snapshot
+        snapshotName:
+          type: string
+      required:
+        - action
+    ConsoleTicketRequest:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+            - vnc
+            - spice
+            - serial
+          default: vnc
+    QGARequest:
+      type: object
+      properties:
+        operation:
+          type: string
+      required:
+        - operation
+    HotplugValidateRequest:
+      type: object
+      properties:
+        currentVcpus:
+          type: integer
+        maxVcpus:
+          type: integer
+        targetVcpus:
+          type: integer
+        currentMemGb:
+          type: integer
+        maxMemGb:
+          type: integer
+        targetMemGb:
+          type: integer
+      required:
+        - currentVcpus
+        - maxVcpus
+        - targetVcpus
+        - currentMemGb
+        - maxMemGb
+        - targetMemGb
+    SnapshotChainValidateRequest:
+      type: object
+      properties:
+        nodes:
+          type: array
+          maxItems: 1000
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              parentId:
+                type: string
+            required:
+              - id
+        deleteTarget:
+          type: string
+        mergeChildren:
+          type: boolean
+      required:
+        - nodes
+    MaintenanceRequest:
+      type: object
+      properties:
+        maintenance:
+          type: boolean
+    DesiredStateRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        nodeId:
+          type: string
+        node:
+          type: string
+          description: Alias for nodeId.
+        powerState:
+          type: string
+          enum:
+            - running
+            - stopped
+            - deleted
+            - delete
+            - absent
+        vcpus:
+          type: integer
+          minimum: 0
+          maximum: 256
+        memoryGb:
+          type: integer
+          minimum: 0
+          maximum: 1024
+        memoryMb:
+          type: integer
+          minimum: 0
+          maximum: 1048576
+        delete:
+          type: boolean
+    EnrollCSRRequest:
+      type: object
+      properties:
+        csrPem:
+          type: string
+        ttlDays:
+          type: integer
+          minimum: 1
+        nodeName:
+          type: string
+      required:
+        - csrPem
+    CARevokeRequest:
+      type: object
+      properties:
+        serial:
+          type: string
+        reason:
+          type: string
+      required:
+        - serial
+    MigratePreflightRequest:
+      type: object
+      properties:
+        vmName:
+          type: string
+        sourceNode:
+          type: string
+        destNode:
+          type: string
+        destPort:
+          type: integer
+        vcpus:
+          type: integer
+        memoryGb:
+          type: number
+        destFreeMemoryGb:
+          type: number
+        destCpuCores:
+          type: integer
+        requiredCpuFlags:
+          type: array
+          maxItems: 1000
+          items:
+            type: string
+        destCpuFlags:
+          type: array
+          maxItems: 1000
+          items:
+            type: string
+        sharedStorage:
+          type: boolean
+        hasPassthroughDev:
+          type: boolean
+      required:
+        - vmName
+        - sourceNode
+        - destNode
+    MigrateCommandPreviewRequest:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+            - rbd-move
+            - virt-v2v
+        srcPool:
+          type: string
+        srcImage:
+          type: string
+        dstPool:
+          type: string
+        dstImage:
+          type: string
+        sourceUri:
+          type: string
+        vmName:
+          type: string
+        outStorage:
+          type: string
+      required:
+        - kind
+    UpgradePlanRequest:
+      type: object
+      properties:
+        nodes:
+          type: array
+          maxItems: 1000
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              isLeader:
+                type: boolean
+              quorate:
+                type: boolean
+            required:
+              - id
+      required:
+        - nodes
+    FencePlanRequest:
+      type: object
+      properties:
+        bmcHost:
+          type: string
+        username:
+          type: string
+        op:
+          type: string
+        redfish:
+          $ref: '#/components/schemas/RedfishResetRequest'
+        members:
+          type: array
+          maxItems: 1000
+          items:
+            type: object
+            properties:
+              vmId:
+                type: string
+              priority:
+                type: integer
+              order:
+                type: integer
+            required:
+              - vmId
+    RedfishResetRequest:
+      type: object
+      properties:
+        endpoint:
+          type: string
+        systemId:
+          type: string
+        resetType:
+          type: string
+          enum:
+            - GracefulRestart
+            - ForceRestart
+            - ForceOff
+            - 'On'
+        secretRef:
+          type: string
+          description: env:VAR_NAME or vault:path reference only.
+      required:
+        - endpoint
+        - systemId
+        - resetType
+        - secretRef
+    SLODrillRequest:
+      type: object
+      properties:
+        scenario:
+          type: string
+        faultStart:
+          type: string
+          format: date-time
+        detectedAt:
+          type: string
+          format: date-time
+        fencedAt:
+          type: string
+          format: date-time
+        recoveredAt:
+          type: string
+          format: date-time
+        lastBackupAt:
+          type: string
+          format: date-time
+        integrityOk:
+          type: boolean
+        maxRtoSeconds:
+          type: integer
+          format: int64
+        maxRpoSeconds:
+          type: integer
+          format: int64
+      required:
+        - scenario
+        - faultStart
+        - detectedAt
+        - fencedAt
+        - recoveredAt
+        - lastBackupAt
+        - integrityOk
+    WindowsValidateRequest:
+      type: object
+      properties:
+        osId:
+          type: string
+        uefi:
+          type: boolean
+        secureBoot:
+          type: boolean
+        vtpm2:
+          type: boolean
+        vlan:
+          type: integer
+      required:
+        - osId
+    WindowsDomainXMLRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        osId:
+          type: string
+        vcpus:
+          type: integer
+          minimum: 1
+        memoryMb:
+          type: integer
+          minimum: 256
+        diskPath:
+          type: string
+        virtioWinIso:
+          type: string
+        networkBridge:
+          type: string
+        secureBoot:
+          type: boolean
+        vtpm2:
+          type: boolean
+      required:
+        - name
+        - osId
+        - vcpus
+        - memoryMb
+        - diskPath
+        - networkBridge
+    StoragePoolRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        type:
+          type: string
+          enum:
+            - Local
+            - Ceph-RBD
+            - NFS
+            - ZFS
+            - iSCSI
+        content:
+          type: string
+        path:
+          type: string
+        shared:
+          type: boolean
+        totalGb:
+          type: integer
+          minimum: 64
+        monitors:
+          type: string
+        poolName:
+          type: string
+        secretRef:
+          type: string
+          description: 'env: or vault: secret reference only.'
+      required:
+        - name
+        - type
+        - path
+        - totalGb
+    RBDImageCreateRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        sizeGb:
+          type: integer
+          minimum: 1
+          maximum: 65536
+      required:
+        - name
+        - sizeGb
+    SANTargetRequest:
+      type: object
+      properties:
+        protocol:
+          type: string
+        endpoint:
+          type: string
+        multipath:
+          type: boolean
+      required:
+        - protocol
+        - endpoint
+    ImageMetadataRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        filename:
+          type: string
+        kind:
+          type: string
+          enum:
+            - iso
+            - base-image
+        osFamily:
+          type: string
+        version:
+          type: string
+        sizeGb:
+          type: number
+          exclusiveMinimum: 0
+        format:
+          type: string
+          enum:
+            - iso
+            - qcow2
+            - raw
+        storagePool:
+          type: string
+        checksumSha256:
+          type: string
+      required:
+        - name
+        - filename
+        - kind
+        - format
+        - sizeGb
+    CloudInitTemplateRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        osFamily:
+          type: string
+        defaultUser:
+          type: string
+        packages:
+          type: array
+          maxItems: 1000
+          items:
+            type: string
+        sshKeyConfigured:
+          type: boolean
+        userDataSnippet:
+          type: string
+          minLength: 10
+      required:
+        - name
+        - userDataSnippet
+    CloudInitPreviewRequest:
+      type: object
+      properties:
+        instanceId:
+          type: string
+        hostname:
+          type: string
+        username:
+          type: string
+        sshPublicKeys:
+          type: array
+          maxItems: 1000
+          items:
+            type: string
+        packages:
+          type: array
+          maxItems: 1000
+          items:
+            type: string
+        installQga:
+          type: boolean
+        ipv4Cidr:
+          type: string
+        ipv4Gateway:
+          type: string
+        nameservers:
+          type: array
+          maxItems: 1000
+          items:
+            type: string
+      required:
+        - instanceId
+        - hostname
+        - username
+    CephActionRequest:
+      type: object
+      properties:
+        action:
+          type: string
+          enum:
+            - refresh
+            - status
+            - scrub
+            - scrub-pool
+        pool:
+          type: string
+      required:
+        - action
+    CephPlanRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        adminNodeIp:
+          type: string
+        publicNetworkCidr:
+          type: string
+        clusterNetworkCidr:
+          type: string
+        nodes:
+          type: array
+          maxItems: 1000
+          items:
+            type: object
+            properties:
+              hostname:
+                type: string
+              ip:
+                type: string
+              admin:
+                type: boolean
+        desiredOsds:
+          type: integer
+          minimum: 1
+        desiredPools:
+          type: array
+          maxItems: 1000
+          items:
+            type: string
+      required:
+        - name
+        - adminNodeIp
+        - publicNetworkCidr
+        - clusterNetworkCidr
+        - desiredOsds
+    NetworkBridgeRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        type:
+          type: string
+          enum:
+            - bridge
+            - bond
+            - vlan
+        nodeId:
+          type: string
+        slaves:
+          type: array
+          maxItems: 1000
+          items:
+            type: string
+        cidr:
+          type: string
+        gateway:
+          type: string
+        vlanId:
+          type: integer
+          minimum: 0
+          maximum: 4094
+        mtu:
+          type: integer
+          minimum: 576
+          maximum: 9216
+        comment:
+          type: string
+      required:
+        - name
+        - type
+        - mtu
+    NetworkDryRunRequest:
+      type: object
+      properties:
+        current:
+          type: string
+        proposed:
+          type: string
+      required:
+        - proposed
+    SDNPreviewRequest:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+            - vxlan
+            - evpn
+            - wireguard
+            - dhcp
+        vxlan:
+          type: object
+          properties:
+            bridgeName:
+              type: string
+            vxlanDev:
+              type: string
+            vni:
+              type: integer
+            localIp:
+              type: string
+            remoteIp:
+              type: string
+            mtu:
+              type: integer
+        evpn:
+          type: object
+          properties:
+            asn:
+              type: integer
+            routerId:
+              type: string
+            neighbors:
+              type: array
+              maxItems: 1000
+              items:
+                type: string
+        wireguard:
+          type: object
+          properties:
+            interface:
+              type: string
+            addressCidr:
+              type: string
+            listenPort:
+              type: integer
+            privateSecretRef:
+              type: string
+        dhcp:
+          type: object
+          properties:
+            interface:
+              type: string
+            domain:
+              type: string
+            ipv4Start:
+              type: string
+            ipv4End:
+              type: string
+            ipv6Start:
+              type: string
+            ipv6End:
+              type: string
+            leaseTime:
+              type: string
+      required:
+        - kind
+    IPPoolRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        interfaceName:
+          type: string
+        network:
+          type: string
+        gateway:
+          type: string
+        dns1:
+          type: string
+        dns2:
+          type: string
+        startIp:
+          type: string
+        endIp:
+          type: string
+        totalIps:
+          type: integer
+          minimum: 1
+          maximum: 65534
+        enabled:
+          type: boolean
+      required:
+        - name
+        - network
+        - gateway
+        - startIp
+        - endIp
+        - totalIps
+    IPAssignRequest:
+      type: object
+      properties:
+        ip:
+          type: string
+        vmName:
+          type: string
+      required:
+        - ip
+        - vmName
+    IPReleaseRequest:
+      type: object
+      properties:
+        ip:
+          type: string
+      required:
+        - ip
+    FirewallRuleRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        direction:
+          type: string
+          enum:
+            - in
+            - out
+            - forward
+        protocol:
+          type: string
+          enum:
+            - tcp
+            - udp
+            - icmp
+            - all
+        port:
+          type: string
+        sourceCidr:
+          type: string
+        destCidr:
+          type: string
+        action:
+          type: string
+          enum:
+            - accept
+            - drop
+            - reject
+        enabled:
+          type: boolean
+        comment:
+          type: string
+      required:
+        - name
+        - direction
+        - protocol
+        - action
+    BackupJobRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 3
+        targetStorage:
+          type: string
+        scope:
+          type: string
+        schedule:
+          type: string
+        retentionGfs:
+          type: string
+        mode:
+          type: string
+          enum:
+            - snapshot
+            - suspend
+            - stop
+        compression:
+          type: string
+          enum:
+            - zstd
+            - lz4
+            - gzip
+        encryption:
+          type: boolean
+      required:
+        - name
+        - mode
+        - compression
+    SnapshotPolicyRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 2
+        targetScope:
+          type: string
+        schedule:
+          type: string
+        retentionCount:
+          type: integer
+          minimum: 1
+          maximum: 365
+        includeRam:
+          type: boolean
+        enabled:
+          type: boolean
+      required:
+        - name
+        - schedule
+        - retentionCount
+    SnapshotRunRequest:
+      type: object
+      properties:
+        policyId:
+          type: string
+        targetScope:
+          type: string
+    OrchestratorPlanRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        mode:
+          type: string
+          enum:
+            - cluster
+            - standalone
+        primaryCount:
+          type: integer
+          minimum: 1
+          maximum: 7
+        workerCount:
+          type: integer
+          minimum: 0
+          maximum: 64
+        primaryVcpus:
+          type: integer
+          minimum: 1
+          maximum: 64
+        primaryMemoryGb:
+          type: integer
+          minimum: 1
+          maximum: 512
+        primaryDiskGb:
+          type: integer
+          minimum: 10
+          maximum: 4096
+        workerVcpus:
+          type: integer
+        workerMemoryGb:
+          type: integer
+        workerDiskGb:
+          type: integer
+        baseImage:
+          type: string
+        storagePool:
+          type: string
+        networkBridge:
+          type: string
+        loginUser:
+          type: string
+      required:
+        - name
+        - mode
+        - primaryCount
+        - primaryVcpus
+        - primaryMemoryGb
+        - primaryDiskGb
+    OrchestratorInspectRequest:
+      type: object
+      properties:
+        name:
+          type: string
+      required:
+        - name
+    LXCPreviewRequest:
+      type: object
+      properties:
+        op:
+          type: string
+        name:
+          type: string
+        destName:
+          type: string
+        linked:
+          type: boolean
+        memoryMb:
+          type: integer
+        cpuCores:
+          type: integer
+      required:
+        - op
+        - name
+    IntegrationRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 2
+        endpointUrl:
+          type: string
+          format: uri
+        username:
+          type: string
+        datacenter:
+          type: string
+        secretRef:
+          type: string
+          description: 'env: or vault: secret reference only.'
+        verifyTls:
+          type: boolean
+      required:
+        - name
+        - endpointUrl
+        - username
+    VMAScanRequest:
+      type: object
+      properties:
+        subDir:
+          type: string
+    VMAInspectRequest:
+      type: object
+      properties:
+        filename:
+          type: string
+      required:
+        - filename
+    VMAImportRequest:
+      type: object
+      properties:
+        vmaPath:
+          type: string
+      required:
+        - vmaPath
+    MigrationPlanRequest:
+      type: object
+      properties:
+        sourceType:
+          type: string
+          enum:
+            - kvm-live
+            - proxmox-vma
+            - vmware-v2v
+        vmName:
+          type: string
+        sourceRef:
+          type: string
+        targetNode:
+          type: string
+        targetStorage:
+          type: string
+        mode:
+          type: string
+          enum:
+            - live-precopy
+            - live-postcopy
+            - offline
+            - import
+        vcpus:
+          type: integer
+          minimum: 1
+          maximum: 256
+        memoryMb:
+          type: integer
+          minimum: 256
+          maximum: 2097152
+      required:
+        - sourceType
+        - vmName
+        - sourceRef
+        - targetNode
+        - targetStorage
+        - mode
+        - vcpus
+        - memoryMb
+    VFIOXMLRequest:
+      type: object
+      properties:
+        bdf:
+          type: string
+        hideRom:
+          type: boolean
+      required:
+        - bdf
+    TenantQuotaCheckRequest:
+      type: object
+      properties:
+        quota:
+          type: object
+          properties:
+            tenantId:
+              type: string
+            maxVcpus:
+              type: integer
+            maxMemoryGb:
+              type: integer
+            maxStorageGb:
+              type: integer
+            maxVms:
+              type: integer
+        current:
+          type: object
+          properties:
+            vcpus:
+              type: integer
+            memoryGb:
+              type: integer
+            storageGb:
+              type: integer
+            vms:
+              type: integer
+        request:
+          type: object
+          properties:
+            vcpus:
+              type: integer
+            memoryGb:
+              type: integer
+            storageGb:
+              type: integer
+            vms:
+              type: integer
+        rates:
+          type: object
+          properties:
+            perVcpuHour:
+              type: number
+            perGbRamHour:
+              type: number
+            perGbStorageMonth:
+              type: number
+        hours:
+          type: number
+      required:
+        - quota
+        - current
+        - request
+    DiagnosticRequest:
+      type: object
+      properties:
+        commandId:
+          type: string
+          enum:
+            - uname
+            - uptime
+            - memory
+            - network
+            - subsystems
+      required:
+        - commandId
+    SWTPMPackageRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        vmid:
+          type: string
+          pattern: '^[a-zA-Z0-9._-]{1,64}$'
+          description: VM identifier without '.', '..', or '..' substring.
+        dryRun:
+          type: boolean
+          default: true
+          description: When true (default), return manifest preview without encrypting or writing to disk.
+      required:
+        - vmid
+    ForceUnlockLockRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        vmid:
+          type: string
+          pattern: '^[a-zA-Z0-9._-]{1,64}$'
+          description: VM identifier whose resource_locks row (vm:<vmid>) will be removed.
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: Mandatory operator justification without ASCII control characters.
+        confirm:
+          type: boolean
+          const: true
+          description: Explicit confirmation flag; must be true.
+      required:
+        - vmid
+        - reason
+        - confirm
+  responses:
+    BadRequest:
+      description: Invalid request payload, parameter, or policy validation error.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Unauthorized:
+      description: 'Authentication required: valid Bearer token or console ticket missing/expired.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Forbidden:
+      description: Access denied by server-side RBAC policy.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    NotFound:
+      description: Requested resource or domain was not found.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Conflict:
+      description: Resource conflict, duplicate name, capacity limit, or quorum guard rejection.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    PayloadTooLarge:
+      description: Uploaded image exceeds the 512 MiB hard limit.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    TooManyRequests:
+      description: Rate limit exceeded; retry after backoff period.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    ServiceUnavailable:
+      description: Required host backend, hypervisor, Ceph, CA, DB, or console driver unavailable.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+paths:
+  /api/audit:
+    get:
+      operationId: listAuditEvents
+      tags:
+        - Observability
+      summary: SHA-256 hash-chained audit trail with cursor pagination (cluster:read)
+      parameters:
+        - $ref: '#/components/parameters/AuditLimitParam'
+        - $ref: '#/components/parameters/AuditAfterParam'
+      responses:
+        '200':
+          description: Audit entries, nextCursor, and chain integrity
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/audit/siem-export:
+    get:
+      operationId: exportAuditSiem
+      tags:
+        - Observability
+      summary: Export audit trail as RFC 5424 syslog lines (cluster:read)
+      responses:
+        '200':
+          description: RFC 5424 syslog text export
+          content:
+            text/plain:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/audit/verify:
+    get:
+      operationId: verifyAuditChain
+      tags:
+        - Observability
+      summary: Verify SHA-256 audit hash chain from genesis or anchor (cluster:read)
+      responses:
+        '200':
+          description: AuditVerifyResult
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/auth/login:
+    post:
+      operationId: authLogin
+      tags:
+        - Auth
+      summary: Authenticate via PBKDF2-SHA256 account or environment admin secret
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuthLoginRequest'
+      responses:
+        '200':
+          description: Opaque Bearer session token issued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /api/auth/logout:
+    post:
+      operationId: authLogout
+      tags:
+        - Auth
+      summary: Revoke active Bearer session token
+      responses:
+        '200':
+          description: Session revoked (idempotent)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+  /api/auth/me:
+    get:
+      operationId: getAuthMe
+      tags:
+        - Auth
+      summary: Return verified current principal (cluster:read)
+      responses:
+        '200':
+          description: Authenticated user profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/auth/mfa/status:
+    get:
+      operationId: getMfaStatus
+      tags:
+        - Auth
+      summary: Get persistent TOTP MFA enrollment status (cluster:read)
+      responses:
+        '200':
+          description: MFA enrollment state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/auth/mfa/totp/confirm:
+    post:
+      operationId: confirmTotp
+      tags:
+        - Auth
+      summary: Confirm and activate TOTP MFA with recovery codes (cluster:read)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TOTPConfirmRequest'
+      responses:
+        '200':
+          description: MFA enabled with one-time recovery codes
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/auth/mfa/totp/enroll:
+    post:
+      operationId: enrollTotp
+      tags:
+        - Auth
+      summary: Start persistent TOTP MFA enrollment (cluster:read)
+      responses:
+        '200':
+          description: Pending TOTP secret and otpauth URI
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/auth/mfa/totp/setup:
+    post:
+      operationId: setupTotpPreview
+      tags:
+        - Auth
+      summary: Generate non-persisted TOTP setup secret and URI (cluster:read)
+      responses:
+        '200':
+          description: Non-persisted TOTP secret and otpauth URI
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/auth/mfa/totp/verify:
+    post:
+      operationId: verifyTotpCode
+      tags:
+        - Auth
+      summary: Verify TOTP code against supplied secret (cluster:read)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TOTPVerifyRequest'
+      responses:
+        '200':
+          description: Boolean validity result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/auth/oidc/pkce:
+    post:
+      operationId: generateOidcPkce
+      tags:
+        - Auth
+      summary: Validate OIDC issuer URL and generate PKCE pair (cluster:read)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OIDCPKCERequest'
+      responses:
+        '200':
+          description: Validated issuer URL and PKCE verifier/challenge
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/auth/setup:
+    post:
+      operationId: authSetup
+      tags:
+        - Auth
+      summary: One-time first-run SuperAdmin claim
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuthSetupRequest'
+      responses:
+        '201':
+          description: Initial SuperAdmin created and session issued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/auth/status:
+    get:
+      operationId: getAuthStatus
+      tags:
+        - Auth
+      summary: Check first-run setup and current authentication state
+      security: []
+      responses:
+        '200':
+          description: Setup requirement and optional authenticated principal
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+  /api/auth/tokens:
+    post:
+      operationId: createAuthToken
+      tags:
+        - Auth
+      summary: Issue scoped opaque API token (rbac:manage)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTokenRequest'
+      responses:
+        '201':
+          description: API token created; plaintext secret returned once
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/auth/tokens/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdParam'
+    delete:
+      operationId: revokeAuthToken
+      tags:
+        - Auth
+      summary: Revoke scoped API token (rbac:manage)
+      responses:
+        '200':
+          description: API token revoked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/auth/users:
+    post:
+      operationId: createAuthUser
+      tags:
+        - Auth
+      summary: Create local RBAC user account (rbac:manage)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateUserRequest'
+      responses:
+        '201':
+          description: User account created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/auth/users/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdParam'
+    delete:
+      operationId: deleteAuthUser
+      tags:
+        - Auth
+      summary: Delete local RBAC user account (rbac:manage)
+      responses:
+        '200':
+          description: User deleted (guards self and last SuperAdmin)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/backups:
+    get:
+      operationId: listBackups
+      tags:
+        - Backups
+      summary: List backup schedules and archive records (cluster:read)
+      responses:
+        '200':
+          description: Backup jobs and archives
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      operationId: createBackupJob
+      tags:
+        - Backups
+      summary: Create backup schedule metadata (backup:manage)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BackupJobRequest'
+      responses:
+        '201':
+          description: Backup job created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/backups/archives/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdParam'
+    delete:
+      operationId: deleteBackupArchive
+      tags:
+        - Backups
+      summary: Delete backup archive record (backup:manage)
+      responses:
+        '200':
+          description: Backup archive deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/backups/archives/{id}/restore:
+    parameters:
+      - $ref: '#/components/parameters/IdParam'
+    post:
+      operationId: restoreBackupArchive
+      tags:
+        - Backups
+      summary: Restore backup archive (backup:manage; fail-closed 503 until wired)
+      responses:
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/backups/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdParam'
+    delete:
+      operationId: deleteBackupJob
+      tags:
+        - Backups
+      summary: Delete backup schedule (backup:manage)
+      responses:
+        '200':
+          description: Backup job deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/backups/{id}/run:
+    parameters:
+      - $ref: '#/components/parameters/IdParam'
+    post:
+      operationId: runBackupJob
+      tags:
+        - Backups
+      summary: Trigger backup job execution (backup:manage; fail-closed 503 until wired)
+      responses:
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/catalog/virtio-win:
+    get:
+      operationId: getVirtioWinCatalog
+      tags:
+        - Windows
+      summary: VirtIO-Win driver family catalog metadata (cluster:read)
+      responses:
+        '200':
+          description: VirtIO-Win version and driver families
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/ceph/actions:
+    post:
+      operationId: runCephAction
+      tags:
+        - Ceph
+      summary: Execute safe non-destructive Ceph action (storage:manage)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CephActionRequest'
+      responses:
+        '200':
+          description: Action completed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/ceph/plans:
+    get:
+      operationId: listCephPlans
+      tags:
+        - Ceph
+      summary: List Ceph bootstrap plans (cluster:read)
+      responses:
+        '200':
+          description: Ceph bootstrap plans
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      operationId: createCephPlan
+      tags:
+        - Ceph
+      summary: Create Ceph bootstrap plan (storage:manage)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CephPlanRequest'
+      responses:
+        '201':
+          description: Ceph plan created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/ceph/plans/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdParam'
+    delete:
+      operationId: deleteCephPlan
+      tags:
+        - Ceph
+      summary: Delete Ceph bootstrap plan (storage:manage)
+      responses:
+        '200':
+          description: Ceph plan deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/ceph/status:
+    get:
+      operationId: getCephStatus
+      tags:
+        - Ceph
+      summary: Live ceph status -f json probe (cluster:read)
+      responses:
+        '200':
+          description: CephLiveStatus
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/cloudinit-templates:
+    get:
+      operationId: listCloudInitTemplates
+      tags:
+        - Storage
+      summary: List Cloud-Init templates (cluster:read)
+      responses:
+        '200':
+          description: Cloud-Init templates
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      operationId: createCloudInitTemplate
+      tags:
+        - Storage
+      summary: Create Cloud-Init template (storage:manage)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CloudInitTemplateRequest'
+      responses:
+        '201':
+          description: Cloud-Init template created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/cloudinit-templates/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdParam'
+    put:
+      operationId: updateCloudInitTemplate
+      tags:
+        - Storage
+      summary: Update Cloud-Init template (storage:manage)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CloudInitTemplateRequest'
+      responses:
+        '200':
+          description: Cloud-Init template updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      operationId: deleteCloudInitTemplate
+      tags:
+        - Storage
+      summary: Delete Cloud-Init template (storage:manage)
+      responses:
+        '200':
+          description: Cloud-Init template deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/cloudinit/preview:
+    post:
+      operationId: previewCloudInit
+      tags:
+        - Storage
+      summary: Render NoCloud meta-data/user-data/network-config preview (storage:manage)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CloudInitPreviewRequest'
+      responses:
+        '200':
+          description: NoCloud seed bundle (appliedToHost false)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/cluster/ca/revoke:
+    post:
+      operationId: revokeClusterCert
+      tags:
+        - Cluster
+      summary: Add certificate serial to persistent revocation list (cluster:manage)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CARevokeRequest'
+      responses:
+        '200':
+          description: Serial revoked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/cluster/desired-state/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdParam'
+    put:
+      operationId: upsertClusterDesiredState
+      tags:
+        - Cluster
+      summary: Upsert or remove desired VM state spec for drift reconciliation (cluster:manage, v0.11.0)
+      description: Added in v0.11.0. Persists desired VM intent (or deletes it when delete=true or powerState=deleted)
+        consumed by GET /api/cluster/reconcile without mutating observed libvirt state.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DesiredStateRequest'
+      responses:
+        '200':
+          description: DesiredSpec persisted or deleted for advisory reconciliation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    delete:
+      operationId: deleteClusterDesiredState
+      tags:
+        - Cluster
+      summary: Delete desired VM state entry from reconciliation store (cluster:manage, v0.11.0)
+      description: Added in v0.11.0. Removes a tracked VM entry from desired state.
+      responses:
+        '200':
+          description: Desired VM state entry removed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/cluster/drs/recommendations:
+    get:
+      operationId: getDrsRecommendations
+      tags:
+        - Cluster
+      summary: Advisory DRS workload balancing recommendations (cluster:read)
+      responses:
+        '200':
+          description: DRS placement recommendations
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/cluster/enroll:
+    post:
+      operationId: enrollClusterNode
+      tags:
+        - Cluster
+      summary: Sign node mTLS CSR using configured cluster root CA (cluster:manage)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EnrollCSRRequest'
+      responses:
+        '201':
+          description: Signed node certificate and serial
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/cluster/fence/plan:
+    post:
+      operationId: buildFencePlan
+      tags:
+        - Cluster
+      summary: Probe watchdog, order HA failover, and preview IPMI/Redfish fence (cluster:manage)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FencePlanRequest'
+      responses:
+        '200':
+          description: Watchdog status, failover order, and validated fence plan
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/cluster/fence/redfish-reset:
+    post:
+      operationId: executeRedfishReset
+      tags:
+        - Cluster
+      summary: Execute Redfish BMC power reset action (cluster:manage)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RedfishResetRequest'
+      responses:
+        '200':
+          description: Redfish HTTP status code
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/cluster/ha/admission:
+    get:
+      operationId: getHaAdmission
+      tags:
+        - Cluster
+      summary: Evaluate N+1 HA admission capacity across online nodes (cluster:read)
+      responses:
+        '200':
+          description: HA admission check result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/cluster/migrate/command-preview:
+    post:
+      operationId: migrationCommandPreview
+      tags:
+        - Cluster
+      summary: Render non-executed rbd-move or virt-v2v argv preview (vm:migrate)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MigrateCommandPreviewRequest'
+      responses:
+        '200':
+          description: Non-executed argv command preview
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/cluster/migrate/preflight:
+    post:
+      operationId: migrationPreflight
+      tags:
+        - Cluster
+      summary: Evaluate live migration compatibility and TLS URI (vm:migrate)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MigratePreflightRequest'
+      responses:
+        '200':
+          description: Preflight result and TLS migration URI
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/cluster/overview:
+    get:
+      operationId: getClusterOverview
+      tags:
+        - Cluster
+      summary: Combined live host snapshot, durable records, RBAC, and audit trail (cluster:read)
+      responses:
+        '200':
+          description: ClusterOverview payload
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/cluster/reconcile:
+    get:
+      operationId: getClusterReconcile
+      tags:
+        - Cluster
+      summary: Compute advisory desired-vs-observed VM drift plan (cluster:read)
+      responses:
+        '200':
+          description: Advisory reconciliation actions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/cluster/slo/calculate:
+    post:
+      operationId: calculateClusterSlo
+      tags:
+        - Cluster
+      summary: Evaluate failover drill measurements against RTO/RPO targets (cluster:read)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SLODrillRequest'
+      responses:
+        '200':
+          description: SLOReport evaluation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/cluster/upgrade/plan:
+    post:
+      operationId: buildUpgradePlan
+      tags:
+        - Cluster
+      summary: Compute quorum-aware rolling cluster upgrade order (cluster:manage)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpgradePlanRequest'
+      responses:
+        '200':
+          description: Rolling upgrade plan
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/events:
+    get:
+      operationId: streamEvents
+      tags:
+        - Observability
+      summary: Authenticated Server-Sent Events stream with replay (cluster:read)
+      parameters:
+        - $ref: '#/components/parameters/EventsSinceParam'
+        - $ref: '#/components/parameters/LastEventIdHeader'
+      responses:
+        '200':
+          description: Monotonic SSE stream of control-plane and audit events
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/firewall/nftables-config:
+    get:
+      operationId: previewNftablesConfig
+      tags:
+        - Network
+      summary: Render scoped /etc/nftables.conf preview (cluster:read)
+      responses:
+        '200':
+          description: Scoped nftables config preview (appliedToHost false)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/firewall/rules:
+    get:
+      operationId: listFirewallRules
+      tags:
+        - Network
+      summary: List firewall rule definitions (cluster:read)
+      responses:
+        '200':
+          description: Firewall rules
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      operationId: createFirewallRule
+      tags:
+        - Network
+      summary: Create firewall rule definition (network:manage)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FirewallRuleRequest'
+      responses:
+        '201':
+          description: Firewall rule created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/firewall/rules/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdParam'
+    put:
+      operationId: updateFirewallRule
+      tags:
+        - Network
+      summary: Replace firewall rule definition (network:manage)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FirewallRuleRequest'
+      responses:
+        '200':
+          description: Firewall rule updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      operationId: deleteFirewallRule
+      tags:
+        - Network
+      summary: Delete firewall rule definition (network:manage)
+      responses:
+        '200':
+          description: Firewall rule deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/health:
+    get:
+      operationId: getHealth
+      tags:
+        - System
+      summary: Public host and hypervisor health check
+      security: []
+      responses:
+        '200':
+          description: Host, quorum, etcd, database, and state-store integrity status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+  /api/host/discovery:
+    get:
+      operationId: getHostDiscovery
+      tags:
+        - Host
+      summary: Real Linux /proc, /sys, statfs, ZFS pools, and 26 subsystem probes (cluster:read)
+      responses:
+        '200':
+          description: Host discovery payload and host pools
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/host/hardware:
+    get:
+      operationId: getHostHardware
+      tags:
+        - Host
+      summary: Host sysfs hardware, IOMMU, hugepages, TPM, and PCI inventory (cluster:read)
+      responses:
+        '200':
+          description: Hardware inventory
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/host/iommu-check:
+    get:
+      operationId: checkIommuIsolation
+      tags:
+        - Host
+      summary: Inspect PCI device IOMMU group isolation under /sys (cluster:read)
+      parameters:
+        - $ref: '#/components/parameters/IommuBdfParam'
+      responses:
+        '200':
+          description: IOMMU isolation report
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/host/smart:
+    get:
+      operationId: getHostSmart
+      tags:
+        - Host
+      summary: Probe SMART health of host block devices (cluster:read)
+      responses:
+        '200':
+          description: SMART disk health list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/host/vfio-xml:
+    post:
+      operationId: renderVfioXml
+      tags:
+        - Host
+      summary: Generate libvirt VFIO PCI hostdev XML snippet (cluster:read)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VFIOXMLRequest'
+      responses:
+        '200':
+          description: VFIO hostdev XML (appliedToHost false)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/images:
+    get:
+      operationId: listImages
+      tags:
+        - Storage
+      summary: List registered ISO/base images merged with SPARKVE_ISO_DIR (cluster:read)
+      responses:
+        '200':
+          description: Image catalog and ISO directory status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      operationId: registerImage
+      tags:
+        - Storage
+      summary: Register image metadata without uploading bytes (storage:manage)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ImageMetadataRequest'
+      responses:
+        '201':
+          description: Image metadata registered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/images/upload:
+    post:
+      operationId: uploadImage
+      tags:
+        - Storage
+      summary: Streaming 512 MiB-capped multipart upload confined via os.OpenRoot (storage:manage)
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+                name:
+                  type: string
+                kind:
+                  type: string
+                  enum:
+                    - iso
+                    - base-image
+                osFamily:
+                  type: string
+                version:
+                  type: string
+                storagePool:
+                  type: string
+              required:
+                - file
+      responses:
+        '201':
+          description: Uploaded with SHA-256 checksum and registered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/images/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdParam'
+    delete:
+      operationId: deleteImage
+      tags:
+        - Storage
+      summary: Delete image metadata record (storage:manage)
+      responses:
+        '200':
+          description: Image metadata deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/instances:
+    get:
+      operationId: listInstances
+      tags:
+        - Instances
+      summary: List live libvirt/KVM domains (vm:read)
+      responses:
+        '200':
+          description: Live domain inventory
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+    post:
+      operationId: createInstance
+      tags:
+        - Instances
+      summary: Provision disk and define libvirt/KVM domain (vm:create)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VMInstanceRequest'
+      responses:
+        '201':
+          description: Domain created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/instances/cloudinit:
+    post:
+      operationId: createCloudInitInstance
+      tags:
+        - Instances
+      summary: Build NoCloud seed ISO and define Cloud-Init KVM domain (vm:create)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CloudInitVMRequest'
+      responses:
+        '201':
+          description: Cloud-Init domain defined
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/instances/hotplug/validate:
+    post:
+      operationId: validateInstanceHotplug
+      tags:
+        - Instances
+      summary: Validate CPU/RAM hotplug bounds (vm:operate)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HotplugValidateRequest'
+      responses:
+        '200':
+          description: Validation result (executed false)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/instances/snapshots/validate-chain:
+    post:
+      operationId: validateSnapshotChain
+      tags:
+        - Instances
+      summary: Validate snapshot chain integrity or delete safety (vm:read)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SnapshotChainValidateRequest'
+      responses:
+        '200':
+          description: Snapshot chain valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/instances/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdParam'
+    get:
+      operationId: getInstance
+      tags:
+        - Instances
+      summary: Get single libvirt/KVM domain by ID or name (vm:read)
+      responses:
+        '200':
+          description: Domain metadata and live state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+    put:
+      operationId: updateInstanceResources
+      tags:
+        - Instances
+      summary: Update VM vCPU and memory allocation (vm:operate)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateVMResourcesRequest'
+      responses:
+        '200':
+          description: Domain XML redefined
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+    delete:
+      operationId: deleteInstance
+      tags:
+        - Instances
+      summary: Undefine domain in libvirt while preserving NVRAM/TPM (vm:delete)
+      responses:
+        '200':
+          description: Domain undefined
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/instances/{id}/action:
+    parameters:
+      - $ref: '#/components/parameters/IdParam'
+    post:
+      operationId: runInstanceAction
+      tags:
+        - Instances
+      summary: Execute lifecycle or snapshot action on domain (vm:operate)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VMActionRequest'
+      responses:
+        '200':
+          description: Action executed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/instances/{id}/console-ticket:
+    parameters:
+      - $ref: '#/components/parameters/IdParam'
+    post:
+      operationId: issueConsoleTicket
+      tags:
+        - Instances
+      summary: Issue short-lived single-use console ticket (vm:operate)
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConsoleTicketRequest'
+      responses:
+        '200':
+          description: Console ticket issued (60s TTL)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/instances/{id}/console/ws:
+    parameters:
+      - $ref: '#/components/parameters/IdParam'
+      - $ref: '#/components/parameters/ConsoleTicketParam'
+    get:
+      operationId: relayConsoleWebSocket
+      tags:
+        - Instances
+      summary: WebSocket console relay authenticated via single-use query ticket
+      security: []
+      responses:
+        '101':
+          description: 'Switching Protocols: WebSocket console relay established'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/instances/{id}/migrate:
+    parameters:
+      - $ref: '#/components/parameters/IdParam'
+    post:
+      operationId: migrateInstance
+      tags:
+        - Instances
+      summary: Live VM migration (vm:migrate; fail-closed 503 until backend wired)
+      responses:
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/instances/{id}/migrate-rbd:
+    parameters:
+      - $ref: '#/components/parameters/IdParam'
+    post:
+      operationId: migrateInstanceRbd
+      tags:
+        - Instances
+      summary: RBD-backed VM migration (vm:migrate; fail-closed 503 until backend wired)
+      responses:
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/instances/{id}/qga:
+    parameters:
+      - $ref: '#/components/parameters/IdParam'
+    post:
+      operationId: runInstanceQga
+      tags:
+        - Instances
+      summary: Send allowlisted QEMU Guest Agent command (vm:read or vm:operate for mutating)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QGARequest'
+      responses:
+        '200':
+          description: QGA reply
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/instances/{id}/snapshots/{snapId}/rollback:
+    parameters:
+      - $ref: '#/components/parameters/IdParam'
+      - $ref: '#/components/parameters/SnapIdParam'
+    post:
+      operationId: rollbackInstanceSnapshot
+      tags:
+        - Instances
+      summary: Revert domain to specified libvirt snapshot (vm:operate)
+      responses:
+        '200':
+          description: Snapshot reverted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/integrations/proxmox/vma/import:
+    post:
+      operationId: importProxmoxVma
+      tags:
+        - Integrations
+      summary: Import Proxmox VMA backup (vm:create; fail-closed 503 until wired)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VMAImportRequest'
+      responses:
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/integrations/proxmox/vma/inspect:
+    post:
+      operationId: inspectProxmoxVma
+      tags:
+        - Integrations
+      summary: Inspect native VMA archive header confined via os.OpenRoot (cluster:read)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VMAInspectRequest'
+      responses:
+        '200':
+          description: VMA header metadata
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/integrations/proxmox/vma/scan:
+    post:
+      operationId: scanProxmoxVma
+      tags:
+        - Integrations
+      summary: Scan SPARKVE_VMA_BACKUP_DIR confined via os.OpenRoot (cluster:read)
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VMAScanRequest'
+      responses:
+        '200':
+          description: Discovered VMA archive files and tool status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/integrations/{provider}:
+    parameters:
+      - $ref: '#/components/parameters/ProviderParam'
+    get:
+      operationId: listIntegrations
+      tags:
+        - Integrations
+      summary: List VMware/Proxmox connection metadata (cluster:read)
+      responses:
+        '200':
+          description: Connection profiles
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      operationId: createIntegration
+      tags:
+        - Integrations
+      summary: Create VMware/Proxmox connection metadata (cluster:manage)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IntegrationRequest'
+      responses:
+        '201':
+          description: Connection profile created (secretRef only)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/integrations/{provider}/{id}:
+    parameters:
+      - $ref: '#/components/parameters/ProviderParam'
+      - $ref: '#/components/parameters/IdParam'
+    put:
+      operationId: updateIntegration
+      tags:
+        - Integrations
+      summary: Update VMware/Proxmox connection metadata (cluster:manage)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IntegrationRequest'
+      responses:
+        '200':
+          description: Connection profile updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      operationId: deleteIntegration
+      tags:
+        - Integrations
+      summary: Delete VMware/Proxmox connection metadata (cluster:manage)
+      responses:
+        '200':
+          description: Connection profile deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/integrations/{provider}/{id}/test:
+    parameters:
+      - $ref: '#/components/parameters/ProviderParam'
+      - $ref: '#/components/parameters/IdParam'
+    post:
+      operationId: testIntegration
+      tags:
+        - Integrations
+      summary: SSRF-guarded integration connectivity test (cluster:manage)
+      responses:
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/ip-pools:
+    get:
+      operationId: listIpPools
+      tags:
+        - Network
+      summary: List IPAM pools (cluster:read)
+      responses:
+        '200':
+          description: IPAM pools
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      operationId: createIpPool
+      tags:
+        - Network
+      summary: Create IPAM pool (network:manage)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IPPoolRequest'
+      responses:
+        '201':
+          description: IPAM pool created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/ip-pools/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdParam'
+    put:
+      operationId: updateIpPool
+      tags:
+        - Network
+      summary: Update IPAM pool (network:manage)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IPPoolRequest'
+      responses:
+        '200':
+          description: IPAM pool updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      operationId: deleteIpPool
+      tags:
+        - Network
+      summary: Delete IPAM pool (network:manage)
+      responses:
+        '200':
+          description: IPAM pool deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/ip-pools/{id}/assign:
+    parameters:
+      - $ref: '#/components/parameters/IdParam'
+    post:
+      operationId: assignIpAddress
+      tags:
+        - Network
+      summary: Assign IP lease within pool bounds (network:manage)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IPAssignRequest'
+      responses:
+        '200':
+          description: IP lease assigned
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/ip-pools/{id}/release:
+    parameters:
+      - $ref: '#/components/parameters/IdParam'
+    post:
+      operationId: releaseIpAddress
+      tags:
+        - Network
+      summary: Release IP lease from pool (network:manage)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IPReleaseRequest'
+      responses:
+        '200':
+          description: IP lease released
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/ip-pools/{id}/stats:
+    parameters:
+      - $ref: '#/components/parameters/IdParam'
+    get:
+      operationId: getIpPoolStats
+      tags:
+        - Network
+      summary: Get IPAM pool utilization statistics (cluster:read)
+      responses:
+        '200':
+          description: IPPoolStats
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/lxc/command-preview:
+    post:
+      operationId: previewLxcCommand
+      tags:
+        - LXC
+      summary: Render LXC lifecycle, clone, or cgroup v2 preview (cluster:manage)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LXCPreviewRequest'
+      responses:
+        '200':
+          description: Preview command or cgroup2 config (executed false)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/lxc/containers:
+    get:
+      operationId: listLxcContainers
+      tags:
+        - LXC
+      summary: List host LXC containers (cluster:read)
+      responses:
+        '200':
+          description: Container list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/meta/capabilities:
+    get:
+      operationId: getCapabilities
+      tags:
+        - System
+      summary: Endpoint execution-mode inventory (cluster:read)
+      responses:
+        '200':
+          description: Version, hypervisor availability, and endpoint modes
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/metrics:
+    get:
+      operationId: getPrometheusMetrics
+      tags:
+        - Observability
+      summary: Prometheus text exposition metrics (cluster:read)
+      responses:
+        '200':
+          description: Prometheus metrics payload
+          content:
+            text/plain; version=0.0.4:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/migrations:
+    get:
+      operationId: listMigrations
+      tags:
+        - Migrations
+      summary: List migration plan queue (cluster:read)
+      responses:
+        '200':
+          description: Migration plans and execution availability
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      operationId: createMigrationPlan
+      tags:
+        - Migrations
+      summary: Create migration plan (vm:migrate)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MigrationPlanRequest'
+      responses:
+        '201':
+          description: Migration plan queued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/migrations/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdParam'
+    delete:
+      operationId: deleteMigrationPlan
+      tags:
+        - Migrations
+      summary: Delete migration plan (vm:migrate)
+      responses:
+        '200':
+          description: Migration plan deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/network/dry-run:
+    post:
+      operationId: dryRunNetworkDiff
+      tags:
+        - Network
+      summary: Compute read-only line diff against /etc/network/interfaces (network:manage)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NetworkDryRunRequest'
+      responses:
+        '200':
+          description: Line diff preview (appliedToHost false)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/network/runtime:
+    get:
+      operationId: getNetworkRuntime
+      tags:
+        - Network
+      summary: Probe nftables, OVS, WireGuard, and FRR runtime state (cluster:read)
+      responses:
+        '200':
+          description: Network runtime probe summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/network/sdn/preview:
+    post:
+      operationId: previewSdnConfig
+      tags:
+        - Network
+      summary: Render VXLAN, EVPN, WireGuard, or dual-stack DHCP preview (network:manage)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SDNPreviewRequest'
+      responses:
+        '200':
+          description: Rendered SDN commands/config (appliedToHost false)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/networks:
+    get:
+      operationId: listNetworks
+      tags:
+        - Network
+      summary: List network bridge/bond/VLAN definitions (cluster:read)
+      responses:
+        '200':
+          description: Network definitions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      operationId: createNetwork
+      tags:
+        - Network
+      summary: Create network bridge/bond/VLAN definition (network:manage)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NetworkBridgeRequest'
+      responses:
+        '201':
+          description: Network definition created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/networks/interfaces-config:
+    get:
+      operationId: previewInterfacesConfig
+      tags:
+        - Network
+      summary: Render Debian /etc/network/interfaces preview (cluster:read)
+      responses:
+        '200':
+          description: Interfaces config preview (appliedToHost false)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/networks/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdParam'
+    put:
+      operationId: updateNetwork
+      tags:
+        - Network
+      summary: Update network definition (network:manage)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NetworkBridgeRequest'
+      responses:
+        '200':
+          description: Network updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      operationId: deleteNetwork
+      tags:
+        - Network
+      summary: Delete network definition (network:manage)
+      responses:
+        '200':
+          description: Network deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/nodes/{id}/maintenance:
+    parameters:
+      - $ref: '#/components/parameters/IdParam'
+    get:
+      operationId: getNodeMaintenance
+      tags:
+        - Cluster
+      summary: Read node maintenance flag and Corosync quorum status (cluster:read)
+      responses:
+        '200':
+          description: Maintenance flag and votequorum state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      operationId: setNodeMaintenance
+      tags:
+        - Cluster
+      summary: Quorum-guarded node maintenance mode toggle (cluster:manage)
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MaintenanceRequest'
+      responses:
+        '200':
+          description: Maintenance state updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/orchestrators/{kind}:
+    parameters:
+      - $ref: '#/components/parameters/KindParam'
+    get:
+      operationId: listOrchestratorPlans
+      tags:
+        - Orchestrators
+      summary: List orchestrator deployment plans (cluster:read)
+      responses:
+        '200':
+          description: Deployment plans
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      operationId: createOrchestratorPlan
+      tags:
+        - Orchestrators
+      summary: Create orchestrator deployment plan (cluster:manage)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrchestratorPlanRequest'
+      responses:
+        '201':
+          description: Orchestrator plan created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/orchestrators/{kind}/inspect-command:
+    parameters:
+      - $ref: '#/components/parameters/KindParam'
+    post:
+      operationId: previewOrchestratorInspect
+      tags:
+        - Orchestrators
+      summary: Render non-executed orchestrator inspect argv preview (cluster:read)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrchestratorInspectRequest'
+      responses:
+        '200':
+          description: Argv command preview (executed false)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/orchestrators/{kind}/runtime:
+    parameters:
+      - $ref: '#/components/parameters/KindParam'
+    get:
+      operationId: probeOrchestratorRuntime
+      tags:
+        - Orchestrators
+      summary: Probe host orchestrator binary/runtime availability (cluster:read)
+      responses:
+        '200':
+          description: Runtime probe status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/orchestrators/{kind}/{id}:
+    parameters:
+      - $ref: '#/components/parameters/KindParam'
+      - $ref: '#/components/parameters/IdParam'
+    delete:
+      operationId: deleteOrchestratorPlan
+      tags:
+        - Orchestrators
+      summary: Delete orchestrator deployment plan (cluster:manage)
+      responses:
+        '200':
+          description: Orchestrator plan deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/orchestrators/{kind}/{id}/action:
+    parameters:
+      - $ref: '#/components/parameters/KindParam'
+      - $ref: '#/components/parameters/IdParam'
+    post:
+      operationId: runOrchestratorAction
+      tags:
+        - Orchestrators
+      summary: Execute orchestrator action (cluster:manage; fail-closed 503)
+      responses:
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/snapshots/policies:
+    get:
+      operationId: listSnapshotPolicies
+      tags:
+        - Backups
+      summary: List snapshot schedule policies (cluster:read)
+      responses:
+        '200':
+          description: Snapshot policies
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      operationId: createSnapshotPolicy
+      tags:
+        - Backups
+      summary: Create snapshot policy (backup:manage)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SnapshotPolicyRequest'
+      responses:
+        '201':
+          description: Snapshot policy created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/snapshots/policies/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdParam'
+    put:
+      operationId: updateSnapshotPolicy
+      tags:
+        - Backups
+      summary: Update snapshot policy (backup:manage)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SnapshotPolicyRequest'
+      responses:
+        '200':
+          description: Snapshot policy updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      operationId: deleteSnapshotPolicy
+      tags:
+        - Backups
+      summary: Delete snapshot policy (backup:manage)
+      responses:
+        '200':
+          description: Snapshot policy deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/snapshots/run:
+    post:
+      operationId: runSnapshots
+      tags:
+        - Backups
+      summary: Execute libvirt snapshots across matching domains (backup:manage)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SnapshotRunRequest'
+      responses:
+        '200':
+          description: Snapshot execution summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/storage/discovery:
+    get:
+      operationId: discoverHostStorage
+      tags:
+        - Storage
+      summary: Read-only LVM, mount, multipath, and iSCSI host discovery (cluster:read)
+      responses:
+        '200':
+          description: Host storage discovery summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/storage/san/validate:
+    post:
+      operationId: validateSanTarget
+      tags:
+        - Storage
+      summary: Validate SAN/iSCSI target configuration (storage:manage)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SANTargetRequest'
+      responses:
+        '200':
+          description: SAN target validated (appliedToHost false)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/storages:
+    get:
+      operationId: listStorages
+      tags:
+        - Storage
+      summary: List storage definitions enriched against OpenZFS and Ceph-RBD (cluster:read)
+      responses:
+        '200':
+          description: Storage pools and live host/Ceph probes
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      operationId: createStorage
+      tags:
+        - Storage
+      summary: Create storage pool definition (storage:manage)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StoragePoolRequest'
+      responses:
+        '201':
+          description: Storage pool created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/storages/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdParam'
+    put:
+      operationId: updateStorage
+      tags:
+        - Storage
+      summary: Update storage pool definition (storage:manage)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StoragePoolRequest'
+      responses:
+        '200':
+          description: Storage pool updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      operationId: deleteStorage
+      tags:
+        - Storage
+      summary: Delete storage pool definition (storage:manage)
+      responses:
+        '200':
+          description: Storage pool deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/storages/{id}/rbd-images:
+    parameters:
+      - $ref: '#/components/parameters/IdParam'
+    get:
+      operationId: listRbdImages
+      tags:
+        - Storage
+      summary: List Ceph-RBD volumes in pool (cluster:read)
+      responses:
+        '200':
+          description: RBD image list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+    post:
+      operationId: createRbdImage
+      tags:
+        - Storage
+      summary: Create Ceph-RBD format v2 volume (storage:manage)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RBDImageCreateRequest'
+      responses:
+        '201':
+          description: RBD volume created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/storages/{id}/rbd-images/{imageName}:
+    parameters:
+      - $ref: '#/components/parameters/IdParam'
+      - $ref: '#/components/parameters/ImageNameParam'
+    delete:
+      operationId: deleteRbdImage
+      tags:
+        - Storage
+      summary: Delete Ceph-RBD volume (storage:manage)
+      responses:
+        '200':
+          description: RBD volume deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/system/db-entities:
+    get:
+      operationId: getDbEntities
+      tags:
+        - System
+      summary: Live PostgreSQL entity row counts (cluster:read)
+      responses:
+        '200':
+          description: Entity counts and timestamp
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/system/db-status:
+    get:
+      operationId: getDbStatus
+      tags:
+        - System
+      summary: Live PostgreSQL connectivity and schema migration check (cluster:read)
+      responses:
+        '200':
+          description: Database connected
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/system/outbox:
+    get:
+      operationId: getOutboxStatus
+      tags:
+        - System
+      summary: PostgreSQL domain_events outbox status (cluster:read)
+      responses:
+        '200':
+          description: Unpublished count and SSE hub stats
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/system/outbox/dispatch:
+    post:
+      operationId: dispatchOutbox
+      tags:
+        - System
+      summary: Relay unpublished PostgreSQL outbox events to SSE hub (cluster:manage)
+      responses:
+        '200':
+          description: Dispatched event count
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/system/updates:
+    get:
+      operationId: getSystemUpdates
+      tags:
+        - System
+      summary: Read-only Debian package manager availability probe (cluster:read)
+      responses:
+        '200':
+          description: Package manager availability
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/system/updates/pending:
+    get:
+      operationId: getPendingUpdates
+      tags:
+        - System
+      summary: Read-only APT pending package upgrade probe (cluster:read)
+      responses:
+        '200':
+          description: Pending packages list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/telemetry:
+    get:
+      operationId: getTelemetry
+      tags:
+        - Observability
+      summary: Live 5s delta CPU/memory/network ring buffer (cluster:read)
+      responses:
+        '200':
+          description: Telemetry ring buffer and local node view
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/telemetry/history:
+    get:
+      operationId: getTelemetryHistory
+      tags:
+        - Observability
+      summary: Query downsampled TSDB telemetry samples (cluster:read)
+      parameters:
+        - $ref: '#/components/parameters/TelemetryWindowParam'
+      responses:
+        '200':
+          description: Time-series sample array
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/tenants/quota/check:
+    post:
+      operationId: checkTenantQuota
+      tags:
+        - Tenants
+      summary: Validate tenant quota allocation and estimate showback (cluster:read)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TenantQuotaCheckRequest'
+      responses:
+        '200':
+          description: Projected usage and monthly showback
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/terminal/run-diagnostic:
+    post:
+      operationId: runDiagnostic
+      tags:
+        - System
+      summary: Execute allowlisted read-only host diagnostic (cluster:read)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DiagnosticRequest'
+      responses:
+        '200':
+          description: Read-only diagnostic output
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/terminal/status:
+    get:
+      operationId: getTerminalStatus
+      tags:
+        - System
+      summary: Allowlisted read-only diagnostic catalog (cluster:read)
+      responses:
+        '200':
+          description: Five allowlisted diagnostics; no interactive PTY
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/windows/domain-xml:
+    post:
+      operationId: renderWindowsDomainXml
+      tags:
+        - Windows
+      summary: Generate libvirt XML tailored for Windows guest profile (vm:create)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WindowsDomainXMLRequest'
+      responses:
+        '200':
+          description: Domain XML preview (appliedToHost false)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/windows/profiles:
+    get:
+      operationId: listWindowsProfiles
+      tags:
+        - Windows
+      summary: Reference Windows Hardware Profiles A-L and VirtIO-Win metadata (cluster:read)
+      responses:
+        '200':
+          description: Reference catalog (benchmarksVerified false)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/auth/abac/check:
+    post:
+      operationId: evaluateABACPolicy
+      tags:
+        - Auth
+      summary: Evaluate deny-overrides-allow ABAC scope bindings (cluster:read)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GenericObject'
+      responses:
+        '200':
+          description: ABAC evaluation decision
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/auth/ldap/validate:
+    post:
+      operationId: validateLDAPConfig
+      tags:
+        - Auth
+      summary: Validate LDAPS-only config and build RFC 4515 filter preview (cluster:manage)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GenericObject'
+      responses:
+        '200':
+          description: LDAPS validation result and optional escaped filter preview
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/auth/saml/validate:
+    post:
+      operationId: validateSAMLPayload
+      tags:
+        - Auth
+      summary: Build SAML 2.0 AuthnRequest or validate response with anti-XXE checks (cluster:manage)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GenericObject'
+      responses:
+        '200':
+          description: SAML validation summary or AuthnRequest XML
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/backups/swtpm/package:
+    post:
+      operationId: packageSWTPMState
+      tags:
+        - Backups
+      summary: Package swtpm vTPM 2.0 NVRAM permall files into a manifest preview or SPKVBKP2 encrypted archive (backup:manage)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SWTPMPackageRequest'
+      responses:
+        '200':
+          description: Dry-run manifest preview (dryRun=true, encrypted=false, archived=false)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '201':
+          description: Encrypted SPKVBKP2 swtpm NVRAM archive written atomically (dryRun=false, encrypted=true, archived=true, keyId, fileName, sha256, manifest)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '500':
+          description: Packaging or encryption failure (SWTPM_PACKAGE_FAILED / SWTPM_ENCRYPT_FAILED)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/backups/rpo/check:
+    post:
+      operationId: checkBackupRPOAndGFS
+      tags:
+        - Backups
+      summary: Evaluate backup RPO compliance and deterministic GFS retention sets (cluster:read)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GenericObject'
+      responses:
+        '200':
+          description: RPO compliance and keepIds/pruneIds arrays
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/cluster/locks/force-unlock:
+    post:
+      operationId: forceUnlockResourceLock
+      tags:
+        - Cluster
+      summary: Atomically delete a confirmed stale resource_locks row with immutable audit log (cluster:manage; SuperAdmin only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ForceUnlockLockRequest'
+      responses:
+        '200':
+          description: Resource lock deleted (unlocked=true, executed=true, resourceKey, removedLock, reason, actor)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/cluster/quorum/evaluate:
+    post:
+      operationId: evaluateClusterQuorum
+      tags:
+        - Cluster
+      summary: Compute majority quorum requirement and safe maintenance drain allowance (cluster:read)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GenericObject'
+      responses:
+        '200':
+          description: quorumRequired, hasQuorum, and drainAllowed decision
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/instances/qemu-args:
+    post:
+      operationId: buildQEMUArgsPreview
+      tags:
+        - Instances
+      summary: Build shell-free qemu-system-x86_64 argv slice incl. DisableVhostNet (vm:create)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GenericObject'
+      responses:
+        '200':
+          description: Validated QEMU argv preview (executed=false)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/windows/profiles/validate:
+    post:
+      operationId: validateWindowsProfile
+      tags:
+        - Windows
+      summary: Validate Windows guest firmware/TPM/isolation requirements (cluster:read)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WindowsValidateRequest'
+      responses:
+        '200':
+          description: CheckResult with blockers and warnings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/auth/captcha:
+    get:
+      operationId: getAuthCaptcha
+      tags:
+        - Auth
+      summary: Issue short-lived login CAPTCHA challenge (public, no-store)
+      security: []
+      responses:
+        '200':
+          description: CAPTCHA challenge payload (Cache-Control no-store)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /api/meta/boot-logo:
+    get:
+      operationId: getBootLogo
+      tags:
+        - System
+      summary: Retrieve SparkVE boot splash banner, SeaBIOS prompt, and branding status (cluster:read)
+      responses:
+        '200':
+          description: Boot splash metadata (ASCII banner, SeaBIOS menu message, splashAvailable, ptyEnabled)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/images/inspect-vmdk:
+    post:
+      operationId: inspectVmdkImage
+      tags:
+        - Storage
+      summary: Inspect VMDK virtual disk header metadata (storage:manage)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GenericObject'
+      responses:
+        '200':
+          description: Parsed VMDK descriptor and geometry metadata
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/images/inspect-ova:
+    post:
+      operationId: inspectOvaImage
+      tags:
+        - Storage
+      summary: Inspect OVA archive manifest and OVF metadata (storage:manage)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GenericObject'
+      responses:
+        '200':
+          description: Parsed OVA archive entries and OVF summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/images/inspect-ct:
+    post:
+      operationId: inspectCtImage
+      tags:
+        - Storage
+      summary: Inspect container template tarball metadata (storage:manage)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GenericObject'
+      responses:
+        '200':
+          description: Parsed container template metadata
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/telemetry/deep:
+    get:
+      operationId: getDeepTelemetry
+      tags:
+        - Observability
+      summary: Collect extended kernel, storage, and network telemetry snapshot (cluster:read)
+      responses:
+        '200':
+          description: Extended host telemetry payload
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/observability/sla/summary:
+    post:
+      operationId: summarizeObservabilitySla
+      tags:
+        - Observability
+      summary: Compute SLA availability and error-budget summary over telemetry inputs (cluster:read)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GenericObject'
+      responses:
+        '200':
+          description: Aggregated SLA compliance and error-budget summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/terminal/ticket:
+    post:
+      operationId: issueTerminalTicket
+      tags:
+        - System
+      summary: Issue short-lived single-use PTY WebSocket ticket (SuperAdmin / cluster:manage)
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GenericObject'
+      responses:
+        '201':
+          description: Single-use 30s PTY WebSocket ticket issued (ticket, expiresAt, wsPath)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/terminal/ws:
+    parameters:
+      - $ref: '#/components/parameters/TerminalTicketParam'
+    get:
+      operationId: relayTerminalWebSocket
+      tags:
+        - System
+      summary: WebSocket PTY terminal relay authenticated via single-use query ticket
+      security: []
+      responses:
+        '101':
+          description: 'Switching Protocols: WebSocket PTY terminal relay established'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'

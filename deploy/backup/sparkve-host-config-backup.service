@@ -1,0 +1,32 @@
+[Unit]
+Description=SparkVE-HyperVisor Encrypted Host Configuration Backup (G.6 #6)
+Documentation=https://github.com/alsyundawy/SparkVE-HyperVisor
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+# Optional operator config (BACKUP_DIR, RETENTION_DAYS, AGE_RECIPIENT, AGE_RECIPIENTS_FILE, OFFNODE_HOOK_SCRIPT).
+# Keep mode 0600 root:root; never commit credentials or private keys to the repository.
+EnvironmentFile=-/etc/sparkve/host-config-backup.env
+ExecStart=/usr/local/bin/sparkve-host-config-backup.sh --apply
+UMask=0077
+TimeoutStartSec=15min
+Nice=10
+IOSchedulingClass=idle
+
+# Hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectControlGroups=true
+ProtectKernelModules=true
+ProtectKernelTunables=true
+LockPersonality=true
+RestrictSUIDSGID=true
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+ReadWritePaths=/var/backups/sparkve/host-config

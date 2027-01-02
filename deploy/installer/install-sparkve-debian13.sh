@@ -1,0 +1,489 @@
+#!/usr/bin/env bash
+# SparkVE-HyperVisor - Unattended Debian 13/14 Host Installer (INS-01 / INS-02 / B22 / G.1)
+# Usage: sudo ./install-sparkve-debian13.sh [--mode=standalone|cluster] [--offline] [--dry-run] [--sparkved PATH] [--helper PATH] [--cli PATH]
+# Zero hardcoded secrets: operator configures TLS, DB, and secrets in /etc/sparkve/sparkved.env after install.
+set -Eeuo pipefail
+IFS=$'\n\t'
+
+DRY_RUN=0
+OFFLINE=0
+MODE="standalone"
+SPARKVED_BIN=""
+HELPER_BIN=""
+CLI_BIN=""
+BACKUP_DIR=""
+
+CORE_PACKAGES=(
+  qemu-system-x86
+  qemu-utils
+  libvirt-daemon-system
+  libvirt-clients
+  ovmf
+  swtpm
+  cloud-image-utils
+  bridge-utils
+  vlan
+  curl
+  jq
+  postgresql-17
+  nginx
+  certbot
+  zfsutils-linux
+  open-iscsi
+  multipath-tools
+  nut
+  fail2ban
+  ifupdown2
+  openvswitch-switch
+  frr
+  age
+  lxc
+  virt-v2v
+  zstd
+  smartmontools
+  chrony
+  nftables
+  apparmor-utils
+)
+
+CLUSTER_PACKAGES=(
+  corosync
+  corosync-qdevice
+  etcd
+  patroni
+  keepalived
+)
+
+usage() {
+  cat << 'EOF'
+Usage: install-sparkve-debian13.sh [options]
+
+Options:
+  --mode=MODE           Deployment mode: standalone (default) or cluster
+  --offline             Skip apt-get update (install only from local cache/repos)
+  --dry-run             Print planned actions without modifying host state
+  --sparkved PATH       Path to verified sparkved binary (optional checksum check via .sha256)
+  --helper PATH         Path to verified sparkved-helper binary (optional; auto-detected next to --sparkved)
+  --cli PATH            Path to verified sparkve-cli binary (optional checksum check via .sha256)
+  -h, --help            Show this help message
+EOF
+}
+
+log() { printf '[sparkve-install] %s\n' "$*"; }
+die() {
+  printf '[sparkve-install] ERROR: %s\n' "$*" >&2
+  exit 1
+}
+
+validate_mode() {
+  case "$1" in
+    standalone | cluster) ;;
+    *) die "Invalid --mode value: $1 (expected standalone or cluster)" ;;
+  esac
+}
+
+rollback() {
+  local rc=$?
+  if [[ "$rc" -ne 0 && -n "$BACKUP_DIR" && -d "$BACKUP_DIR" && "$DRY_RUN" -eq 0 ]]; then
+    log "Failure detected (exit=$rc); restoring previous sparkved configuration from $BACKUP_DIR"
+    if [[ -f "$BACKUP_DIR/sparkved" ]]; then
+      install -m 0755 "$BACKUP_DIR/sparkved" /usr/local/bin/sparkved || true
+    fi
+    if [[ -f "$BACKUP_DIR/sparkved-helper" ]]; then
+      install -m 0755 "$BACKUP_DIR/sparkved-helper" /usr/local/bin/sparkved-helper || true
+    fi
+    if [[ -f "$BACKUP_DIR/sparkved.service.lib" ]]; then
+      install -m 0644 "$BACKUP_DIR/sparkved.service.lib" /lib/systemd/system/sparkved.service || true
+    fi
+    if [[ -f "$BACKUP_DIR/sparkved.service.etc" ]]; then
+      install -m 0644 "$BACKUP_DIR/sparkved.service.etc" /etc/systemd/system/sparkved.service || true
+    fi
+    if [[ -f "$BACKUP_DIR/sparkved-helper.service.lib" ]]; then
+      install -m 0644 "$BACKUP_DIR/sparkved-helper.service.lib" /lib/systemd/system/sparkved-helper.service || true
+    fi
+    if [[ -f "$BACKUP_DIR/usr.local.bin.sparkved" ]]; then
+      install -m 0644 "$BACKUP_DIR/usr.local.bin.sparkved" /etc/apparmor.d/usr.local.bin.sparkved || true
+      if command -v apparmor_parser > /dev/null 2>&1 && [[ -d /sys/kernel/security/apparmor ]]; then
+        apparmor_parser -r /etc/apparmor.d/usr.local.bin.sparkved || true
+      fi
+    fi
+    if [[ -f "$BACKUP_DIR/usr.local.bin.sparkved-helper" ]]; then
+      install -m 0644 "$BACKUP_DIR/usr.local.bin.sparkved-helper" /etc/apparmor.d/usr.local.bin.sparkved-helper || true
+      if command -v apparmor_parser > /dev/null 2>&1 && [[ -d /sys/kernel/security/apparmor ]]; then
+        apparmor_parser -r /etc/apparmor.d/usr.local.bin.sparkved-helper || true
+      fi
+    fi
+    systemctl daemon-reload || true
+  fi
+  if [[ -n "$BACKUP_DIR" && -d "$BACKUP_DIR" ]]; then
+    rm -rf "$BACKUP_DIR"
+  fi
+  exit "$rc"
+}
+trap rollback EXIT
+
+run_cmd() {
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    log "DRY-RUN: $*"
+    return 0
+  fi
+  "$@"
+}
+
+verify_binary() {
+  local label="$1"
+  local bin_path="$2"
+  [[ -f "$bin_path" ]] || die "${label} binary not found: ${bin_path}"
+  if [[ -f "${bin_path}.sha256" ]]; then
+    log "Verifying SHA-256 checksum for ${bin_path}"
+    sha256sum -c "${bin_path}.sha256"
+  fi
+}
+
+install_packages() {
+  local -a packages=("${CORE_PACKAGES[@]}")
+  if [[ "$MODE" == "cluster" ]]; then
+    packages+=("${CLUSTER_PACKAGES[@]}")
+  fi
+
+  if [[ "$OFFLINE" -eq 1 ]]; then
+    log "Offline mode enabled; skipping apt-get update"
+    local -a missing=()
+    local pkg
+    for pkg in "${packages[@]}"; do
+      if ! dpkg-query -W -f="\${Status}" "$pkg" 2> /dev/null | grep -q 'install ok installed'; then
+        missing+=("$pkg")
+      fi
+    done
+    if [[ "${#missing[@]}" -eq 0 ]]; then
+      log "All required packages are already installed."
+      return 0
+    fi
+    run_cmd env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${missing[@]}"
+    return 0
+  fi
+
+  run_cmd apt-get update -qq
+  run_cmd env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${packages[@]}"
+}
+
+write_env_file() {
+  local env_file="/etc/sparkve/sparkved.env"
+  local legacy_env="/etc/sparkve/sparkve.env"
+  local upgraded=0
+
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    log "DRY-RUN: ensure ${env_file} (0600 root:root) contains SPARKVE_MODE=${MODE}"
+    log "DRY-RUN: migrate legacy ${legacy_env} with transitional symlink only if present as regular file"
+    return 0
+  fi
+
+  if [[ -f "$legacy_env" && ! -L "$legacy_env" ]]; then
+    if [[ ! -f "$env_file" ]]; then
+      log "Migrating legacy ${legacy_env} to canonical ${env_file}"
+      mv "$legacy_env" "$env_file"
+      ln -sfn sparkved.env "$legacy_env"
+      upgraded=1
+    else
+      cp -a "$legacy_env" "${legacy_env}.pre-migration"
+      chmod 0600 "${legacy_env}.pre-migration"
+      chown root:root "${legacy_env}.pre-migration"
+      log "WARNING: both ${legacy_env} and ${env_file} exist as regular files; backed up legacy file to ${legacy_env}.pre-migration"
+    fi
+  elif [[ -L "$legacy_env" ]]; then
+    upgraded=1
+  fi
+
+  if [[ ! -f "$env_file" ]]; then
+    (
+      umask 077
+      cat > "$env_file" << EOF
+SPARKVE_MODE=${MODE}
+SPARKVE_LISTEN_ADDR=127.0.0.1:8080
+SPARKVE_STATE_DIR=/var/lib/sparkve
+SPARKVE_LIBVIRT_SOCKET=/run/libvirt/libvirt-sock
+# Configure TLS + PostgreSQL + secrets externally (never commit credentials).
+# SPARKVE_TLS_ENABLED=true
+# SPARKVE_DATABASE_URL=
+# SPARKVE_DISABLE_VHOST_NET=true
+EOF
+    )
+  elif grep -q '^SPARKVE_MODE=' "$env_file"; then
+    sed -i "s/^SPARKVE_MODE=.*/SPARKVE_MODE=${MODE}/" "$env_file"
+  else
+    printf '\nSPARKVE_MODE=%s\n' "$MODE" >> "$env_file"
+  fi
+
+  chmod 0600 "$env_file"
+  chown root:root "$env_file"
+
+  if [[ "$upgraded" -eq 1 ]]; then
+    log "Legacy upgrade detected; transitional symlink ${legacy_env} -> sparkved.env preserved."
+  fi
+}
+
+configure_libvirt_socket() {
+  local conf="/etc/libvirt/libvirtd.conf"
+  [[ -f "$conf" ]] || return 0
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    log "DRY-RUN: ensure unix_sock_group = \"libvirt\" and unix_sock_rw_perms = \"0660\" in ${conf}"
+    return 0
+  fi
+  # Harden libvirt Unix socket permissions (CVE-2026-15268: 0660 root:libvirt)
+  if grep -qE '^#?unix_sock_group' "$conf"; then
+    sed -i 's/^#\?unix_sock_group.*/unix_sock_group = "libvirt"/' "$conf"
+  else
+    printf '\nunix_sock_group = "libvirt"\n' >> "$conf"
+  fi
+  if grep -qE '^#?unix_sock_rw_perms' "$conf"; then
+    sed -i 's/^#\?unix_sock_rw_perms.*/unix_sock_rw_perms = "0660"/' "$conf"
+  else
+    printf 'unix_sock_rw_perms = "0660"\n' >> "$conf"
+  fi
+}
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --mode)
+      [[ $# -ge 2 ]] || die "--mode requires standalone or cluster"
+      MODE="$2"
+      validate_mode "$MODE"
+      shift 2
+      ;;
+    --mode=*)
+      MODE="${1#--mode=}"
+      validate_mode "$MODE"
+      shift
+      ;;
+    --offline)
+      OFFLINE=1
+      shift
+      ;;
+    --dry-run)
+      DRY_RUN=1
+      shift
+      ;;
+    --sparkved)
+      [[ $# -ge 2 ]] || die "--sparkved requires a path"
+      SPARKVED_BIN="$2"
+      shift 2
+      ;;
+    --helper)
+      [[ $# -ge 2 ]] || die "--helper requires a path"
+      HELPER_BIN="$2"
+      shift 2
+      ;;
+    --cli)
+      [[ $# -ge 2 ]] || die "--cli requires a path"
+      CLI_BIN="$2"
+      shift 2
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *)
+      die "Unknown option: $1"
+      ;;
+  esac
+done
+
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+DEPLOY_ROOT="$(cd -- "$SCRIPT_DIR/.." && pwd)"
+
+if [[ "$DRY_RUN" -eq 0 ]]; then
+  [[ "$EUID" -eq 0 ]] || die "Run as root (or pass --dry-run)"
+  [[ -r /etc/os-release ]] || die "/etc/os-release missing"
+  # shellcheck disable=SC1091
+  . /etc/os-release
+  [[ "${ID:-}" == "debian" && ("${VERSION_ID:-}" == 13* || "${VERSION_ID:-}" == 14*) ]] || die "Expected Debian 13 (trixie) or Debian 14 (forky), found ${PRETTY_NAME:-unknown}"
+fi
+
+if [[ -z "$HELPER_BIN" && -n "$SPARKVED_BIN" && -f "$(dirname -- "$SPARKVED_BIN")/sparkved-helper" ]]; then
+  HELPER_BIN="$(dirname -- "$SPARKVED_BIN")/sparkved-helper"
+fi
+
+if [[ -n "$SPARKVED_BIN" ]]; then
+  verify_binary "sparkved" "$SPARKVED_BIN"
+fi
+if [[ -n "$HELPER_BIN" ]]; then
+  verify_binary "sparkved-helper" "$HELPER_BIN"
+fi
+if [[ -n "$CLI_BIN" ]]; then
+  verify_binary "sparkve-cli" "$CLI_BIN"
+fi
+
+log "Installing Debian 13/14 hypervisor prerequisites (mode=${MODE}, offline=${OFFLINE})"
+install_packages
+
+if [[ "$DRY_RUN" -eq 0 ]]; then
+  if ! id -u sparkve > /dev/null 2>&1; then
+    if getent group kvm > /dev/null 2>&1; then
+      useradd --system --home-dir /var/lib/sparkve --shell /usr/sbin/nologin --groups kvm,libvirt sparkve
+    else
+      useradd --system --home-dir /var/lib/sparkve --shell /usr/sbin/nologin --groups libvirt sparkve
+    fi
+  fi
+  BACKUP_DIR="$(mktemp -d /tmp/sparkve-install-backup.XXXXXX)"
+  if [[ -f /usr/local/bin/sparkved ]]; then
+    cp -a /usr/local/bin/sparkved "$BACKUP_DIR/sparkved"
+  fi
+  if [[ -f /usr/local/bin/sparkved-helper ]]; then
+    cp -a /usr/local/bin/sparkved-helper "$BACKUP_DIR/sparkved-helper"
+  fi
+  if [[ -f /lib/systemd/system/sparkved.service ]]; then
+    cp -a /lib/systemd/system/sparkved.service "$BACKUP_DIR/sparkved.service.lib"
+  fi
+  if [[ -f /etc/systemd/system/sparkved.service ]]; then
+    cp -a /etc/systemd/system/sparkved.service "$BACKUP_DIR/sparkved.service.etc"
+  fi
+  if [[ -f /lib/systemd/system/sparkved-helper.service ]]; then
+    cp -a /lib/systemd/system/sparkved-helper.service "$BACKUP_DIR/sparkved-helper.service.lib"
+  fi
+  if [[ -f /etc/apparmor.d/usr.local.bin.sparkved ]]; then
+    cp -a /etc/apparmor.d/usr.local.bin.sparkved "$BACKUP_DIR/usr.local.bin.sparkved"
+  fi
+  if [[ -f /etc/apparmor.d/usr.local.bin.sparkved-helper ]]; then
+    cp -a /etc/apparmor.d/usr.local.bin.sparkved-helper "$BACKUP_DIR/usr.local.bin.sparkved-helper"
+  fi
+fi
+
+run_cmd install -d -m 0750 -o root -g sparkve /etc/sparkve
+run_cmd install -d -m 0750 -o sparkve -g sparkve \
+  /var/lib/sparkve \
+  /var/lib/sparkve/images \
+  /var/lib/sparkve/iso \
+  /var/lib/sparkve/cloudinit \
+  /var/lib/sparkve/nvram \
+  /var/lib/sparkve/staging \
+  /var/log/sparkve
+
+if [[ -n "$SPARKVED_BIN" ]]; then
+  run_cmd install -m 0755 "$SPARKVED_BIN" /usr/local/bin/sparkved
+fi
+if [[ -n "$HELPER_BIN" ]]; then
+  run_cmd install -m 0755 "$HELPER_BIN" /usr/local/bin/sparkved-helper
+fi
+if [[ -n "$CLI_BIN" ]]; then
+  run_cmd install -m 0755 "$CLI_BIN" /usr/local/bin/sparkve-cli
+fi
+
+configure_libvirt_socket
+
+# Install canonical systemd units only under /lib/systemd/system to avoid shadowing .deb upgrades.
+if [[ -f "$DEPLOY_ROOT/systemd/sparkve-failure-notify@.service" ]]; then
+  run_cmd install -d -m 0755 /lib/systemd/system
+  run_cmd install -m 0644 "$DEPLOY_ROOT/systemd/sparkve-failure-notify@.service" /lib/systemd/system/sparkve-failure-notify@.service
+fi
+
+if [[ -f "$DEPLOY_ROOT/systemd/sparkved.service" ]]; then
+  run_cmd install -d -m 0755 /lib/systemd/system
+  run_cmd install -m 0644 "$DEPLOY_ROOT/systemd/sparkved.service" /lib/systemd/system/sparkved.service
+  if [[ -f /etc/systemd/system/sparkved.service ]]; then
+    log "Removing shadowing unit /etc/systemd/system/sparkved.service"
+    run_cmd rm -f /etc/systemd/system/sparkved.service
+  fi
+fi
+
+if [[ -n "$HELPER_BIN" || -x /usr/local/bin/sparkved-helper ]]; then
+  if [[ -f "$DEPLOY_ROOT/systemd/sparkved-helper.service" ]]; then
+    run_cmd install -d -m 0755 /lib/systemd/system
+    run_cmd install -m 0644 "$DEPLOY_ROOT/systemd/sparkved-helper.service" /lib/systemd/system/sparkved-helper.service
+    if [[ -f /etc/systemd/system/sparkved-helper.service ]]; then
+      log "Removing shadowing unit /etc/systemd/system/sparkved-helper.service"
+      run_cmd rm -f /etc/systemd/system/sparkved-helper.service
+    fi
+  fi
+  if [[ -f "$DEPLOY_ROOT/apparmor/usr.local.bin.sparkved-helper" ]]; then
+    run_cmd install -d -m 0755 /etc/apparmor.d
+    run_cmd install -m 0644 "$DEPLOY_ROOT/apparmor/usr.local.bin.sparkved-helper" /etc/apparmor.d/usr.local.bin.sparkved-helper
+    if [[ "$DRY_RUN" -eq 1 ]]; then
+      log "DRY-RUN: apparmor_parser -r /etc/apparmor.d/usr.local.bin.sparkved-helper"
+    elif command -v apparmor_parser > /dev/null 2>&1 && [[ -d /sys/kernel/security/apparmor ]]; then
+      log "Reloading AppArmor profile /etc/apparmor.d/usr.local.bin.sparkved-helper"
+      apparmor_parser -r /etc/apparmor.d/usr.local.bin.sparkved-helper
+    fi
+  fi
+fi
+
+if [[ -f "$DEPLOY_ROOT/systemd/libvirtd-oom.conf" ]]; then
+  run_cmd install -d -m 0755 /etc/systemd/system/libvirtd.service.d
+  run_cmd install -m 0644 "$DEPLOY_ROOT/systemd/libvirtd-oom.conf" /etc/systemd/system/libvirtd.service.d/sparkve-oom.conf
+fi
+
+if [[ -f "$DEPLOY_ROOT/systemd/postgresql-oom.conf" ]]; then
+  run_cmd install -d -m 0755 /etc/systemd/system/postgresql.service.d
+  run_cmd install -m 0644 "$DEPLOY_ROOT/systemd/postgresql-oom.conf" /etc/systemd/system/postgresql.service.d/sparkve-oom.conf
+fi
+
+# Stage backup scripts and systemd timers (intentionally disabled until operator configures off-host targets).
+for bkp_name in sparkve-pg-backup sparkve-host-config-backup; do
+  if [[ -f "$DEPLOY_ROOT/backup/${bkp_name}.sh" ]]; then
+    run_cmd install -d -m 0755 /usr/local/sbin
+    run_cmd install -m 0755 "$DEPLOY_ROOT/backup/${bkp_name}.sh" "/usr/local/sbin/${bkp_name}.sh"
+  fi
+  if [[ -f "$DEPLOY_ROOT/backup/${bkp_name}.service" ]]; then
+    run_cmd install -d -m 0755 /etc/systemd/system
+    if [[ "$DRY_RUN" -eq 1 ]]; then
+      log "DRY-RUN: stage /etc/systemd/system/${bkp_name}.service (ExecStart -> /usr/local/sbin/${bkp_name}.sh)"
+    else
+      sed 's|/usr/local/bin/|/usr/local/sbin/|g' "$DEPLOY_ROOT/backup/${bkp_name}.service" > "/etc/systemd/system/${bkp_name}.service"
+      chmod 0644 "/etc/systemd/system/${bkp_name}.service"
+    fi
+  fi
+  if [[ -f "$DEPLOY_ROOT/backup/${bkp_name}.timer" ]]; then
+    run_cmd install -d -m 0755 /etc/systemd/system
+    run_cmd install -m 0644 "$DEPLOY_ROOT/backup/${bkp_name}.timer" "/etc/systemd/system/${bkp_name}.timer"
+  fi
+done
+log "Backup timers staged under /etc/systemd/system (disabled until /etc/sparkve/*-backup.env and off-host target are configured)."
+
+if [[ -f "$DEPLOY_ROOT/systemd/journald-sparkve.conf" ]]; then
+  run_cmd install -d -m 0755 /etc/systemd/journald.conf.d
+  run_cmd install -m 0644 "$DEPLOY_ROOT/systemd/journald-sparkve.conf" /etc/systemd/journald.conf.d/sparkve.conf
+fi
+
+if [[ -f "$DEPLOY_ROOT/logrotate/sparkve" ]]; then
+  run_cmd install -d -m 0755 /etc/logrotate.d
+  run_cmd install -m 0644 "$DEPLOY_ROOT/logrotate/sparkve" /etc/logrotate.d/sparkve
+fi
+
+if [[ -f "$DEPLOY_ROOT/nginx/sparkve.conf" ]]; then
+  run_cmd install -d -m 0755 /etc/nginx/sites-available
+  run_cmd install -m 0644 "$DEPLOY_ROOT/nginx/sparkve.conf" /etc/nginx/sites-available/sparkve.conf.template
+  log "Nginx template placed at /etc/nginx/sites-available/sparkve.conf.template (replace placeholders before enabling)."
+fi
+
+if [[ -f "$DEPLOY_ROOT/apparmor/usr.local.bin.sparkved" ]]; then
+  run_cmd install -d -m 0755 /etc/apparmor.d
+  run_cmd install -m 0644 "$DEPLOY_ROOT/apparmor/usr.local.bin.sparkved" /etc/apparmor.d/usr.local.bin.sparkved
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    log "DRY-RUN: apparmor_parser -r /etc/apparmor.d/usr.local.bin.sparkved"
+  elif command -v apparmor_parser > /dev/null 2>&1 && [[ -d /sys/kernel/security/apparmor ]]; then
+    log "Reloading AppArmor profile /etc/apparmor.d/usr.local.bin.sparkved"
+    apparmor_parser -r /etc/apparmor.d/usr.local.bin.sparkved
+  else
+    log "WARNING: AppArmor parser or kernel interface unavailable; profile copied but not loaded."
+  fi
+fi
+
+write_env_file
+
+run_cmd systemctl daemon-reload
+if [[ -f /etc/systemd/journald.conf.d/sparkve.conf ]]; then
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    log "DRY-RUN: systemctl restart systemd-journald"
+  else
+    systemctl restart systemd-journald || true
+  fi
+fi
+run_cmd systemctl enable libvirtd.service
+run_cmd systemctl restart libvirtd.service
+if [[ -x /usr/local/bin/sparkved-helper && -f /lib/systemd/system/sparkved-helper.service ]]; then
+  run_cmd systemctl enable --now sparkved-helper.service
+fi
+if [[ -x /usr/local/bin/sparkved ]]; then
+  run_cmd systemctl enable --now sparkved.service
+fi
+
+log "SparkVE Debian 13/14 installation completed (mode=${MODE}, offline=${OFFLINE}, dry_run=${DRY_RUN})."

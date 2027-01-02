@@ -1,0 +1,5 @@
+# Public health and authentication bootstrap endpoints (/api/health,
+# /api/auth/status, /api/auth/setup, /api/auth/login) intentionally declare
+# `security: []` in docs/openapi.yaml so unauthenticated probes/login work.
+skip-check:
+  - CKV_OPENAPI_5

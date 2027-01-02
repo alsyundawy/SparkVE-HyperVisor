@@ -1,0 +1,117 @@
+# Last Modified: 2027-01-01
+# AppArmor least-privilege profile for /usr/local/bin/sparkved (HOSTSEC-01)
+abi <abi/4.0>,
+
+include <tunables/global>
+
+/usr/local/bin/sparkved flags=(attach_disconnected) {
+  include <abstractions/base>
+  include <abstractions/nameservice>
+  include <abstractions/ssl_certs>
+
+  network inet stream,
+  network inet dgram,
+  network inet6 stream,
+  network unix stream,
+  network unix dgram,
+
+  # Read-only host telemetry & discovery (incl. v0.13.x/v0.14.x deep telemetry & Linux PSI)
+  /usr/local/bin/sparkved r,
+  /dev/kvm rw,
+  /proc/stat r,
+  /proc/meminfo r,
+  /proc/vmstat r,
+  /proc/loadavg r,
+  /proc/uptime r,
+  /proc/cpuinfo r,
+  /proc/diskstats r,
+  /proc/spl/kstat/zfs/arcstats r,
+  /proc/net/** r,
+  /proc/pressure/cpu r,
+  /proc/pressure/memory r,
+  /proc/pressure/io r,
+  /proc/self/** r,
+  /proc/[0-9]*/cgroup r,
+  /proc/[0-9]*/mountinfo r,
+  /proc/[0-9]*/net/dev r,
+  /proc/sys/kernel/hostname r,
+  /proc/sys/net/core/somaxconn r,
+  /proc/sys/vm/max_map_count r,
+  / r,
+  /sys/bus/nd/devices/ r,
+  /usr/share/mime/globs2 r,
+  /sys/devices/** r,
+  /sys/kernel/iommu_groups/ r,
+  /sys/kernel/iommu_groups/** r,
+  /sys/kernel/mm/hugepages/** r,
+  /sys/kernel/mm/ksm/** r,
+  /sys/class/tpm/** r,
+  /sys/class/net/** r,
+  /sys/bus/pci/devices/** r,
+  /sys/fs/cgroup/** r,
+  /etc/os-release r,
+  # Non-secret TLS/CA certificates only (B22).
+  # /etc/sparkve/** r was removed so the web process cannot read sparkved.env.
+  /etc/sparkve/ca.crt r,
+  /etc/sparkve/certs/** r,
+  # Ceph configuration (/etc/ceph/**) moved to privileged sparkved-helper.
+  /run/corosync/** r,
+  /dev/shm/qb-* rwk,
+  /dev/shm/qb-*/** rwk,
+
+  # Durable state, VM disk/ISO paths, systemd notify & helper RPC socket
+  /var/lib/sparkve/ r,
+  /var/lib/sparkve/** rwk,
+  /sparkve-zfs/ r,
+  /sparkve-zfs/** rwk,
+  /var/log/ceph/** rw,
+  /run/sparkve/ r,
+  /run/sparkve/** rwk,
+  /run/sparkve-helper/helper.sock rw,
+  /run/systemd/notify w,
+  /run/libvirt/libvirt-sock rw,
+
+  # Allowlisted non-shell hypervisor/cluster tools (argv only)
+  /usr/bin/qemu-img ix,
+  /usr/bin/qemu-system-x86_64 ix,
+  /usr/bin/cloud-localds ix,
+  /usr/bin/genisoimage ix,
+  /usr/sbin/zpool ix,
+  /usr/bin/ceph ix,
+  /usr/bin/rbd ix,
+  /usr/sbin/corosync-quorumtool ix,
+  /usr/sbin/corosync-cmapctl ix,
+  /usr/bin/journalctl ix,
+  /usr/local/bin/etcdctl ix,
+  /usr/local/bin/sparkve-cli ix,
+  /usr/bin/apt ix,
+  /usr/bin/apt-cache ix,
+  /usr/bin/apt-get ix,
+  /usr/bin/dpkg ix,
+  /usr/bin/docker ix,
+  /usr/bin/podman ix,
+  /usr/bin/kubectl ix,
+  /usr/bin/vagrant ix,
+  /usr/bin/ischroot ix,
+  /usr/bin/ls ix,
+  /usr/sbin/nft ix,
+  /usr/bin/wg ix,
+  /usr/bin/ovs-vsctl ix,
+  /usr/sbin/smartctl ix,
+  /usr/bin/virsh ix,
+  /usr/bin/lxc-info ix,
+  /usr/bin/lxc-ls ix,
+
+  # SuperAdmin-only interactive PTY WebSocket console (internal/console/pty_relay.go)
+  # Requires valid single-use ticket + Origin check + SuperAdmin role.
+  # On Debian 13, /bin/sh symlinks to /usr/bin/dash. Omitting /bin/sh ix avoids
+  # conflicting with deny /usr/bin/dash x; bash runs inherited (ix) with no child profiles.
+  /{usr/,}bin/bash ix,
+
+  # Deny sensitive secrets, env files, host credentials & unapproved shells
+  deny /etc/sparkve/sparkved.env rwx,
+  deny /etc/sparkve/sparkve.env rwx,
+  deny /etc/shadow r,
+  deny /root/** rwx,
+  deny /usr/bin/dash x,
+}

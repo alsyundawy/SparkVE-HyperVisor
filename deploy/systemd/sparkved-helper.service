@@ -1,0 +1,40 @@
+# Install under /lib/systemd/system/sparkved-helper.service (do not copy to /etc/systemd/system/).
+[Unit]
+Description=SparkVE-HyperVisor Privileged RPC Helper Daemon
+Documentation=https://github.com/alsyundawy/SparkVE-HyperVisor
+After=network-online.target
+Wants=network-online.target
+Before=sparkved.service
+OnFailure=sparkve-failure-notify@%n.service
+
+[Service]
+Type=notify
+NotifyAccess=main
+WatchdogSec=30s
+User=root
+Group=sparkve
+RuntimeDirectory=sparkve-helper
+RuntimeDirectoryMode=0750
+EnvironmentFile=-/etc/sparkve/sparkved-helper.env
+ExecStart=/usr/local/bin/sparkved-helper
+Restart=on-failure
+RestartSec=3s
+LimitNOFILE=65536
+MemoryMax=512M
+# Cap privileged helper CPU at 1 core; raise via systemd drop-in on large hosts.
+CPUQuota=100%
+OOMScoreAdjust=-800
+UMask=0027
+
+# Hardening (least-privilege root helper; NoNewPrivileges=false retained solely
+# so lxc-usernsexec/newuidmap and mount helpers function inside bounded caps).
+NoNewPrivileges=false
+PrivateTmp=true
+ProtectHome=true
+ProtectKernelModules=true
+LockPersonality=true
+CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH CAP_FOWNER CAP_KILL CAP_MKNOD CAP_NET_ADMIN CAP_NET_RAW CAP_SETGID CAP_SETUID CAP_SYS_ADMIN CAP_SYS_CHROOT CAP_SYS_PTRACE CAP_SYS_RAWIO
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+
+[Install]
+WantedBy=multi-user.target

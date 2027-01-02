@@ -1,0 +1,52 @@
+# SparkVE-HyperVisor v0.14.3 Prometheus scrape template
+# Target subnet uses internal RFC1918 management placeholders (node1-node3).
+# Provision /etc/sparkve/metrics-scrape.token with a scoped metrics:scrape token
+# (mode 0640, owned by prometheus group); never commit bearer tokens to Git.
+# Terminate TLS at the reverse proxy or internal mesh when scraping across nodes.
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  scrape_timeout: 10s
+
+rule_files:
+  - sparkve-alerts.yml
+
+scrape_configs:
+  - job_name: sparkve-control-plane
+    metrics_path: /api/metrics
+    scheme: http
+    scrape_interval: 15s
+    scrape_timeout: 10s
+    bearer_token_file: /etc/sparkve/metrics-scrape.token
+    # Enforce hard per-node cardinality budget (<= 5,000 series/node).
+    sample_limit: 5000
+    label_limit: 12
+    label_name_length_limit: 64
+    label_value_length_limit: 128
+
+    static_configs:
+      - targets:
+          - 10.200.0.101:8080
+        labels:
+          node: node1
+          role: control-plane
+      - targets:
+          - 10.200.0.102:8080
+        labels:
+          node: node2
+          role: control-plane
+      - targets:
+          - 10.200.0.103:8080
+        labels:
+          node: node3
+          role: control-plane
+
+    metric_relabel_configs:
+      # Retain bounded SparkVE exposition families (enforced by exporter allowlist + 5,000 series cap).
+      - source_labels: [__name__]
+        action: keep
+        regex: sparkve_.*
+      # Defense-in-depth: strip any high-cardinality ephemeral labels.
+      - action: labeldrop
+        regex: (instance_uuid|request_id|session_id|token_id|pid|task_id|pod_uid)

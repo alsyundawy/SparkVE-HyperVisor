@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily SparkVE-HyperVisor PostgreSQL Backup Timer
+
+[Timer]
+OnCalendar=*-*-* 02:15:00
+RandomizedDelaySec=15m
+Persistent=true
+Unit=sparkve-pg-backup.service
+
+[Install]
+WantedBy=timers.target

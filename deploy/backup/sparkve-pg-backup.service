@@ -1,0 +1,32 @@
+[Unit]
+Description=SparkVE-HyperVisor PostgreSQL Encrypted Backup
+Documentation=https://github.com/alsyundawy/SparkVE-HyperVisor
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=sparkve
+Group=sparkve
+# Optional operator config (BACKUP_DIR, AGE_RECIPIENTS_FILE, OFFNODE_HOOK_SCRIPT, PGHOST, PGPASSFILE).
+# Keep mode 0600 root:root; never commit credentials to the repository.
+EnvironmentFile=-/etc/sparkve/pg-backup.env
+ExecStart=/usr/local/bin/sparkve-pg-backup.sh --backup
+UMask=0077
+TimeoutStartSec=30min
+Nice=10
+IOSchedulingClass=idle
+
+# Hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectControlGroups=true
+ProtectKernelModules=true
+ProtectKernelTunables=true
+LockPersonality=true
+RestrictSUIDSGID=true
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+ReadWritePaths=/var/backups/sparkve/postgres

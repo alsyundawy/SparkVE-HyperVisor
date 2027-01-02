@@ -1,0 +1,161 @@
+#!/usr/bin/env bash
+# SparkVE-HyperVisor — Debian 13 systemd-boot Dual ESP Mirror Hook (G.6 #3)
+# Install at (mode 0755 root:root):
+#   /etc/kernel/postinst.d/zz-sync-esp
+#   /etc/initramfs/post-update.d/zz-sync-esp
+#
+# Config file: /etc/sparkve/esp-sync.conf (mode 0644 root:root)
+#   PRIMARY_ESP="/boot/efi"
+#   SECONDARY_ESPS=("UUID=<ESP2_UUID>")
+#   MIN_ESP_MIB=1024
+#
+# Debian 13 has NO proxmox-boot-tool. This hook mirrors the primary >= 1 GiB VFAT ESP
+# (containing Zabbly 7.3.x LTS + fallback signed Debian stock kernel) onto secondary ESPs.
+# NVRAM boot entries MUST be registered separately via efibootmgr (see deploy/zfs/README.md).
+set -euo pipefail
+umask 077
+export LC_ALL=C
+
+CONFIG_FILE="/etc/sparkve/esp-sync.conf"
+PRIMARY_ESP="/boot/efi"
+MIN_ESP_MIB=1024
+DRY_RUN=0
+SECONDARY_ESPS=()
+TEMP_MOUNTS=()
+
+log() {
+	printf '[zz-sync-esp] %s %s\n' "$(date -u +'%Y-%m-%dT%H:%M:%SZ')" "$*" >&2
+}
+
+die() {
+	log "ERROR: $*"
+	exit 1
+}
+
+cleanup() {
+	local rc=$?
+	set +e
+	if ((${#TEMP_MOUNTS[@]} > 0)); then
+		local mnt
+		for mnt in "${TEMP_MOUNTS[@]}"; do
+			if mountpoint -q "${mnt}"; then
+				umount "${mnt}" || log "WARNING: failed to unmount ${mnt}"
+			fi
+			if [[ -d "${mnt}" ]]; then
+				rmdir "${mnt}" || true
+			fi
+		done
+	fi
+	exit "${rc}"
+}
+trap cleanup EXIT INT TERM
+
+require_cmd() {
+	local cmd="$1"
+	command -v "${cmd}" >/dev/null 2>&1 || die "required command not found: ${cmd}"
+}
+
+verify_esp_mount() {
+	local mnt="$1"
+	local label="$2"
+	mountpoint -q "${mnt}" || die "${label} is not mounted: ${mnt}"
+
+	local fstype
+	fstype="$(findmnt -no FSTYPE "${mnt}")"
+	[[ "${fstype}" == "vfat" ]] || die "${label} (${mnt}) must be vfat, got: ${fstype}"
+
+	local size_mib
+	size_mib="$(df -BM --output=size "${mnt}" | awk 'NR==2 { gsub(/[^0-9]/, "", $1); print $1 }')"
+	[[ "${size_mib}" =~ ^[0-9]+$ ]] || die "unable to determine size in MiB for ${label} (${mnt})"
+	if ((size_mib < MIN_ESP_MIB)); then
+		die "${label} (${mnt}) size ${size_mib} MiB is smaller than required ${MIN_ESP_MIB} MiB (G.6 #3 requires >= 1 GiB VFAT ESP)"
+	fi
+	log "verified ${label}: ${mnt} (fstype=${fstype}, size=${size_mib}MiB)"
+}
+
+parse_cli() {
+	while (($# > 0)); do
+		case "$1" in
+			--dry-run)
+				DRY_RUN=1
+				shift
+				;;
+			--config)
+				(($# >= 2)) || die "--config requires a path"
+				CONFIG_FILE="$2"
+				shift 2
+				;;
+			*)
+				# Ignore positional args passed by kernel postinst.d (version, image path).
+				shift
+				;;
+		esac
+	done
+}
+
+main() {
+	parse_cli "$@"
+
+	if [[ ! -f "${CONFIG_FILE}" ]]; then
+		log "config ${CONFIG_FILE} not present; skipping secondary ESP sync"
+		exit 0
+	fi
+
+	# shellcheck source=/dev/null
+	source "${CONFIG_FILE}"
+
+	require_cmd findmnt
+	require_cmd mountpoint
+	require_cmd rsync
+	require_cmd df
+
+	if ((${#SECONDARY_ESPS[@]} == 0)); then
+		log "SECONDARY_ESPS is empty in ${CONFIG_FILE}; nothing to mirror"
+		exit 0
+	fi
+
+	verify_esp_mount "${PRIMARY_ESP}" "primary ESP"
+	[[ -f "${PRIMARY_ESP}/EFI/systemd/systemd-bootx64.efi" || -f "${PRIMARY_ESP}/loader/loader.conf" ]] \
+		|| log "WARNING: systemd-boot files not detected under ${PRIMARY_ESP}; verify bootctl status"
+
+	local primary_src
+	primary_src="$(findmnt -no SOURCE "${PRIMARY_ESP}")"
+
+	local entry target_mnt created_tmp target_src
+	for entry in "${SECONDARY_ESPS[@]}"; do
+		[[ -n "${entry}" ]] || continue
+		created_tmp=0
+		if [[ "${entry}" == UUID=* || "${entry}" == PARTUUID=* ]]; then
+			target_mnt="$(mktemp -d /run/sparkve-esp-sync.XXXXXX)"
+			TEMP_MOUNTS+=("${target_mnt}")
+			created_tmp=1
+			mount -o rw,umask=0077 "${entry}" "${target_mnt}" || die "failed to mount secondary ESP ${entry}"
+		else
+			[[ "${entry}" == /* ]] || die "secondary ESP entry must be UUID=..., PARTUUID=..., or absolute path: ${entry}"
+			target_mnt="${entry}"
+		fi
+
+		verify_esp_mount "${target_mnt}" "secondary ESP (${entry})"
+		target_src="$(findmnt -no SOURCE "${target_mnt}")"
+		[[ "${target_src}" != "${primary_src}" ]] || die "refusing to sync ESP onto itself (${primary_src})"
+
+		if ((DRY_RUN == 1)); then
+			log "DRY-RUN: would rsync -rt --delete --no-owner --no-group --no-perms --modify-window=1 ${PRIMARY_ESP}/ ${target_mnt}/"
+		else
+			log "mirroring ${PRIMARY_ESP}/ -> ${target_mnt}/"
+			# VFAT lacks POSIX ownership/permissions/symlinks; use -rt with --modify-window=1.
+			rsync -rt --delete --no-owner --no-group --no-perms --modify-window=1 "${PRIMARY_ESP}/" "${target_mnt}/"
+			sync
+			log "mirror complete for ${entry} (verify NVRAM entries with efibootmgr -v)"
+		fi
+
+		if ((created_tmp == 1)); then
+			umount "${target_mnt}" || die "failed to unmount temporary ESP mount ${target_mnt}"
+			rmdir "${target_mnt}" || true
+		fi
+	done
+
+	TEMP_MOUNTS=()
+}
+
+main "$@"

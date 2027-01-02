@@ -1,0 +1,15 @@
+node_modules/
+build/
+dist/
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
+.sparkve-data/
+.sparkve-vma-backups/
+sparkve/
+.local/
+DEPLOYMENT_LOCAL.md
+*.local.md
+

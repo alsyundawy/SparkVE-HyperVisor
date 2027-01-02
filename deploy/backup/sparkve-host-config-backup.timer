@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily SparkVE-HyperVisor Host Configuration Backup Timer (G.6 #6)
+
+[Timer]
+OnCalendar=*-*-* 02:45:00
+RandomizedDelaySec=15m
+Persistent=true
+Unit=sparkve-host-config-backup.service
+
+[Install]
+WantedBy=timers.target

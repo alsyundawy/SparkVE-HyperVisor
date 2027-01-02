@@ -1,0 +1,5 @@
+{
+  "name": "SparkVE-HyperVisor",
+  "description": "Enterprise bare-metal hypervisor management platform for Debian 13 (Trixie) with QEMU/KVM, libvirt, OpenZFS, Ceph, Corosync/HA, RBAC, and real-time telemetry.",
+  "requestFramePermissions": []
+}

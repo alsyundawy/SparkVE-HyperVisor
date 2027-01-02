@@ -1,0 +1,20 @@
+# SparkVE-HyperVisor — kdump-tools Forensic Crash Dump Baseline (Opt-In Bare-Metal)
+# Target path: /etc/default/kdump-tools (mode 0644 root:root)
+# Compliance: Blueprint v5.1 G.4 #6 (forensic vmcore capture + /var/crash space cap).
+#
+# SETUP:
+#   - Set USE_KDUMP=0 on nested lab VMs; set USE_KDUMP=1 opt-in on bare-metal production hosts.
+#   - Reserve memory via kernel cmdline in /etc/default/grub.d/99-sparkve-kdump.cfg, e.g.:
+#       GRUB_CMDLINE_LINUX_DEFAULT="$GRUB_CMDLINE_LINUX_DEFAULT crashkernel=<CRASHKERNEL_SPEC>"
+#     Typical sizing: 512M-:256M (small hosts) or 4G-32G:512M,32G-64G:1024M,64G-:2048M.
+#   - Run: update-grub && systemctl enable kdump-tools && kdump-config show
+#   - Verify free disk space on /var/crash exceeds host RAM dump size (makedumpfile -d 31).
+
+USE_KDUMP=<USE_KDUMP>
+KDUMP_SYSCTL="kernel.panic_on_oops=1"
+KDUMP_COREDIR="/var/crash"
+KDUMP_FAIL_CMD=""
+KDUMP_DUMP_DMESG=1
+KDUMP_NUM_DUMPS=2
+MAKEDUMP_ARGS="-c -d 31"
+KDUMP_CMDLINE_APPEND="irqpoll nr_cpus=1 reset_devices cgroup_disable=memory mce=off numa=off udev.children-max=2 panic=10 rootflags=nofail acpi_no_memhotplug transparent_hugepage=never nokaslr novmcoredd hest_disable"

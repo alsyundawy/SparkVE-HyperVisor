@@ -1,0 +1,34 @@
+# SparkVE-HyperVisor — fail2ban Baseline Configuration
+# Target path: /etc/fail2ban/jail.d/sparkve.local (mode 0644 root:root)
+# Compliance: Blueprint v5.1 G.6 #10 (rate-limit SSH with nftables/fail2ban).
+#
+# SECURITY:
+#   - Replace <SSH_PORT> and <ADMIN_TRUSTED_CIDR> before enabling.
+#   - Replace <SUBNET> with the isolated private cluster interconnect (e.g. 10.200.0.96/28).
+#   - Pair with nftables dual-table filtering (IPv4 + IPv6) and key-only SSH hardening.
+
+[DEFAULT]
+backend = systemd
+bantime = 1h
+findtime = 10m
+maxretry = 5
+banaction = nftables-multiport
+banaction_allports = nftables-allports
+ignoreip = 127.0.0.1/8 ::1 <ADMIN_TRUSTED_CIDR> <SUBNET>
+
+[sshd]
+enabled = true
+port = <SSH_PORT>
+filter = sshd
+maxretry = 3
+bantime = 2h
+
+# Optional control-plane auth jail (enable only after installing a matching fail2ban filter
+# and verifying sparkved journal log format so legitimate operator sessions are never locked out).
+[sparkve-auth]
+enabled = false
+port = https
+journalmatch = _SYSTEMD_UNIT=sparkved.service
+maxretry = 10
+findtime = 5m
+bantime = 30m

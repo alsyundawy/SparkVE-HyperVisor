@@ -1,0 +1,329 @@
+groups:
+  - name: sparkve.rules
+    rules:
+      - alert: SparkVECorosyncQuorumLost
+        expr: sparkve_corosync_quorate{available="true"} == 0
+        for: 30s
+        labels:
+          severity: critical
+          component: corosync
+        annotations:
+          summary: "SparkVE cluster quorum lost"
+          description: "Corosync reports quorate=0 for over 30s. Fencing/HA operations must remain blocked until quorum is restored."
+          runbook: "docs/manual/04-datacenter-and-cluster-ha.md"
+
+      - alert: SparkVEHighMemoryUsage
+        expr: (sparkve_host_memory_bytes_used / sparkve_host_memory_bytes_total) > 0.88
+        for: 5m
+        labels:
+          severity: warning
+          component: host
+        annotations:
+          summary: "High host memory usage on {{ $labels.hostname }}"
+          description: "Memory utilization exceeded 88% for 5 minutes. Inspect DRS advisory recommendations."
+          runbook: "docs/manual/11-monitoring-telemetry-and-alerts.md"
+
+      - alert: SparkVEHighCPUUsage
+        expr: sparkve_host_cpu_usage_ratio > 0.85
+        for: 10m
+        labels:
+          severity: warning
+          component: host
+        annotations:
+          summary: "Sustained high CPU usage on {{ $labels.hostname }}"
+          description: "CPU busy ratio exceeded 0.85 for 10 minutes."
+          runbook: "docs/manual/11-monitoring-telemetry-and-alerts.md"
+
+      - alert: SparkVECephDegraded
+        expr: sparkve_ceph_healthy{available="true"} == 0
+        for: 2m
+        labels:
+          severity: critical
+          component: ceph
+        annotations:
+          summary: "Ceph storage health degraded"
+          description: "Ceph status is not HEALTH_OK for more than 2 minutes."
+          runbook: "docs/manual/07-storage-zfs-ceph-san.md"
+
+      - alert: SparkVEEtcdMemberDown
+        expr: sparkve_etcd_healthy_members{configured="true"} < sparkve_etcd_total_members{configured="true"}
+        for: 1m
+        labels:
+          severity: warning
+          component: etcd
+        annotations:
+          summary: "etcd member unhealthy"
+          description: "One or more configured etcd members are failing health checks."
+          runbook: "docs/manual/04-datacenter-and-cluster-ha.md"
+
+  - name: sparkve.host.rules
+    rules:
+      - alert: SparkVEHighDiskLatency
+        expr: sparkve_block_await_ms > 50
+        for: 5m
+        labels:
+          severity: warning
+          component: storage
+        annotations:
+          summary: "High block device I/O latency on {{ $labels.node }}/{{ $labels.device }}"
+          description: "Average I/O wait latency exceeded 50 ms for 5 minutes."
+          runbook: "docs/manual/07-storage-zfs-ceph-san.md"
+
+      - alert: SparkVEPSIMemoryStall
+        expr: sparkve_host_psi_avg60_ratio{resource="memory",mode="full"} > 0.10
+        for: 5m
+        labels:
+          severity: critical
+          component: host
+        annotations:
+          summary: "Memory PSI full stall critical on {{ $labels.node }}"
+          description: "Full memory stall ratio exceeded 10% over 60s average for 5 minutes."
+          runbook: "docs/manual/11-monitoring-telemetry-and-alerts.md"
+
+      - alert: SparkVEPSIIOStall
+        expr: sparkve_host_psi_avg60_ratio{resource="io",mode="full"} > 0.15
+        for: 5m
+        labels:
+          severity: warning
+          component: host
+        annotations:
+          summary: "I/O PSI full stall elevated on {{ $labels.node }}"
+          description: "Full I/O stall ratio exceeded 15% over 60s average for 5 minutes."
+          runbook: "docs/manual/11-monitoring-telemetry-and-alerts.md"
+
+      - alert: SparkVEOOMKillDetected
+        expr: increase(sparkve_host_vmstat_oom_kill_total[15m]) > 0
+        for: 0m
+        labels:
+          severity: critical
+          component: host
+        annotations:
+          summary: "Kernel OOM killer triggered on {{ $labels.node }}"
+          description: "One or more processes were terminated by the Linux OOM killer in the last 15 minutes."
+          runbook: "docs/manual/16-troubleshooting-dr-and-support.md"
+
+      - alert: SparkVESmartHealthDegraded
+        expr: sparkve_smart_healthy == 0
+        for: 5m
+        labels:
+          severity: critical
+          component: storage
+        annotations:
+          summary: "SMART health failed on {{ $labels.node }}/{{ $labels.device }}"
+          description: "Disk SMART overall health assessment reported FAILED."
+          runbook: "docs/manual/07-storage-zfs-ceph-san.md"
+
+      - alert: SparkVENvmeWearHigh
+        expr: sparkve_nvme_percentage_used >= 85
+        for: 1h
+        labels:
+          severity: warning
+          component: storage
+        annotations:
+          summary: "NVMe endurance wear high on {{ $labels.node }}/{{ $labels.device }}"
+          description: "NVMe percentage_used reached or exceeded 85%. Plan drive replacement."
+          runbook: "docs/manual/07-storage-zfs-ceph-san.md"
+
+      - alert: SparkVESystemdUnitFailed
+        expr: sparkve_systemd_unit_failed == 1
+        for: 2m
+        labels:
+          severity: critical
+          component: systemd
+        annotations:
+          summary: "Critical systemd unit failed on {{ $labels.node }}: {{ $labels.unit }}"
+          description: "Unit {{ $labels.unit }} has remained in failed state for more than 2 minutes."
+          runbook: "docs/manual/16-troubleshooting-dr-and-support.md"
+
+  - name: sparkve.network.rules
+    rules:
+      - alert: SparkVEConntrackNearFull
+        expr: (sparkve_conntrack_entries / sparkve_conntrack_max) > 0.85 and sparkve_conntrack_max > 0
+        for: 2m
+        labels:
+          severity: warning
+          component: network
+        annotations:
+          summary: "Netfilter conntrack table near full on {{ $labels.node }}"
+          description: "Conntrack table occupancy exceeded 85% for 2 minutes."
+          runbook: "docs/manual/08-networking-sdn-and-firewall.md"
+
+      - alert: SparkVEChronyDriftHigh
+        expr: abs(sparkve_chrony_offset_ms) > 50
+        for: 5m
+        labels:
+          severity: warning
+          component: time
+        annotations:
+          summary: "Chrony clock drift elevated on {{ $labels.node }}"
+          description: "Clock offset exceeded 50 ms for 5 minutes; Raft and Corosync timing may degrade."
+          runbook: "docs/manual/04-datacenter-and-cluster-ha.md"
+
+      - alert: SparkVECorosyncLinkLoss
+        expr: sparkve_knet_packet_loss_ratio > 0.02
+        for: 2m
+        labels:
+          severity: critical
+          component: corosync
+        annotations:
+          summary: "Corosync knet packet loss on {{ $labels.node }}/{{ $labels.nic }}"
+          description: "Cluster ring packet loss exceeded 2% for over 2 minutes."
+          runbook: "docs/manual/04-datacenter-and-cluster-ha.md"
+
+      - alert: SparkVENICDropsSpike
+        expr: (rate(sparkve_nic_rx_drops_total[5m]) + rate(sparkve_nic_tx_drops_total[5m])) > 10
+        for: 5m
+        labels:
+          severity: warning
+          component: network
+        annotations:
+          summary: "Elevated packet drops on {{ $labels.node }}/{{ $labels.nic }}"
+          description: "Combined Rx/Tx packet drop rate exceeded 10 packets/s for 5 minutes."
+          runbook: "docs/manual/08-networking-sdn-and-firewall.md"
+
+  - name: sparkve.controlplane.rules
+    rules:
+      - alert: SparkVEEtcdQuotaHigh
+        expr: (sparkve_etcd_db_size_bytes / sparkve_etcd_db_quota_bytes) > 0.80 and sparkve_etcd_db_quota_bytes > 0
+        for: 5m
+        labels:
+          severity: warning
+          component: etcd
+        annotations:
+          summary: "etcd database usage nearing quota on {{ $labels.node }}"
+          description: "etcd DB size exceeded 80% of configured quota. Compact and defragment follower-first."
+          runbook: "docs/manual/16-troubleshooting-dr-and-support.md"
+
+      - alert: SparkVEBackupOverdue
+        expr: sparkve_backup_last_success_age_seconds > sparkve_backup_rpo_seconds and sparkve_backup_rpo_seconds > 0
+        for: 15m
+        labels:
+          severity: critical
+          component: backup
+        annotations:
+          summary: "Backup RPO overdue on pool {{ $labels.pool }}"
+          description: "Time since last verified backup exceeded the configured RPO target."
+          runbook: "docs/manual/09-backup-restore-and-prune.md"
+
+      - alert: SparkVEPostgresReplicationLag
+        expr: sparkve_pg_replication_lag_bytes > 67108864
+        for: 2m
+        labels:
+          severity: warning
+          component: postgres
+        annotations:
+          summary: "PostgreSQL replication lag high on {{ $labels.node }}"
+          description: "Streaming replication lag exceeded 64 MiB for 2 minutes."
+          runbook: "docs/manual/04-datacenter-and-cluster-ha.md"
+
+      - alert: SparkVEPostgresIdleInTx
+        expr: sparkve_pg_connections_idle_in_tx > 5
+        for: 5m
+        labels:
+          severity: warning
+          component: postgres
+        annotations:
+          summary: "PostgreSQL idle-in-transaction buildup on {{ $labels.node }}"
+          description: "More than 5 PostgreSQL sessions remained idle in transaction for 5 minutes."
+          runbook: "docs/manual/16-troubleshooting-dr-and-support.md"
+
+      - alert: SparkVEPostgresBloatHigh
+        expr: sparkve_pg_table_bloat_ratio > 0.30
+        for: 30m
+        labels:
+          severity: warning
+          component: postgres
+        annotations:
+          summary: "PostgreSQL table bloat high on {{ $labels.node }}"
+          description: "Estimated dead-tuple bloat ratio exceeded 30% for 30 minutes."
+          runbook: "docs/manual/16-troubleshooting-dr-and-support.md"
+
+      - alert: SparkVEPGDroppedWrites
+        expr: increase(sparkve_pg_dropped_writes_total[5m]) > 0
+        for: 1m
+        labels:
+          severity: critical
+          component: postgres
+        annotations:
+          summary: "PostgreSQL async writes dropped on {{ $labels.node }}"
+          description: "One or more PostgreSQL write queue operations were dropped in the last 5 minutes."
+          runbook: "docs/manual/16-troubleshooting-dr-and-support.md"
+
+      - alert: SparkVECertExpiringSoon
+        expr: sparkve_tls_cert_expiry_seconds < 1209600 and sparkve_tls_cert_expiry_seconds >= 259200
+        for: 1h
+        labels:
+          severity: warning
+          component: tls
+        annotations:
+          summary: "TLS certificate {{ $labels.cert }} expiring within 14 days on {{ $labels.node }}"
+          description: "Rotate certificate {{ $labels.cert }} before expiry."
+          runbook: "docs/manual/15-security-apparmor-mtls-and-audit.md"
+
+      - alert: SparkVECertExpiringCritical
+        expr: sparkve_tls_cert_expiry_seconds < 259200
+        for: 15m
+        labels:
+          severity: critical
+          component: tls
+        annotations:
+          summary: "TLS certificate {{ $labels.cert }} expiring within 3 days on {{ $labels.node }}"
+          description: "Immediate certificate rotation required for {{ $labels.cert }}."
+          runbook: "docs/manual/15-security-apparmor-mtls-and-audit.md"
+
+      - alert: SparkVEAPITokenExpiringSoon
+        expr: sparkve_api_token_expiry_seconds < 604800
+        for: 1h
+        labels:
+          severity: warning
+          component: auth
+        annotations:
+          summary: "API token class {{ $labels.token_class }} expiring within 7 days on {{ $labels.node }}"
+          description: "Renew expiring API tokens to prevent scrape or automation interruption."
+          runbook: "docs/manual/03-first-login-iam-and-mfa.md"
+
+      - alert: SparkVEMetricsCardinalityNearCap
+        expr: sparkve_metrics_series_dropped_total > 0
+        for: 5m
+        labels:
+          severity: warning
+          component: observability
+        annotations:
+          summary: "Prometheus exposition hit per-node series cap"
+          description: "Metrics exporter dropped series beyond the 5,000 series/node guardrail."
+          runbook: "docs/manual/11-monitoring-telemetry-and-alerts.md"
+
+  - name: sparkve.sla.rules
+    rules:
+      - alert: SparkVESLABurnRateCritical
+        expr: sparkve_sla_burn_rate_1h >= 14.4 and sparkve_sla_burn_rate_5m >= 14.4
+        for: 2m
+        labels:
+          severity: critical
+          component: sla
+        annotations:
+          summary: "Critical SLA error budget burn rate on {{ $labels.plane }} plane"
+          description: "Both 1h and 5m burn rates exceeded 14.4x against the 30-day rolling error budget."
+          runbook: "docs/manual/12-sla-reports-and-analytics.md"
+
+      - alert: SparkVESLABurnRateWarning
+        expr: sparkve_sla_burn_rate_6h >= 6 and sparkve_sla_burn_rate_30m >= 6
+        for: 15m
+        labels:
+          severity: warning
+          component: sla
+        annotations:
+          summary: "Warning SLA error budget burn rate on {{ $labels.plane }} plane"
+          description: "Both 6h and 30m burn rates exceeded 6x against the 30-day rolling error budget."
+          runbook: "docs/manual/12-sla-reports-and-analytics.md"
+
+      - alert: SparkVESLABurnRateTicket
+        expr: sparkve_sla_burn_rate_3d >= 1 and sparkve_sla_burn_rate_6h >= 1
+        for: 1h
+        labels:
+          severity: info
+          component: sla
+        annotations:
+          summary: "Slow SLA error budget burn rate on {{ $labels.plane }} plane"
+          description: "Both 3d and 6h burn rates exceeded 1x against the 30-day rolling error budget; open ticket."
+          runbook: "docs/manual/12-sla-reports-and-analytics.md"

@@ -1,0 +1,23 @@
+# Install under /lib/systemd/system/sparkve-failure-notify@.service
+# Lightweight local failure notifier (zero external secrets or network calls).
+[Unit]
+Description=SparkVE-HyperVisor Failure Log Notifier for %i
+Documentation=https://github.com/alsyundawy/SparkVE-HyperVisor
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+ExecStart=/usr/bin/logger -t sparkve-alert -p daemon.err -- "SparkVE unit %i entered failed state"
+
+# Hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectControlGroups=true
+ProtectKernelModules=true
+ProtectKernelTunables=true
+LockPersonality=true
+RestrictSUIDSGID=true
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX

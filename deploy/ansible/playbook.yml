@@ -1,0 +1,73 @@
+---
+- name: Deploy SparkVE-HyperVisor on Debian 13/14 hosts
+  hosts: sparkve_nodes
+  become: true
+  vars:
+    sparkve_version: "0.14.3"
+    sparkve_disable_vhost_net: false
+    sparkve_artifact_dir: "./release-artifacts"
+  tasks:
+    - name: Verify target OS is Debian 13 (trixie) or Debian 14 (forky)
+      ansible.builtin.assert:
+        that:
+          - ansible_distribution == "Debian"
+          - ansible_distribution_major_version in ["13", "14"]
+        fail_msg: "SparkVE requires Debian 13 (trixie) or Debian 14 (forky)."
+
+    - name: Ensure sparkve system user exists
+      ansible.builtin.user:
+        name: sparkve
+        system: true
+        home: /var/lib/sparkve
+        shell: /usr/sbin/nologin
+        groups: libvirt
+        append: true
+
+    - name: Create SparkVE runtime directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: sparkve
+        group: sparkve
+        mode: "0750"
+      loop:
+        - /var/lib/sparkve
+        - /var/lib/sparkve/images
+        - /var/lib/sparkve/iso
+        - /var/lib/sparkve/cloudinit
+        - /var/lib/sparkve/nvram
+
+    - name: Install sparkved and sparkve-cli binaries
+      ansible.builtin.copy:
+        src: "{{ sparkve_artifact_dir }}/{{ item }}"
+        dest: "/usr/local/bin/{{ item | regex_replace('-linux-amd64$', '') }}"
+        owner: root
+        group: root
+        mode: "0755"
+      loop:
+        - sparkved-linux-amd64
+        - sparkve-cli-linux-amd64
+      notify: Restart sparkved
+
+    - name: Install hardened systemd unit
+      ansible.builtin.copy:
+        src: ../systemd/sparkved.service
+        dest: /lib/systemd/system/sparkved.service
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Restart sparkved
+
+    - name: Ensure sparkved service is enabled and running
+      ansible.builtin.systemd:
+        name: sparkved
+        enabled: true
+        state: started
+        daemon_reload: true
+
+  handlers:
+    - name: Restart sparkved
+      ansible.builtin.systemd:
+        name: sparkved
+        state: restarted
+        daemon_reload: true

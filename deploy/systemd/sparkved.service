@@ -1,0 +1,47 @@
+# Install under /lib/systemd/system/sparkved.service (do not copy to /etc/systemd/system/).
+[Unit]
+Description=SparkVE-HyperVisor Control-Plane Daemon
+Documentation=https://github.com/alsyundawy/SparkVE-HyperVisor
+After=network-online.target libvirtd.service sparkved-helper.service
+Wants=network-online.target
+OnFailure=sparkve-failure-notify@%n.service
+
+[Service]
+Type=notify
+NotifyAccess=main
+WatchdogSec=30s
+MemoryMax=1G
+# Cap sustained control-plane CPU at 2 cores; raise via systemd drop-in on large hosts.
+CPUQuota=200%
+User=sparkve
+Group=sparkve
+# Ceph RPC moved to sparkved-helper; sparkved retains only kvm and libvirt.
+SupplementaryGroups=kvm libvirt
+Environment=SPARKVE_ENV=production
+# Loaded by PID 1 (root) before privilege drop; keep file mode 0600 root:root.
+EnvironmentFile=/etc/sparkve/sparkved.env
+ExecStart=/usr/local/bin/sparkved
+Restart=on-failure
+RestartSec=3s
+LimitNOFILE=65536
+OOMScoreAdjust=-900
+
+# Hardening (HOSTSEC-01 / B22 / G.4 #4)
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectControlGroups=true
+ProtectKernelModules=true
+ProtectKernelTunables=true
+LockPersonality=true
+RestrictSUIDSGID=true
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+ReadWritePaths=/var/lib/sparkve -/var/lib/sparkve/staging /run/sparkve -/sparkve-zfs
+StateDirectory=sparkve
+RuntimeDirectory=sparkve
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

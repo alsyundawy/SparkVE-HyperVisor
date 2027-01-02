@@ -1,0 +1,66 @@
+# SparkVE-HyperVisor — Keepalived Active-Passive VRRP Configuration Template
+# Target path: /etc/keepalived/keepalived.conf (mode 0640 root:root)
+# Compliance: Active-Passive VIP on private cluster interconnect subnet 10.200.0.96/28 (IP protocol 112).
+#
+# NOTES:
+#   - Replace ALL <PLACEHOLDER> tokens before deployment. Zero hardcoded secrets or public IPs.
+#   - Use /28 (10.200.0.96/28, usable .97-.110, broadcast .111) — NEVER /29 where .103 is broadcast!
+#   - Firewall (nftables/ufw): allow IP protocol 112 (VRRP) from 10.200.0.96/28 on <PRIVATE_IFACE>.
+#   - Unicast VRRP is preferred over multicast on VMXNET3/vSphere and routed private fabrics.
+#   - For active-passive stability, set node 1 MASTER (highest <VRRP_PRIORITY>, e.g. 110) and
+#     peers BACKUP (e.g. 100, 90) with "nopreempt" on peers to prevent flapping failbacks.
+#   - VRRP PASS auth is truncated to 8 bytes plaintext on the wire; restrict VRRP strictly to the
+#     isolated private VLAN and rotate <VRRP_AUTH_PASS> via host secrets tooling.
+
+global_defs {
+    router_id <NODE_NAME>
+    enable_script_security
+    script_user <KEEPALIVED_SCRIPT_USER>
+    max_auto_priority 50
+    vrrp_version 2
+    vrrp_strict false
+}
+
+# Local readiness probe for sparkved API (must exit 0 only when the node can serve traffic).
+# Avoid passing tokens or credentials inside keepalived.conf.
+vrrp_script chk_sparkved_health {
+    script "/usr/bin/curl -fsS --max-time 2 http://127.0.0.1:8080/healthz"
+    interval 2
+    timeout 2
+    fall 3
+    rise 2
+    weight -30
+}
+
+vrrp_instance SPARKVE_VIP {
+    # Set MASTER on preferred primary node, BACKUP on standby nodes.
+    state <VRRP_STATE>
+    interface <PRIVATE_IFACE>
+    virtual_router_id <VRRP_ROUTER_ID>
+    priority <VRRP_PRIORITY>
+    advert_int 1
+    nopreempt
+
+    # Private interconnect subnet: 10.200.0.96/28 (IP protocol 112).
+    unicast_src_ip <NODE_IP>
+    unicast_peer {
+        <PEER_1_IP>
+        <PEER_2_IP>
+    }
+
+    authentication {
+        auth_type PASS
+        auth_pass <VRRP_AUTH_PASS>
+    }
+
+    virtual_ipaddress {
+        <CLUSTER_VIP>/28 dev <PRIVATE_IFACE> label <PRIVATE_IFACE>:vip
+    }
+
+    track_script {
+        chk_sparkved_health
+    }
+
+    # Optional state-change hook (must be root-owned or <KEEPALIVED_SCRIPT_USER>-owned, mode 0750).
+    # notify "<KEEPALIVED_NOTIFY_SCRIPT>"
+}
