@@ -2,7 +2,7 @@
 
 ## 1. Fungsi & Kapan Dipakai
 
-Bab ini mengatur bootstrap akun `SuperAdmin` satu kali pada instalasi baru, perlindungan login dengan CAPTCHA vektor SVG **6 karakter case-sensitive** (huruf besar + kecil + angka non-ambigu, auto-regenerate saat salah, **10× gagal = kunci 15 menit / HTTP `429 CAPTCHA_LOCKED`**), MFA (`RFC 6238` TOTP dan validasi WebAuthn/passkey), federasi IdP (`OIDC` PKCE S256, `SAML`, `LDAP`), serta otorisasi berlapis (`RBAC` role matrix, `ScopeRule` berbasis `resource_pool`, dan `ABAC`).
+Bab ini mengatur login default instalasi baru (`admin@sparkve.local` / `sparkve-admin`), opsi **One-Time First-Run Setup** (`SPARKVE_DEV_DEFAULT_LOGIN=0`), perlindungan login dengan CAPTCHA **`560×112` Go Mono Bold PNG 6 karakter case-sensitive disjoin** (`18` karakter: `ADEHMRT` + `bfgnpy` + `23478`, tanpa duplikat atau karakter mirip, fallback SVG di dev harness, budget `120/min`, auto-regenerate saat salah, **10× gagal = kunci 15 menit / HTTP `429 CAPTCHA_LOCKED`**), MFA (`RFC 6238` TOTP dua langkah dan validasi WebAuthn/passkey), federasi IdP (`OIDC` PKCE S256, `SAML`, `LDAP`), serta otorisasi berlapis (`RBAC` role matrix, `ScopeRule` berbasis `resource_pool`, dan `ABAC`).
 
 ## 2. Prasyarat & RBAC
 
@@ -20,7 +20,7 @@ Bab ini mengatur bootstrap akun `SuperAdmin` satu kali pada instalasi baru, perl
 ## 3. Langkah GUI (UI Aktual)
 
 1. Saat pertama kali membuka URL SparkVE, halaman **One-Time First-Run Setup** (`00-auth-setup.png`) meminta kredensial `SuperAdmin`.
-2. Pada login berikutnya (`29-auth-login.png`), selesaikan tantangan SVG CAPTCHA **6 karakter case-sensitive** (`2` huruf besar + `2` huruf kecil + `2` angka dari alfabet 23 karakter non-ambigu; otomatis berganti jika salah, dan IP terkunci 15 menit setelah 10 kegagalan berturut-turut) lalu masukkan email dan kata sandi (ditambah kode TOTP bila MFA aktif).
+2. Pada login berikutnya (`29-auth-login.png`), selesaikan tantangan **Go Mono Bold `560×112` PNG CAPTCHA 6 karakter case-sensitive** (`2` huruf besar + `2` huruf kecil + `2` angka dari `18` karakter disjoin `ADEHMRT`/`bfgnpy`/`23478`, tanpa duplikat; otomatis berganti jika salah, dan IP terkunci 15 menit setelah 10 kegagalan berturut-turut) lalu masukkan email dan kata sandi (ditambah kode TOTP pada langkah kedua bila MFA aktif).
 3. Buka **GOVERNANCE → RBAC & Audit** (`#rbac`):
    - Tinjau **Permission Matrix**.
    - Buat/hapus akun pada **Local Accounts** dan token pada **Scoped API Tokens** (misalnya scope `metrics:scrape` untuk Prometheus).
@@ -37,7 +37,7 @@ sparkve-cli mfa-status
 
 | Method & Endpoint | Permission | Fungsi |
 | --- | --- | --- |
-| `GET /api/auth/status`, `GET /api/auth/captcha` | Publik | Status bootstrap & tantangan SVG CAPTCHA |
+| `GET /api/auth/status`, `GET /api/auth/captcha` | Publik | Status bootstrap & tantangan `560×112` PNG CAPTCHA (fallback SVG dev harness) |
 | `POST /api/auth/setup`, `POST /api/auth/login`, `POST /api/auth/login/mfa` | Publik | Setup awal, login, verifikasi MFA |
 | `POST /api/auth/logout`, `GET /api/auth/me` | Publik / `cluster:read` | Keluar sesi / profil principal aktif |
 | `POST /api/auth/users`, `DELETE /api/auth/users/{id}` | `rbac:manage` | Kelola akun lokal |

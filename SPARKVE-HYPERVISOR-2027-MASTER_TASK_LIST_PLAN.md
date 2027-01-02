@@ -10,7 +10,7 @@
 
 - **Project:** `SparkVE-HyperVisor` (internal package: `sparkve`, Go daemon: `github.com/sparkve/sparkved`)
 - **Branch / Visibility:** `main` (`https://github.com/alsyundawy/SparkVE-HyperVisor.git`, **`PUBLIC`**)
-- **Repository Version:** **`0.15.0`** *(clean history `8f24c14` / `v0.14.3-clean`, live head `3fcdaf9`, live greenfield UEFI cluster `node3 → node2 → node1` running `v0.14.3` + `7.3.11-sparkve-alsyundawy`; companion release [`v0.14.3-iso`](https://github.com/alsyundawy/SparkVE-HyperVisor/releases/tag/v0.14.3-iso) `22` assets)*
+- **Repository Version:** **`0.15.0`** *(clean history `8f24c14` / `v0.14.3-clean`, live head `98ac8f6`, live greenfield UEFI cluster `node3 → node2 → node1` running `v0.15.0` + `7.3.11-sparkve-alsyundawy`; companion release [`v0.14.3-iso`](https://github.com/alsyundawy/SparkVE-HyperVisor/releases/tag/v0.14.3-iso) `22` assets)*
 - **Target Production OS:** Debian `13` Stable (`trixie`) & Debian `14` (`forky` preview/canary) (`x86_64`) + QEMU/KVM + `libvirt` + PostgreSQL (`17.12` live / `19` target, `0001`–`0004`) + Corosync + etcd
 - **Functional Benchmarks:** Proxmox VE `9.3`, VMware vSphere/ESX `9.1.2` (`ESXi 8.0` EoGS Oct 11, 2027), Citrix XenServer `9` *(functional reference only; 100% open-source implementation)*
 - **Build / Lint Policy:** **100% Zero-Local-Build** on macOS; all verification runs on Debian `13` VM **`build-vm`** (`.env.vm` + `~/.gemini/config/scripts/vm-exec.sh`) and automatic GitHub Actions.

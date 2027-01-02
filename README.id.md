@@ -56,7 +56,7 @@
 
 <p align="center">
   <img src="docs/screenshots/00-auth-setup.png" width="40%" alt="Setup Awal SuperAdmin Satu Kali" />
-  <img src="docs/screenshots/29-auth-login.png" width="40%" alt="Halaman Sign In dengan CAPTCHA SVG 6 Karakter Case-Sensitive dan Bearer Auth" />
+  <img src="docs/screenshots/29-auth-login.png" width="40%" alt="Halaman Sign In dengan CAPTCHA PNG Go Mono Bold 6 Karakter Case-Sensitive dan Bearer Auth" />
   <img src="docs/screenshots/28-mobile-overview.png" width="16%" alt="Tampilan Mobile Responsif (390x844)" />
 </p>
 
@@ -143,7 +143,7 @@
 > ### Prinsip Rekayasa Jujur &amp; Tanpa Simulasi
 >
 > - **Nol Data Palsu:** Backend/perangkat keras yang tidak tersedia selalu mengembalikan **`HTTP 503 Service Unavailable`** dengan kode galat eksplisit — tidak ada progres palsu, IOPS fiktif, atau status kesehatan buatan.
-> - **Paritas Jujur:** `HA Restart != vSphere FT`. Engine software, API, dan harness sudah tersedia untuk XML Windows KVM (`OVMF` Secure Boot + `swtpm` `tpm-crb` + Hyper-V + QGA + harness DiskSpd), fencing IPMI/Redfish, relay PTY &amp; konsol guest Serial/VNC/SPICE (`creack/pty v1.1.25`, subprotocol `binary`, unduh `.vv` LF-only, drawer `42` snippet terminal), CAPTCHA SVG 6 karakter case-sensitive huruf besar/kecil + angka (`10x/15m` lock), inspektor VMDK/OVA/CT, boot splash SeaBIOS BMP + SMBIOS, Deep Kernel Telemetry &amp; SRE SLA Observatory, kepatuhan RFC 9457 / RFC 6585, OIDC/SAML/LDAP/TOTP, probe LXC, dan pembaca `.vma` native Go; Bootstrap &amp; jQuery sengaja tidak ditambahkan ke SPA React 19 + Tailwind v4 (`ADR-010`). Eksekusi eksternal (boot ISO Windows berlisensi &amp; skor DiskSpd riil, BMC bare-metal fisik, sertifikasi vendor HCL, pen-test pihak ketiga, serta integrasi runtime backup dirty-bitmap / TLS live migration multi-node) tetap dilacak jujur di [`ROADMAP.md`](./ROADMAP.md).
+> - **Paritas Jujur:** `HA Restart != vSphere FT`. Engine software, API, dan harness sudah tersedia untuk XML Windows KVM (`OVMF` Secure Boot + `swtpm` `tpm-crb` + Hyper-V + QGA + harness DiskSpd), fencing IPMI/Redfish, relay PTY &amp; konsol guest Serial/VNC/SPICE (`creack/pty v1.1.25`, subprotocol `binary`, unduh `.vv` LF-only, drawer `42` snippet terminal), CAPTCHA PNG Go Mono Bold `560×112` 6 karakter case-sensitive disjoin (`120/min` budget, `10x/15m` lock; fallback SVG di dev harness), inspektor VMDK/OVA/CT, boot splash SeaBIOS BMP + SMBIOS, Deep Kernel Telemetry &amp; SRE SLA Observatory, kepatuhan RFC 9457 / RFC 6585, OIDC/SAML/LDAP/TOTP, probe LXC, dan pembaca `.vma` native Go; Bootstrap &amp; jQuery sengaja tidak ditambahkan ke SPA React 19 + Tailwind v4 (`ADR-010`). Eksekusi eksternal (boot ISO Windows berlisensi &amp; skor DiskSpd riil, BMC bare-metal fisik, sertifikasi vendor HCL, pen-test pihak ketiga, serta integrasi runtime backup dirty-bitmap / TLS live migration multi-node) tetap dilacak jujur di [`ROADMAP.md`](./ROADMAP.md).
 > - **Catatan Upstream Lab:** `ceph-mgr 18.2.7` pada Debian 13 melaporkan `HEALTH_WARN` karena bug upstream PyO3 subinterpreter; SparkVE menampilkan status tersebut apa adanya.
 
 ---
@@ -169,7 +169,7 @@ flowchart TB
 | Komponen | Versi / Konfigurasi Terverifikasi | Status |
 | --- | --- | --- |
 | **Node (`node1`–`node3`)** | Debian `13.8` (Trixie), kernel **`7.3.11-sparkve-alsyundawy`** (`LSM=lockdown,capability,yama,apparmor`), `8 vCPU`, `31 GiB RAM`/node | Live (`ufw` + AppArmor `enforce`) |
-| **Control Plane** | `sparkved v0.15.0` + `sparkved-helper` (`18/18` RPC live) + `sparkve-cli` (`Go 1.27.5`, Gin `v1.13.0`, `CGO_ENABLED=0`, `290` `.go` / `119` test / `70` pkg dir, PG `17.12` `0001`–`0004`) | Live di ketiga node (`node3 → node2 → node1`) |
+| **Control Plane** | `sparkved v0.15.0` + `sparkved-helper` (`18/18` RPC live) + `sparkve-cli` (`Go 1.27.5`, Gin `v1.13.0`, `CGO_ENABLED=0`, `291` `.go` / `120` test / `70` pkg dir, PG `17.12` `0001`–`0004`) | Live di ketiga node (`node3 → node2 → node1`) |
 | **API &amp; CLI** | `164` operasi HTTP di `139` path OpenAPI `3.1.0` (RFC 9457 / RFC 6585) · `29` perintah `sparkve-cli` (`28` excl. `version`) | Terverifikasi (`pkg/sparkveclient`) |
 | **Web Frontend** | React `19.3.1`, Vite `8.4.6`, Tailwind CSS `4.3.5`, Font Awesome `7.3.1`, `@xterm/xterm 6.0.0`, `23` lazy route | Terverifikasi (`HTTP/2` + Gzip) |
 | **Virtualisasi** | `QEMU 11.1.4`, `libvirt 12.9.0` (socket `0660`), `OVMF`, `swtpm` | Live (`hv=True`) |
@@ -178,7 +178,7 @@ flowchart TB
 
 ## Ringkasan Fitur
 
-- **Auth CAPTCHA, PTY Interaktif, Konsol &amp; RFC (`v0.15.0`):** CAPTCHA SVG 6 karakter case-sensitive huruf besar/kecil + angka non-ambigu (`GET /api/auth/captcha`, single-use TTL `5m`, auto-regenerate saat salah, **`10x/15m` lock `429 CAPTCHA_LOCKED`**), wrapper **Gin `v1.13.0`**, **RFC 9457** + **RFC 6585**, **terminal PTY WebSocket `@xterm/xterm 6.0.0` dengan drawer `42` snippet**, serta tab konsol guest **Serial/VNC/SPICE + unduh `.vv` LF-only** (`GET /api/instances/{id}/console/virt-viewer`).
+- **Auth CAPTCHA, PTY Interaktif, Konsol &amp; RFC (`v0.15.0`):** CAPTCHA **PNG Go Mono Bold `560×112` 2× Retina** 6 karakter case-sensitive disjoin non-ambigu (`GET /api/auth/captcha`, single-use TTL `5m`, budget `120/min`, auto-regenerate saat salah, **`10x/15m` lock `429 CAPTCHA_LOCKED`**, fallback SVG di dev harness), prompt MFA TOTP dua langkah, login default instalasi baru `admin@sparkve.local` / `sparkve-admin`, wrapper **Gin `v1.13.0`**, **RFC 9457** + **RFC 6585**, **terminal PTY WebSocket `@xterm/xterm 6.0.0` dengan drawer `42` snippet**, serta tab konsol guest **Serial/VNC/SPICE + unduh `.vv` LF-only** (`GET /api/instances/{id}/console/virt-viewer`).
 - **VMDK/OVA/CT, Boot Splash &amp; SRE Observatory (`v0.13.0`):** Inspektor/konverter aman `os.OpenRoot` anti-XXE/zip-slip untuk `.vmdk`, `.ova`, dan **Proxmox VE CT (`vzdump-lxc-*.tar.*`)**; boot logo **`SparkVE-HyperVisor` 24-bit `640×480` BMP + ASCII art** via SeaBIOS `fw_cfg` &amp; SMBIOS untuk semua VM non-LXC; **Deep Kernel Telemetry &amp; SRE SLA Observatory** (`per-core /proc/stat`, slab/dirty/pageTables, Linux PSI, error budget, burn rate `1h`/`6h`, MTTD/MTTR, `p50`/`p95`/`p99`, heatmap `log1p`).
 - **Siklus Hidup &amp; Provisioning VM Nyata:** Driver pure-Go `go-libvirt` (`Active|Inactive`), alokasi disk `qemu-img` (`qcow2`/`raw`) &amp; Ceph-RBD dengan rollback atomik, generator seed ISO NoCloud (`cloud-localds`/`genisoimage`) via `POST /api/instances/cloudinit`, resize vCPU/RAM XML (`PUT /api/instances/{id}`), snapshot policy runner (`POST /api/snapshots/run`), serta rollback snapshot.
 - **Storage, RBD Browser &amp; Upload ISO:** Verifikasi live pool OpenZFS/Ceph-RBD (`secretRef` wajib `env:`/`vault:`), UI tambah/hapus volume Ceph-RBD (melindungi volume terkunci/aktif), upload ISO streaming `512 MiB` (`os.OpenRoot`, validasi `Content-Disposition` mentah, deadline `15m`, SHA-256).

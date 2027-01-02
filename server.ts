@@ -300,7 +300,7 @@ const ENDPOINT_CAPABILITIES: EndpointCapabilityEntry[] = [
   { method: 'GET', path: '/api/health', permission: 'public', mode: 'live-host', note: 'Real OS/kernel/arch & subsystem status' },
   { method: 'GET', path: '/api/auth/status', permission: 'public', mode: 'live-host', note: 'Setup & session state without leaking secrets' },
   { method: 'POST', path: '/api/auth/setup', permission: 'public (one-time)', mode: 'durable-config', note: 'Initial SuperAdmin claim, locks with 409 afterward' },
-  { method: 'GET', path: '/api/auth/captcha', permission: 'public (rate-limited)', mode: 'live-host', note: 'Single-use 6-char mixed-case SVG CAPTCHA challenge (5m TTL; 10x fail = 15m lock)' },
+  { method: 'GET', path: '/api/auth/captcha', permission: 'public (rate-limited)', mode: 'live-host', note: 'Single-use 6-char mixed-case dev SVG CAPTCHA fallback (5m TTL; 120/min; 10x fail = 15m lock)' },
   { method: 'POST', path: '/api/auth/login', permission: 'public (rate-limited)', mode: 'durable-config', note: 'scrypt / env password check with 429 limiter' },
   { method: 'GET', path: '/api/auth/me', permission: 'authenticated', mode: 'live-host', note: 'Current verified principal' },
   { method: 'POST', path: '/api/auth/logout', permission: 'authenticated', mode: 'durable-config', note: 'Revokes active session token' },

@@ -8,7 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
-- **6-Character Case-Sensitive Disjoint SVG CAPTCHA, `120/min` Rate Limit & 10x/15m Lockout (`backend-go/internal/captcha/`, `internal/api/{auth,router}.go`, `src/server/{captcha,auth}.ts`, `server.ts`, `deploy/nginx/sparkve.conf`, `src/components/AuthGate.tsx`):**
+- **6-Character Case-Sensitive Disjoint `560×112` PNG CAPTCHA, `120/min` Rate Limit & 10x/15m Lockout (`backend-go/internal/captcha/`, `internal/api/{auth,router}.go`, `src/server/{captcha,auth}.ts`, `server.ts`, `deploy/nginx/sparkve.conf`, `src/components/AuthGate.tsx`):**
   - Switched both Go and TypeScript generators to an **18-character disjoint unambiguous alphabet** (`ADEHMRT`, `bfgnpy`, `23478`: zero duplicate characters, zero case-pair collisions, zero `0/O/1/I/l/5/S/6/9/B/C/G/Q/Z/u/v/w/m` lookalikes). Production Go (`backend-go/internal/captcha/`) renders **`560x112` 2x Retina raster PNGs** (`data:image/png;base64,...`, zero XML `<text>` or vector `<path>`) using Bigelow & Holmes **Go Mono Bold** (`golang.org/x/image v0.49.0`, zero-CGO) with upright high-contrast White/Cyan/Amber glyphs and clean dot/grid background texture; dev harness `src/server/captcha.ts` renders upright bold SVG fallback.
   - Enforced case-sensitive constant-time verification (`subtle.ConstantTimeCompare` / `timingSafeEqual`) with single-use consumption. Wrong answers clear and auto-regenerate the challenge in `AuthGate.tsx`.
   - Added `captchaFailLimiter` (`10` wrong attempts, `15`-minute lock): attempts 1-9 return HTTP `400 INVALID_CAPTCHA` with `attemptsRemaining` (9 down to 1); attempt 10 locks the client IP with HTTP `429 CAPTCHA_LOCKED`, `Retry-After`, and `retryAfterSeconds` (~900s). `AuthGate.tsx` displays a live `MM:SS` countdown, disables submission until expiry, and reads `Retry-After` on refresh `429` responses.
@@ -29,12 +29,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   - Documented the exact byte breakdown behind the `>1 GiB` ISOs: upstream `debian-13.8.0-amd64-netinst.iso` is `794,820,608` B (`758 MiB`) and `debian-testing-amd64-netinst.iso` is `985,661,440` B (`940 MiB`), already XZ-compressed; `sparkve-nic-firmware` adds `79 MiB` (incl. Radeon/AMDGPU blobs), `linux-image` `32 MiB`, `sparkve-hypervisor` `10.6 MiB`, `linux-headers` `9.5 MiB`, `openzfs` `1.7 MiB`, and `linux-libc-dev` `1.5 MiB`, with `xorriso` extract/repack overhead adding `~194 MiB` (`trixie`) / `~323 MiB` (`forky`).
   - Added `firmware_profile: server-slim | full-amd-gpu` (default `server-slim`, keeping Dell `Rx1x`+ / HPE `Gen7`+ server NIC/storage/microcode firmware and `phanfw.bin`), `iso-size-report.txt`, and `iso-overhead-breakdown.txt` emission.
 - **OpenAPI, Parity & Release Scorecard:**
-  - Updated `docs/openapi.yaml` to `0.15.0` (`139` unique paths, `164` HTTP operations) adding `/api/instances/{id}/console/virt-viewer`, `280x56` / `120/min` CAPTCHA specs, and `429 CAPTCHA_LOCKED` details.
+  - Updated `docs/openapi.yaml` to `0.15.0` (`139` unique paths, `164` HTTP operations) adding `/api/instances/{id}/console/virt-viewer`, `560x112` Go Mono Bold PNG / `120/min` CAPTCHA specs, and `429 CAPTCHA_LOCKED` details.
   - Added `docs/dev/PRR_SCORECARD_v0.15.0.md` (preserving `v0.14.{0,1,2,3}.md` untouched). Deleted all `18` prior GitHub Actions runs (`REMAINING_RUNS=0`).
 
 ### Changed
 
-- **Fresh-Install Default SuperAdmin Credentials (`backend-go/internal/api/auth.go`, `cmd/sparkved/main.go`, `server.ts`, `src/components/AuthGate.tsx`, `deploy/installer/install-sparkve-debian13.sh`):** Every fresh install (ISO, `.deb`, Standalone, or Cluster) now automatically seeds `admin@sparkve.local` / `sparkve-admin` (`RoleSuperAdmin`, persisted to PostgreSQL/`state.json`) when zero users exist and `SPARKVE_ADMIN_PASSWORD` is unset. Rotate the password after first sign-in; set `SPARKVE_DEV_DEFAULT_LOGIN=0` to disable default seeding or set `SPARKVE_ADMIN_PASSWORD` to override it.
+- **Fresh-Install Default SuperAdmin Credentials (`98ac8f6`, `backend-go/internal/api/auth.go`, `cmd/sparkved/main.go`, `server.ts`, `src/components/AuthGate.tsx`, `deploy/installer/install-sparkve-debian13.sh`):** Every fresh install (ISO, `.deb`, Standalone, or Cluster) now automatically seeds `admin@sparkve.local` / `sparkve-admin` (`RoleSuperAdmin`, persisted to PostgreSQL/`state.json`) when zero users exist and `SPARKVE_ADMIN_PASSWORD` is unset. Rotate the password after first sign-in; set `SPARKVE_DEV_DEFAULT_LOGIN=0` to disable default seeding or set `SPARKVE_ADMIN_PASSWORD` to override it.
+- **2× Retina Go Mono Bold PNG CAPTCHA (`04f764a`, `backend-go/internal/captcha/captcha.go`, `golang.org/x/image v0.49.0`):** Replaced vector `<path>` SVG rendering in production Go `sparkved` with upright crisp `560×112` raster PNG glyphs (`image/png`, zero XML/text/path, White/Cyan/Amber classes) while retaining SVG fallback in the TypeScript dev harness (`server.ts`).
 
 ### Fixed
 
@@ -49,7 +50,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ### Verified (`v0.15.0`)
 
 - **VM (`build-vm`):** `tsc --noEmit` (`0`), `npm test` (TS suite), `vite build`, `gofmt`, `go vet ./...`, `go test -race -count=1 ./...`, static zero-CGO `-tags embedui` binaries built (`sparkved`, `sparkved-helper`, `sparkve-cli v0.15.0`), Playwright desktop 720p zero-scroll & 13-viewport overflow checks (`OVERFLOW_FAILURES=0`, `BROWSER_ERRORS=0`).
-- **Live Cluster (`node3 -> node2 -> node1`):** Rolled out `sparkved`, `sparkved-helper`, and `sparkve-cli v0.15.0` (`NEW_AA_DENIALS=0`, `FAILED_UNITS=0`, `SPARKVE_TRUSTED_PROXIES=127.0.0.1,::1`, Nginx `120r/m burst=40 nodelay`, `HTTPS_CAPTCHA_BURST_40=40/40`, `HTTPS_CAPTCHA_SVG=280x56 NO_INNER_BORDER`, `HTTPS_HEALTH=healthy 0.15.0 True`, `FED_NODES=3`, `INDEX_CC=cache-control: no-store`).
+- **Live Cluster (`node3 -> node2 -> node1`):** Rolled out `sparkved`, `sparkved-helper`, and `sparkve-cli v0.15.0` (`NEW_AA=0`, `FAILED_UNITS=0`, `SPARKVE_TRUSTED_PROXIES=127.0.0.1,::1`, Nginx `120r/m burst=40 nodelay`, `HTTPS_CAPTCHA_BURST_40=40/40`, `PNG_560x112 image/png NO_SVG`, `ENV_ADMIN_PW_SET=NO`, `PG_USERS=default-superadmin|admin@sparkve.local|SuperAdmin|active`, `PW_MATCH=MATCH`, `HTTPS_HEALTH=healthy 0.15.0 True`, `FED_NODES=3`, `INDEX_CC=cache-control: no-store`).
 
 ## [0.14.3] — 2027-01-02 (Live Helper Executors, AppArmor Enforce Profiles, Host CLIs & 3-Node `7.3.11-sparkve-alsyundawy` Kernel Rollout)
 
