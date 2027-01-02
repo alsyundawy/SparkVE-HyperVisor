@@ -21,10 +21,10 @@ const SOCIAL_LINKS: SocialLink[] = [
     title: 'GitHub @alsyundawy',
   },
   {
-    label: 'LinkedIn (@alsyundawy)',
-    href: 'https://linkedin.com/in/alsyundawy',
-    icon: 'fa-brands fa-linkedin-in',
-    title: 'LinkedIn @alsyundawy',
+    label: 'WhatsApp (@alsyundawy)',
+    href: 'https://wa.me/alsyundawy',
+    icon: 'fa-brands fa-whatsapp',
+    title: 'WhatsApp @alsyundawy',
   },
   {
     label: 'X / Twitter (@alsyundawy)',
