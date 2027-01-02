@@ -55,10 +55,15 @@ on:
         type: boolean
         default: false
       release_tag:
-        description: 'Release tag when publish_release=true (e.g., v0.14.1-iso.2)'
+        description: 'Release tag when publish_release=true (e.g., v0.14.3-iso)'
         required: false
         type: string
         default: ''
+      mark_latest:
+        description: 'Mark release as GitHub Latest when publish_release=true'
+        required: false
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -469,7 +474,7 @@ jobs:
           fi
 
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends curl xorriso isolinux syslinux-common
+          sudo apt-get install -y --no-install-recommends curl xorriso isolinux syslinux-common xz-utils fdisk
 
           BASE_DIR="$(mktemp -d)"
           WORK_DIR="$(mktemp -d)"
@@ -547,7 +552,47 @@ jobs:
             echo "::error::ISO exceeds 1.9 GiB single-asset GitHub limit (${size_bytes} bytes)."
             exit 1
           fi
+
+          # Create raw hybrid disk image (.img) for dd / BalenaEtcher / Rufus DD mode.
+          # xorriso -isohybrid-mbr + -isohybrid-gpt-basdat embeds both BIOS MBR and UEFI GPT/ESP.
+          out_img="iso-publish/sparkve-debian-${SUITE}-v${VERSION}-amd64.img"
+          cp --reflink=auto "${out_iso}" "${out_img}"
+          fdisk -l "${out_img}" | tee "iso-publish/img-partition-table.txt"
+          if ! grep -qiE 'EFI|FAT|Basic data|Hidden HPFS/NTFS|Linux|Empty' "iso-publish/img-partition-table.txt"; then
+            echo "::error::Raw disk image ${out_img} failed partition table sanity check."
+            exit 1
+          fi
+          sha256sum "${out_img}" > "${out_img}.sha256"
+          img_bytes="$(stat -c%s "${out_img}")"
+          echo "Built bootable raw IMG ${out_img}: ${img_bytes} bytes"
+
+          # High-compression archive of the ISO (.iso.tar.xz) using multi-threaded LZMA2 preset -9.
+          out_iso_arc="iso-publish/sparkve-debian-${SUITE}-v${VERSION}-amd64.iso.tar.xz"
+          tar -C iso-publish -cf - "$(basename "${out_iso}")" \
+            | xz -T0 -9 --memlimit-compress=6GiB -c > "${out_iso_arc}"
+          xz -t "${out_iso_arc}"
+          arc_bytes="$(stat -c%s "${out_iso_arc}")"
+          echo "Compressed ISO archive ${out_iso_arc}: ${arc_bytes} bytes (from ${size_bytes} bytes)"
+          if [ "${arc_bytes}" -gt 2040109465 ]; then
+            echo "::error::ISO archive exceeds 1.9 GiB single-asset GitHub limit (${arc_bytes} bytes)."
+            exit 1
+          fi
+          sha256sum "${out_iso_arc}" > "${out_iso_arc}.sha256"
+
+          # High-compression raw disk image (.img.xz) flashable directly by BalenaEtcher or xzcat | dd.
+          out_img_xz="iso-publish/sparkve-debian-${SUITE}-v${VERSION}-amd64.img.xz"
+          xz -T0 -9 --memlimit-compress=6GiB -c "${out_img}" > "${out_img_xz}"
+          xz -t "${out_img_xz}"
+          img_xz_bytes="$(stat -c%s "${out_img_xz}")"
+          echo "Compressed raw IMG ${out_img_xz}: ${img_xz_bytes} bytes (from ${img_bytes} bytes)"
+          if [ "${img_xz_bytes}" -gt 2040109465 ]; then
+            echo "::error::IMG archive exceeds 1.9 GiB single-asset GitHub limit (${img_xz_bytes} bytes)."
+            exit 1
+          fi
+          sha256sum "${out_img_xz}" > "${out_img_xz}.sha256"
+
           ln -sf "$(basename "${out_iso}")" "iso-publish/sparkve-debian-${SUITE}-amd64.iso"
+          ln -sf "$(basename "${out_img}")" "iso-publish/sparkve-debian-${SUITE}-amd64.img"
 
       - name: QEMU headless BIOS/UEFI smoke-test harness check
         timeout-minutes: 15
@@ -594,6 +639,32 @@ jobs:
             echo "No bootable .iso image assembled for ${SUITE}; skipped live CD boot."
           fi
 
+          img_path="iso-publish/sparkve-debian-${SUITE}-amd64.img"
+          if [ -e "${img_path}" ]; then
+            img_bios_log="iso-publish/qemu-img-bios-smoke.log"
+            img_uefi_log="iso-publish/qemu-img-uefi-smoke.log"
+            rc=0
+            timeout 25 qemu-system-x86_64 -machine accel=tcg -m 1024 -nographic \
+              -drive "file=${img_path},format=raw,snapshot=on" -boot order=c -no-reboot > "${img_bios_log}" 2>&1 || rc=$?
+            echo "IMG BIOS smoke exit=${rc} bytes=$(wc -c < "${img_bios_log}")"
+            if [ "$(wc -c < "${img_bios_log}")" -le 0 ]; then
+              echo "::error::QEMU IMG BIOS smoke log is empty (${img_bios_log})."
+              exit 1
+            fi
+            rc=0
+            timeout 25 qemu-system-x86_64 -machine accel=tcg -m 1024 -nographic \
+              -drive "if=pflash,format=raw,readonly=on,file=${ovmf_code}" \
+              -drive "file=${img_path},format=raw,snapshot=on" -boot order=c -no-reboot > "${img_uefi_log}" 2>&1 || rc=$?
+            echo "IMG UEFI smoke exit=${rc} bytes=$(wc -c < "${img_uefi_log}")"
+            if [ "$(wc -c < "${img_uefi_log}")" -le 0 ]; then
+              echo "::error::QEMU IMG UEFI smoke log is empty (${img_uefi_log})."
+              exit 1
+            fi
+            rm -f "${img_path}"
+          else
+            echo "No raw .img disk image assembled for ${SUITE}; skipped raw disk boot."
+          fi
+
       - name: Generate CycloneDX SBOM for ISO staging
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
@@ -607,28 +678,41 @@ jobs:
         with:
           name: sparkve-iso-${{ matrix.suite }}-manifest
           path: iso-publish
+          compression-level: 0
           if-no-files-found: error
           retention-days: 7
 
   publish-release:
-    name: Publish Draft-First ISO & Kernel Release
+    name: Publish Draft-First ISO, Archive & IMG Release
     needs: [build-sparkve-deb, build-custom-kernel, build-iso]
     if: ${{ always() && inputs.publish_release && needs.build-sparkve-deb.result == 'success' && needs.build-iso.result == 'success' && (needs.build-custom-kernel.result == 'success' || needs.build-custom-kernel.result == 'skipped') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
       contents: write
+      id-token: write
     steps:
+      - name: Reclaim runner disk space
+        run: |
+          set -euo pipefail
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          sudo apt-get clean
+          df -h /
+
       - name: Download build artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: rel-in
 
-      - name: Collect assets, create draft release, upload & publish atomically
+      - name: Install Cosign for keyless SHA256SUMS signing
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Collect assets, sign checksums, create draft release & publish atomically
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ inputs.release_tag }}
+          MARK_LATEST: ${{ inputs.mark_latest }}
         run: |
           set -euo pipefail
           if [ -z "${RELEASE_TAG}" ] || ! [[ "${RELEASE_TAG}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.]+)?$ ]]; then
@@ -636,23 +720,85 @@ jobs:
             exit 1
           fi
           mkdir -p rel-pub
-          find rel-in -maxdepth 3 -type f \( -name '*.deb' -o -name '*.tar.xz' -o -name '*.iso' \) -print0 \
+          find rel-in -maxdepth 3 -type f \( -name '*.deb' -o -name '*.tar.xz' -o -name '*.iso' -o -name '*.img' -o -name '*.img.xz' \) -print0 \
             | while IFS= read -r -d '' f; do
               base="$(basename "${f}")"
               if [ ! -f "rel-pub/${base}" ]; then
-                cp "${f}" "rel-pub/${base}"
+                mv "${f}" "rel-pub/${base}"
               fi
             done
+          rm -rf rel-in
+          ls -lh rel-pub/
+
+          for f in rel-pub/*; do
+            [ -f "${f}" ] || continue
+            sz="$(stat -c%s "${f}")"
+            if [ "${sz}" -gt 2040109465 ]; then
+              echo "::error::Asset exceeds 1.9 GiB limit: ${f} (${sz} bytes)"
+              exit 1
+            fi
+          done
+
           (cd rel-pub && sha256sum -- * > SHA256SUMS.txt)
+          (cd rel-pub && cosign sign-blob --yes --bundle SHA256SUMS.txt.bundle SHA256SUMS.txt)
+
           TITLE="SparkVE-HyperVisor ${RELEASE_TAG} Official Release"
-          printf '%s\n' \
-            "# ${TITLE}" \
-            '' \
-            "**Release Version:** \`${RELEASE_TAG}\`" \
-            "**Source Run:** [Actions Run #${GITHUB_RUN_ID}](https://github.com/${REPO}/actions/runs/${GITHUB_RUN_ID})" \
-            '' \
-            "Includes Debian control-plane \`.deb\`, custom \`7.3.x\` LTS \`-sparkve-alsyundawy\` kernel + OpenZFS modules, and bootable hybrid BIOS/UEFI ISOs verified before publishing." \
-            > release-notes.md
+          IMG_VER="${RELEASE_TAG%-iso*}"
+          RELEASE_DATE="$(date -u +%F)"
+          {
+            echo "# ${TITLE}"
+            echo ""
+            echo "**Release Version:** \`${RELEASE_TAG}\`<br/>"
+            echo "**Release Date:** ${RELEASE_DATE}<br/>"
+            echo "**Source Actions Run:** [Run #${GITHUB_RUN_ID}](https://github.com/${REPO}/actions/runs/${GITHUB_RUN_ID})<br/>"
+            echo "**Developer & Maintainer:** [HARRY DERTIN SUTISNA ALSYUNDAWY (@alsyundawy)](https://github.com/alsyundawy), [ALSYUNDAWY IT SOLUTION](https://alsyundawy.com)"
+            echo ""
+            echo "---"
+            echo ""
+            echo "## Included Media Formats (Debian 13 \`trixie\` & Debian 14 \`forky\`)"
+            echo ""
+            echo "- **Hybrid BIOS/UEFI ISO (\`.iso\`):** Direct optical/iDRAC/iLO/Proxmox/vSphere virtual media mount."
+            echo "- **High-Compression ISO Archive (\`.iso.tar.xz\`):** Multi-threaded LZMA2 \`xz -9\` archive for smaller downloads."
+            echo "- **Raw Hybrid Disk Image (\`.img\`):** Write directly to USB via \`dd\` or BalenaEtcher (BIOS + UEFI bootable)."
+            echo "- **Compressed Raw Disk Image (\`.img.xz\`):** Flash directly in BalenaEtcher or pipe with \`xzcat <file>.img.xz | sudo dd of=/dev/sdX bs=4M status=progress conv=fsync\`."
+            echo "- **Matching Packages:** Control-plane \`.deb\`, custom \`7.3.x\` LTS \`-sparkve-alsyundawy\` kernel (Dell \`Rx1x\`+ / HPE \`Gen7\`+, UEFI FB/DRM, MBR/GPT/EFI), OpenZFS \`2.4.5\` modules, and \`sparkve-nic-firmware\`."
+            echo ""
+            echo "## Writing to USB (\`dd\` / BalenaEtcher)"
+            echo ""
+            echo "\`\`\`bash"
+            echo "# Verify checksum and Sigstore Cosign signature first"
+            echo "sha256sum -c SHA256SUMS.txt"
+            echo "cosign verify-blob --bundle SHA256SUMS.txt.bundle SHA256SUMS.txt \\"
+            echo "  --certificate-identity-regexp='https://github.com/${REPO}/.*' \\"
+            echo "  --certificate-oidc-issuer='https://token.actions.githubusercontent.com'"
+            echo ""
+            echo "# Flash raw .img directly (replace /dev/sdX carefully!)"
+            echo "sudo dd if=sparkve-debian-trixie-${IMG_VER}-amd64.img of=/dev/sdX bs=4M status=progress conv=fsync"
+            echo ""
+            echo "# Or stream compressed .img.xz (also accepted directly by BalenaEtcher)"
+            echo "xzcat sparkve-debian-trixie-${IMG_VER}-amd64.img.xz | sudo dd of=/dev/sdX bs=4M status=progress conv=fsync"
+            echo "\`\`\`"
+            echo ""
+            echo "## Release Asset Checksums (\`amd64\`)"
+            echo ""
+            echo "| Asset | Size (bytes) | SHA-256 |"
+            echo "| --- | ---: | --- |"
+            while read -r hash fname; do
+              [ "${fname}" = "SHA256SUMS.txt" ] && continue
+              sz="$(stat -c%s "rel-pub/${fname}")"
+              echo "| \`${fname}\` | \`${sz}\` | \`${hash}\` |"
+            done < rel-pub/SHA256SUMS.txt
+            echo ""
+            echo "---"
+            echo ""
+            echo "_Notice: SparkVE-HyperVisor is an independent open-source project. It is not affiliated with, endorsed by, or associated with VMware, Broadcom, Proxmox Server Solutions, or Citrix._"
+          } > release-notes.md
+
           gh release create "${RELEASE_TAG}" --repo "${REPO}" --target main --draft --title "${TITLE}" --notes-file release-notes.md
           gh release upload "${RELEASE_TAG}" --repo "${REPO}" --clobber rel-pub/*
-          gh release edit "${RELEASE_TAG}" --repo "${REPO}" --draft=false --latest=false
+          latest_flag="--latest=false"
+          if [ "${MARK_LATEST}" = "true" ]; then
+            latest_flag="--latest"
+          fi
+          gh release edit "${RELEASE_TAG}" --repo "${REPO}" --draft=false "${latest_flag}"
+          gh release view "${RELEASE_TAG}" --repo "${REPO}" --json tagName,url,isDraft,assets --jq '{tagName,url,isDraft,assetCount:(.assets|length)}'

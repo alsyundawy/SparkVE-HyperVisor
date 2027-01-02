@@ -14,7 +14,7 @@ on:
         description: 'New tag name for the release (must not already be published)'
         required: true
         type: string
-        default: 'v0.14.1-iso.1'
+        default: 'v0.14.3-iso'
       release_title:
         description: 'Optional release title (defaults to SparkVE-HyperVisor <tag> Official Release)'
         required: false
@@ -40,6 +40,7 @@ jobs:
     permissions:
       actions: read
       contents: write
+      id-token: write
     steps:
       - name: Reclaim runner disk space and validate inputs
         env:
@@ -85,13 +86,14 @@ jobs:
           set -euo pipefail
           mkdir -p rel-in rel-pub
           gh run download "${BUILD_RUN_ID}" --repo "${REPO}" -D rel-in
-          find rel-in -maxdepth 3 -type f \( -name '*.deb' -o -name '*.tar.xz' -o -name '*.iso' \) -print0 \
+          find rel-in -maxdepth 3 -type f \( -name '*.deb' -o -name '*.tar.xz' -o -name '*.iso' -o -name '*.img' -o -name '*.img.xz' \) -print0 \
             | while IFS= read -r -d '' f; do
               base="$(basename "${f}")"
               if [ ! -f "rel-pub/${base}" ]; then
-                cp "${f}" "rel-pub/${base}"
+                mv "${f}" "rel-pub/${base}"
               fi
             done
+          rm -rf rel-in
           ls -lh rel-pub/
 
           # Enforce GitHub 2 GiB single-asset cap with safety margin (1.9 GiB = 2040109465 bytes).
@@ -106,12 +108,15 @@ jobs:
             asset_count="$((asset_count + 1))"
           done
           if [ "${asset_count}" -eq 0 ]; then
-            echo "::error::No .deb, .tar.xz, or .iso assets found in run ${BUILD_RUN_ID}."
+            echo "::error::No .deb, .tar.xz, .iso, .img, or .img.xz assets found in run ${BUILD_RUN_ID}."
             exit 1
           fi
           (cd rel-pub && sha256sum -- * > SHA256SUMS.txt && cat SHA256SUMS.txt)
 
-      - name: Generate release notes and publish atomically (draft then publish)
+      - name: Install Cosign for keyless SHA256SUMS signing
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Sign SHA256SUMS.txt and publish atomically (draft then publish)
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -121,6 +126,7 @@ jobs:
           MARK_LATEST: ${{ inputs.mark_latest }}
         run: |
           set -euo pipefail
+          (cd rel-pub && cosign sign-blob --yes --bundle SHA256SUMS.txt.bundle SHA256SUMS.txt)
           TITLE="${REQ_TITLE}"
           if [ -z "${TITLE}" ]; then
             TITLE="SparkVE-HyperVisor ${RELEASE_TAG} Official Release"
@@ -138,7 +144,7 @@ jobs:
             echo ""
             echo "## Summary"
             echo ""
-            echo "Packages verified Debian 13 (\`trixie\`) and Debian 14 (\`forky\`) hybrid BIOS/UEFI installation ISOs together with their matching control-plane \`.deb\`, custom \`7.3.x\` LTS \`-sparkve-alsyundawy\` kernel, and OpenZFS modules from Actions run \`#${BUILD_RUN_ID}\`. Assets upload to a draft release first before publishing so GitHub Immutable Releases lock cleanly after completion."
+            echo "Packages verified Debian 13 (\`trixie\`) and Debian 14 (\`forky\`) hybrid BIOS/UEFI installation ISOs (\`.iso\`), high-compression ISO archives (\`.iso.tar.xz\`), raw hybrid disk images (\`.img\` and \`.img.xz\` for \`dd\` / BalenaEtcher), together with their matching control-plane \`.deb\`, custom \`7.3.x\` LTS \`-sparkve-alsyundawy\` kernel, and OpenZFS modules from Actions run \`#${BUILD_RUN_ID}\`. Assets upload to a draft release first before publishing so GitHub Immutable Releases lock cleanly after completion."
             echo ""
             echo "## Release Asset Checksums (\`amd64\`)"
             echo ""
