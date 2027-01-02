@@ -21,7 +21,7 @@
 
 | Layer / Category | Path | Verified Count / Baseline | Notes |
 | --- | --- | --- | --- |
-| **Go Source & Tests** | `backend-go/` | `296` `.go` (`122` `*_test.go`, `71` pkg dirs), incl. `sparkved-helper` (pure-Go `vma.extract`, `SPARKVE_HELPER_ENABLE_APPLY=1` executors), `internal/smartclient`, `9/9` `opsanalytics/*`, `swtpm.go`, `priority_limit.go`, `sdnotify`, `secrets`, `webauthn` | `go-libvirt` pure Go, `pgx/v5 v5.14.1`, `creack/pty v1.1.25`, Gin `v1.13.0`, `//go:embed all:dist`, `CGO_ENABLED=0` |
+| **Go Source & Tests** | `backend-go/` | `298` `.go` (`123` `*_test.go`, `71` pkg dirs), incl. `sparkved-helper` (pure-Go `vma.extract`, `SPARKVE_HELPER_ENABLE_APPLY=1` executors), `internal/smartclient`, `9/9` `opsanalytics/*`, `swtpm.go`, `priority_limit.go`, `sdnotify`, `secrets`, `webauthn` | `go-libvirt` pure Go, `pgx/v5 v5.14.1`, `creack/pty v1.1.25`, Gin `v1.13.0`, `//go:embed all:dist`, `CGO_ENABLED=0` |
 | **Go REST / WS API** | `backend-go/internal/api/` | Gin `v1.13.0` (`gzip`/`cors`/`requestid`/`Recovery()`), RFC 9457 / RFC 6585, `PriorityLimiter` | Adds `POST /api/backups/swtpm/package`, `POST /api/cluster/locks/force-unlock`, `/api/ops/summary`, `/api/ops/{domain}/{telemetry,analytics}`, Dual-Plane SLA v2, `VerifySchemaVersion` boot check |
 | **Go CLI & SDK** | `backend-go/cmd/sparkve-cli/`, `backend-go/pkg/sparkveclient/` | **`29` commands (`28` excl. `version`)** reusing `pkg/sparkveclient` | Adds `support-bundle`, `cluster promote`, `lock force-unlock` (remote API when `--dry-run=false` + `SPARKVE_URL`); TLS 1.2+, env token, no redirects, `16 MiB` cap |
 | **Observability Assets** | `internal/metrics/`, `deploy/observability/` | **`110` non-meta `sparkve_*` metrics (`+ 2` meta gauges)**, **`29` alert rules (`29/29` `runbook:` deep-links)**, **`42` Grafana entries (`36` panels + `6` rows)** | `SparkVESLABurnRateTicket` (`3d+6h >= 1x`) included |
@@ -40,8 +40,8 @@
 
 ```mermaid
 flowchart TB
-  UI["React 19 + Strict TS SPA (28 components, embedded via //go:embed)"]
-  API["sparkved v0.13.3 (Go 1.27.5 + Gin v1.13.0 + RFC 9457, OpenAPI 3.1: 136 paths)"]
+  UI["React 19 + Strict TS SPA (54 components, embedded via //go:embed)"]
+  API["sparkved v0.15.1 (Go 1.27.5 + Gin v1.13.0 + RFC 9457, OpenAPI 3.1: 170 paths / 196 ops)"]
   DEV["server.ts (Dev / Preview Harness Only — ADR-008)"]
   PG["PostgreSQL (17.12 live / 19 target): 9-Table Write-Through, Audit, Outbox"]
   ETCD["Corosync 3.1.9 + etcd 3.7.5: Quorum & Fenced VM Leases"]

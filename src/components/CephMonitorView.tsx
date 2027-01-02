@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Activity, AlertTriangle, Database, HardDrive, Layers, RefreshCw, Server } from 'lucide-react';
 import type { ClusterOverview, SubsystemStatus } from '../types/sparkve';
 import { getSubsystemBadge } from '../utils/subsystemTier';
@@ -25,10 +25,12 @@ interface CephLiveStatus {
 }
 
 export function CephMonitorView({ data, apiFetch }: CephMonitorViewProps) {
-  const [checking, setChecking] = useState(false);
+  const [checking, setChecking] = useState(true);
   const [probeError, setProbeError] = useState<string>('');
   const [liveStatus, setLiveStatus] = useState<CephLiveStatus | null>(null);
   const [lastChecked, setLastChecked] = useState<string | null>(null);
+  const probeAbortRef = useRef<AbortController | null>(null);
+  const mountedRef = useRef(true);
 
   const cephSubsystems: SubsystemStatus[] = data.host.subsystems.filter(
     (s) => s.id === 'ceph_cli' || s.id === 'ceph',
@@ -36,23 +38,35 @@ export function CephMonitorView({ data, apiFetch }: CephMonitorViewProps) {
   const available = Boolean(liveStatus?.available) || (cephSubsystems.length > 0 && cephSubsystems.every((s) => s.available));
 
   const probeStatus = useCallback(async () => {
+    probeAbortRef.current?.abort();
+    const ctrl = new AbortController();
+    probeAbortRef.current = ctrl;
     setChecking(true);
     setProbeError('');
     try {
-      const st = await apiFetch<CephLiveStatus>('/api/ceph/status');
+      const st = await apiFetch<CephLiveStatus>('/api/ceph/status', { signal: ctrl.signal });
+      if (!mountedRef.current || ctrl.signal.aborted) return;
       setLiveStatus(st);
       setLastChecked(st.checkedAt || new Date().toISOString());
     } catch (err) {
+      if (!mountedRef.current || ctrl.signal.aborted) return;
       setLiveStatus(null);
       setProbeError(err instanceof Error ? err.message : 'Ceph cluster unavailable.');
       setLastChecked(new Date().toISOString());
     } finally {
-      setChecking(false);
+      if (mountedRef.current && !ctrl.signal.aborted) {
+        setChecking(false);
+      }
     }
   }, [apiFetch]);
 
   useEffect(() => {
+    mountedRef.current = true;
     void probeStatus();
+    return () => {
+      mountedRef.current = false;
+      probeAbortRef.current?.abort();
+    };
   }, [probeStatus]);
 
   return (
@@ -106,7 +120,7 @@ export function CephMonitorView({ data, apiFetch }: CephMonitorViewProps) {
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <RibbonKpiCard
           label="CLUSTER HEALTH"
-          value={liveStatus?.available ? liveStatus.health : available ? 'Pending' : 'N/A'}
+          value={liveStatus?.available ? liveStatus.health : probeError ? 'Unavailable' : checking ? 'Probing…' : available ? 'Pending' : 'N/A'}
           subtext={liveStatus?.available ? `${liveStatus.mons} MON quorum · ${liveStatus.pgs} PGs` : 'No synthetic health state fabricated'}
           ribbon="HEALTH"
           tone={liveStatus?.health === 'HEALTH_OK' ? 'emerald' : liveStatus?.available ? 'amber' : 'slate'}

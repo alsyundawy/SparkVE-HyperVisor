@@ -3,6 +3,7 @@ import {
   Activity,
   Box,
   Boxes,
+  CheckCircle2,
   Container,
   Download,
   HardDrive,
@@ -224,31 +225,36 @@ export function OrchestratorView({
   );
 
   const probeSeqRef = useRef(0);
+  const probeAbortRef = useRef<AbortController | null>(null);
   const loadRuntimeStatus = useCallback(async () => {
+    probeAbortRef.current?.abort();
+    const ctrl = new AbortController();
+    probeAbortRef.current = ctrl;
     const seq = ++probeSeqRef.current;
     setRefreshing(true);
     setCliProbeError('');
     try {
-      const res = await apiFetch<OrchestratorStatusResponse>(`/api/orchestrators/${kind}`);
-      if (probeSeqRef.current !== seq) return;
+      const res = await apiFetch<OrchestratorStatusResponse>(`/api/orchestrators/${kind}`, { signal: ctrl.signal });
+      if (probeSeqRef.current !== seq || ctrl.signal.aborted) return;
       setRuntimeAvailable(Boolean(res.runtimeAvailable));
       setRuntimeReason(res.runtimeReason ?? '');
     } catch (err) {
-      if (probeSeqRef.current !== seq) return;
+      if (probeSeqRef.current !== seq || ctrl.signal.aborted) return;
       setRuntimeReason(err instanceof Error ? err.message : 'Unable to probe host runtime.');
     }
     try {
       const probe = await apiFetch<{ kind: string; binary: string; available: boolean; output?: string }>(
         `/api/orchestrators/${kind}/runtime`,
+        { signal: ctrl.signal },
       );
-      if (probeSeqRef.current !== seq) return;
+      if (probeSeqRef.current !== seq || ctrl.signal.aborted) return;
       setCliProbe(probe);
     } catch (err) {
-      if (probeSeqRef.current !== seq) return;
+      if (probeSeqRef.current !== seq || ctrl.signal.aborted) return;
       setCliProbe(null);
       setCliProbeError(err instanceof Error ? err.message : 'Live CLI runtime probe failed.');
     } finally {
-      if (probeSeqRef.current === seq) {
+      if (probeSeqRef.current === seq && !ctrl.signal.aborted) {
         setRefreshing(false);
       }
     }
@@ -298,9 +304,22 @@ export function OrchestratorView({
     setBaseImage(ORCH_META[kind].defaultImage);
     setConsolePort(String(ORCH_META[kind].defaultPort));
     setPrimaryCount(kind === 'kubernetes' ? 3 : 1);
+    setMode('standalone');
+    setStoragePool('zfs-main');
+    setNetworkBridge('vmbr0');
+    setRuntimeAvailable(false);
+    setRuntimeReason('');
+    setCliProbe(null);
+    setCliProbeError('');
+    setLxcError('');
+    setLxcPreview(null);
+    setLxcPreviewErr('');
     setFormError('');
     setActiveTab('overview');
     void loadRuntimeStatus();
+    return () => {
+      probeAbortRef.current?.abort();
+    };
   }, [kind, loadRuntimeStatus]);
 
   const handleSubmit = async (e: FormEvent) => {
@@ -375,6 +394,8 @@ export function OrchestratorView({
         const ram = p.primaryCount * p.primaryMemoryGb + w * p.workerMemoryGb;
         return [p.name, p.mode, p.primaryCount, w, cpu, ram, p.baseImage, p.storagePool, p.networkBridge, p.status];
       }),
+    }).catch((err: unknown) => {
+      onNotify(err instanceof Error ? err.message : 'PDF export failed.', 'err');
     });
   };
 
@@ -457,8 +478,18 @@ export function OrchestratorView({
           aria-labelledby={`orch-${kind}-tab-overview`}
           className="space-y-5"
         >
-      <div className="flex items-start gap-3 px-4 py-3 rounded-xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/80 dark:bg-amber-950/30 text-xs text-amber-800 dark:text-amber-200">
-        <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+      <div
+        className={`flex items-start gap-3 px-4 py-3 rounded-xl border text-xs ${
+          runtimeAvailable
+            ? 'border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/80 dark:bg-emerald-950/30 text-emerald-900 dark:text-emerald-200'
+            : 'border-amber-200 dark:border-amber-800/70 bg-amber-50/80 dark:bg-amber-950/30 text-amber-800 dark:text-amber-200'
+        }`}
+      >
+        {runtimeAvailable ? (
+          <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+        ) : (
+          <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+        )}
         <div className="min-w-0">
           <span className="font-semibold">
             {runtimeAvailable ? 'Runtime detected:' : 'Runtime unavailable — Metadata planning mode:'}
@@ -724,7 +755,7 @@ export function OrchestratorView({
                               onClick={() => void handleAction(p, 'restart')}
                               title="Restart"
                               aria-label={`Restart ${p.name}`}
-                              className="p-1 rounded border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
+                              className="min-w-6 min-h-6 inline-flex items-center justify-center p-1 rounded border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
                             >
                               <RotateCcw className="w-3 h-3" aria-hidden="true" />
                             </button>

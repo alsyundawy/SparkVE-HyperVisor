@@ -3,7 +3,7 @@
 **Project:** SparkVE Enterprise Hypervisor (`alsyundawy/SparkVE-HyperVisor`)
 **Target OS:** Debian `13` Stable (`trixie`) & Debian `14` (`forky` preview/canary) (`x86_64`)
 **Reference Date:** `2027-01-03`
-**Current Release:** `v0.15.1` *(clean public history `8f24c14` / `v0.14.3-clean`, prior `v0.15.0` live at `98ac8f6` on `node3 → node2 → node1` with custom bare-metal kernel `7.3.11-sparkve-alsyundawy` from `build-kernel.yml` run `53262739565`; companion release [`v0.14.3-iso`](https://github.com/alsyundawy/SparkVE-HyperVisor/releases/tag/v0.14.3-iso) `22` assets; `292` `.go` / `121` `*_test.go` / `70` pkg dirs; `87` `.ts`/`.tsx` / `5` `*.test.ts`; `29` CLI commands / `28` excl. `version`; `0001`–`0004` migrations; `110` non-meta `sparkve_*` metrics + `2` meta gauges; `29` runbook-linked alert rules; `42` Grafana entries; `6` CI workflows + `.github/dependabot.yml` `bun`)*
+**Current Release:** `v0.15.1` *(clean public history `8f24c14` / `v0.14.3-clean`, live rollout on `node3 -> node2 -> node1` with custom bare-metal kernel `7.3.11-sparkve-alsyundawy` from `build-kernel.yml` run `53262739565`; companion release [`v0.14.3-iso`](https://github.com/alsyundawy/SparkVE-HyperVisor/releases/tag/v0.14.3-iso) `22` assets; `298` `.go` / `123` `*_test.go` / `71` pkg dirs; `88` `.ts`/`.tsx` / `54` `src/components/*.tsx` / `5` `*.test.ts`; `29` CLI commands / `28` excl. `version`; `0001`–`0004` migrations; `110` non-meta `sparkve_*` metrics + `2` meta gauges; `29` runbook-linked alert rules; `42` Grafana entries; `6` CI workflows + `.github/dependabot.yml` `bun`)*
 
 ## 1. Architecture Overview
 

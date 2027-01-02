@@ -55,6 +55,7 @@ CORE_PACKAGES=(
   chrony
   nftables
   apparmor-utils
+  bash-completion
 )
 
 CLUSTER_PACKAGES=(
@@ -113,6 +114,9 @@ rollback() {
     fi
     if [[ -f "$BACKUP_DIR/sparkved-helper.service.lib" ]]; then
       install -m 0644 "$BACKUP_DIR/sparkved-helper.service.lib" /lib/systemd/system/sparkved-helper.service || true
+    fi
+    if [[ -f "$BACKUP_DIR/sparkved-helper.service.etc" ]]; then
+      install -m 0644 "$BACKUP_DIR/sparkved-helper.service.etc" /etc/systemd/system/sparkved-helper.service || true
     fi
     if [[ -f "$BACKUP_DIR/usr.local.bin.sparkved" ]]; then
       install -m 0644 "$BACKUP_DIR/usr.local.bin.sparkved" /etc/apparmor.d/usr.local.bin.sparkved || true
@@ -426,6 +430,9 @@ if [[ "$DRY_RUN" -eq 0 ]]; then
   if [[ -f /lib/systemd/system/sparkved-helper.service ]]; then
     cp -a /lib/systemd/system/sparkved-helper.service "$BACKUP_DIR/sparkved-helper.service.lib"
   fi
+  if [[ -f /etc/systemd/system/sparkved-helper.service ]]; then
+    cp -a /etc/systemd/system/sparkved-helper.service "$BACKUP_DIR/sparkved-helper.service.etc"
+  fi
   if [[ -f /etc/apparmor.d/usr.local.bin.sparkved ]]; then
     cp -a /etc/apparmor.d/usr.local.bin.sparkved "$BACKUP_DIR/usr.local.bin.sparkved"
   fi
@@ -447,6 +454,7 @@ run_cmd install -d -m 0750 -o sparkve -g sparkve \
 run_cmd install -d -m 0750 -o root -g sparkve /var/backups/sparkve
 run_cmd install -d -m 0700 -o sparkve -g sparkve /var/backups/sparkve/postgres
 run_cmd install -d -m 0700 -o root -g root /var/backups/sparkve/host-config
+run_cmd install -d -m 0700 -o root -g root /var/backups/sparkve/firewall
 
 # Bundle SQL migrations when running from a repository checkout.
 REPO_ROOT="$(cd -- "$DEPLOY_ROOT/.." && pwd)"

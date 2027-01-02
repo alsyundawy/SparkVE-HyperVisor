@@ -99,8 +99,43 @@ func ensurePTYRCFile(home string) (string, error) {
 	if home == "" || !filepath.IsAbs(home) || strings.ContainsAny(home, "\r\n\x00") {
 		return "", errors.New("invalid PTY home directory")
 	}
-	rcPath := filepath.Join(home, ".sparkve-pty.bashrc")
-	if err := os.WriteFile(rcPath, []byte(ptyBashRC), 0o600); err != nil {
+	const rcName = ".sparkve-pty.bashrc"
+	root, err := os.OpenRoot(home)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = root.Close() }()
+	if info, lErr := root.Lstat(rcName); lErr == nil && info.Mode()&os.ModeSymlink != 0 {
+		return "", errors.New("refusing to overwrite symlinked PTY rcfile")
+	}
+	tmp, err := os.CreateTemp(home, ".sparkve-pty-*.tmp")
+	if err != nil {
+		return "", err
+	}
+	tmpPath := tmp.Name()
+	cleanup := func() {
+		_ = tmp.Close()
+		_ = os.Remove(tmpPath)
+	}
+	if err := tmp.Chmod(0o600); err != nil {
+		cleanup()
+		return "", err
+	}
+	if _, err := tmp.WriteString(ptyBashRC); err != nil {
+		cleanup()
+		return "", err
+	}
+	if err := tmp.Sync(); err != nil {
+		cleanup()
+		return "", err
+	}
+	if err := tmp.Close(); err != nil {
+		_ = os.Remove(tmpPath)
+		return "", err
+	}
+	rcPath := filepath.Join(home, rcName)
+	if err := os.Rename(tmpPath, rcPath); err != nil {
+		_ = os.Remove(tmpPath)
 		return "", err
 	}
 	return rcPath, nil

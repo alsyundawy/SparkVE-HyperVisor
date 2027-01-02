@@ -129,6 +129,8 @@ export function CephManagementView({
         }),
       });
       onUpdateOverview(res.overview);
+      setName('');
+      setNodes((prev) => prev.slice(0, 1));
       onNotify(`Saved Ceph bootstrap plan "${res.plan.name}" (metadata only)`);
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Unable to save Ceph plan.');
@@ -197,7 +199,12 @@ export function CephManagementView({
         icon={<Database className="w-5 h-5" />}
       />
 
-      {liveCeph?.available ? (
+      {liveCeph === null ? (
+        <div className="flex items-start gap-3 px-4 py-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-900/40 text-xs text-slate-700 dark:text-slate-300">
+          <Database className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+          <div>Probing live Ceph cluster status via <span className="font-mono">sparkved-helper</span>…</div>
+        </div>
+      ) : liveCeph.available ? (
         <div className="flex items-start gap-3 px-4 py-3 rounded-xl border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/80 dark:bg-emerald-950/30 text-xs text-emerald-900 dark:text-emerald-200">
           <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
           <div>
@@ -317,7 +324,7 @@ export function CephManagementView({
                       type="button"
                       onClick={() => removeNodeRow(idx)}
                       aria-label={`Remove ${node.hostname}`}
-                      className="p-1 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded cursor-pointer"
+                      className="min-w-6 min-h-6 inline-flex items-center justify-center p-1 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                     </button>

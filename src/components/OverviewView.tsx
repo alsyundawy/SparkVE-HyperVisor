@@ -143,7 +143,7 @@ export function OverviewView({ data, widgets, onChangeWidgets, onNavigate, dark 
               </div>
               <div className="h-[220px] w-full min-w-0">
                 <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={data.telemetry} margin={{ top: 6, right: 16, left: -12, bottom: 0 }}>
+                  <AreaChart data={data.telemetry} margin={{ top: 6, right: 28, left: -12, bottom: 0 }}>
                     <defs>
                       <linearGradient id="cpuGrad" x1="0" y1="0" x2="0" y2="1">
                         <stop offset="5%" stopColor="#4f46e5" stopOpacity={0.32} />
@@ -194,7 +194,7 @@ export function OverviewView({ data, widgets, onChangeWidgets, onNavigate, dark 
               </div>
               <div className="h-[220px] w-full min-w-0">
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={data.telemetry.slice(-12)} margin={{ top: 6, right: 16, left: -8, bottom: 0 }}>
+                  <BarChart data={data.telemetry.slice(-12)} margin={{ top: 6, right: 24, left: -8, bottom: 0 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />
                     <XAxis dataKey="time" stroke={axisColor} minTickGap={24} tick={{ fontSize: 11, fontFamily: 'JetBrains Mono' }} />
                     <YAxis stroke={axisColor} tick={{ fontSize: 11, fontFamily: 'JetBrains Mono' }} />
@@ -229,7 +229,7 @@ export function OverviewView({ data, widgets, onChangeWidgets, onNavigate, dark 
                 avail: host.subsystems.find((s) => s.id === 'docker')?.available ?? false,
                 tone: 'text-cyan-600 dark:text-cyan-400',
                 faIcon: 'fa-solid fa-cube',
-                cardCls: 'border-cyan-200/80 dark:border-cyan-500/25 bg-gradient-to-br from-white via-cyan-50/35 to-sky-50/25 dark:from-[#121922] dark:via-cyan-950/20 dark:to-[#121922]',
+                cardCls: 'border-cyan-200/80 dark:border-cyan-500/25 bg-linear-to-br from-white via-cyan-50/35 to-sky-50/25 dark:from-[#121922] dark:via-cyan-950/20 dark:to-[#121922]',
                 iconCls: 'bg-cyan-500/15 text-cyan-600 dark:text-cyan-300',
               },
               {
@@ -240,7 +240,7 @@ export function OverviewView({ data, widgets, onChangeWidgets, onNavigate, dark 
                 avail: host.subsystems.find((s) => s.id === 'kubernetes')?.available ?? false,
                 tone: 'text-violet-600 dark:text-violet-400',
                 faIcon: 'fa-solid fa-cubes',
-                cardCls: 'border-violet-200/80 dark:border-violet-500/25 bg-gradient-to-br from-white via-violet-50/35 to-indigo-50/25 dark:from-[#121922] dark:via-violet-950/20 dark:to-[#121922]',
+                cardCls: 'border-violet-200/80 dark:border-violet-500/25 bg-linear-to-br from-white via-violet-50/35 to-indigo-50/25 dark:from-[#121922] dark:via-violet-950/20 dark:to-[#121922]',
                 iconCls: 'bg-violet-500/15 text-violet-600 dark:text-violet-300',
               },
               {
@@ -251,7 +251,7 @@ export function OverviewView({ data, widgets, onChangeWidgets, onNavigate, dark 
                 avail: host.subsystems.find((s) => s.id === 'podman')?.available ?? false,
                 tone: 'text-indigo-600 dark:text-indigo-400',
                 faIcon: 'fa-solid fa-box-open',
-                cardCls: 'border-indigo-200/80 dark:border-indigo-500/25 bg-gradient-to-br from-white via-indigo-50/35 to-blue-50/25 dark:from-[#121922] dark:via-indigo-950/20 dark:to-[#121922]',
+                cardCls: 'border-indigo-200/80 dark:border-indigo-500/25 bg-linear-to-br from-white via-indigo-50/35 to-blue-50/25 dark:from-[#121922] dark:via-indigo-950/20 dark:to-[#121922]',
                 iconCls: 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-300',
               },
               {
@@ -262,7 +262,7 @@ export function OverviewView({ data, widgets, onChangeWidgets, onNavigate, dark 
                 avail: host.subsystems.find((s) => s.id === 'vagrant')?.available ?? false,
                 tone: 'text-emerald-600 dark:text-emerald-400',
                 faIcon: 'fa-solid fa-layer-group',
-                cardCls: 'border-emerald-200/80 dark:border-emerald-500/25 bg-gradient-to-br from-white via-emerald-50/35 to-teal-50/25 dark:from-[#121922] dark:via-emerald-950/20 dark:to-[#121922]',
+                cardCls: 'border-emerald-200/80 dark:border-emerald-500/25 bg-linear-to-br from-white via-emerald-50/35 to-teal-50/25 dark:from-[#121922] dark:via-emerald-950/20 dark:to-[#121922]',
                 iconCls: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300',
               },
             ].map((card) => (
@@ -445,7 +445,7 @@ export function OverviewView({ data, widgets, onChangeWidgets, onNavigate, dark 
               <img src="/sparkve-emblem-dark.png" alt="" width={512} height={220} draggable={false} className="hidden h-6 w-auto shrink-0 object-contain select-none dark:block" />
               Overview Dashboard
             </h1>
-            <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-gradient-to-r from-indigo-600 to-cyan-600 text-white">
+            <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-linear-to-r from-indigo-600 to-cyan-600 text-white">
               {APP_VERSION_LABEL}
             </span>
           </div>

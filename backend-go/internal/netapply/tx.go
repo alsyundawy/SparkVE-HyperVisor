@@ -106,7 +106,7 @@ func ApplyAtomicWithOptions(targetPath string, newContent []byte, opts Options, 
 		}
 		defer func() { _ = backupRoot.Close() }()
 
-		backupName := backupFileName(absTarget)
+		backupName := BackupFileName(absTarget)
 		if err := writeAtomic(backupDir, backupRoot, backupName, prev, origPerm); err != nil {
 			return Result{}, fmt.Errorf("write backup: %w", err)
 		}
@@ -161,7 +161,8 @@ func ApplyAtomicWithOptions(targetPath string, newContent []byte, opts Options, 
 	return res, nil
 }
 
-func backupFileName(absTarget string) string {
+// BackupFileName returns the deterministic backup filename inside BackupDir for absTarget.
+func BackupFileName(absTarget string) string {
 	sum := sha256.Sum256([]byte(absTarget))
 	suffix := hex.EncodeToString(sum[:8])
 	var b strings.Builder

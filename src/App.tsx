@@ -923,14 +923,14 @@ export default function App() {
                 onClick={() => setBellOpen((o) => !o)}
                 aria-label="Recent audit notifications"
                 aria-expanded={bellOpen}
-                aria-haspopup="menu"
+                aria-haspopup="true"
                 className="p-2 rounded-md border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
               >
                 <Bell className="w-4 h-4" />
               </button>
               {bellOpen && (
                 <div
-                  role="menu"
+                  role="region"
                   aria-label="Recent audit events"
                   className="fixed sm:absolute right-4 sm:right-0 top-14 sm:top-auto sm:mt-2 w-[calc(100vw-2rem)] sm:w-80 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#121922] shadow-xl p-3 z-40"
                 >
@@ -938,7 +938,6 @@ export default function App() {
                     <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">Recent Audit Events</span>
                     <button
                       type="button"
-                      role="menuitem"
                       onClick={() => {
                         setBellOpen(false);
                         setSection('rbac');
@@ -989,6 +988,7 @@ export default function App() {
             <button
               type="button"
               disabled={!canCreateVm}
+              title={canCreateVm ? 'Deploy a new virtual machine' : 'Requires vm:create permission'}
               onClick={() => setDeployOpen(true)}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md bg-blue-600 hover:bg-blue-700 text-white disabled:opacity-45 whitespace-nowrap shrink-0 cursor-pointer"
             >

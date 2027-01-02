@@ -117,7 +117,7 @@ SparkVE-HyperVisor menggabungkan daemon control-plane Go statis zero-CGO (`spark
 | :---: | :---: |
 | ![Instances](docs/screenshots/03-instances.png) | ![Storages](docs/screenshots/04-storage.png) |
 
-| Images &amp; Cloud-Init | Networks &amp; IPAM |
+| Images & Cloud-Init | Networks & IPAM |
 | :---: | :---: |
 | ![Images](docs/screenshots/05-images.png) | ![Networks](docs/screenshots/06-networks.png) |
 
@@ -125,11 +125,11 @@ SparkVE-HyperVisor menggabungkan daemon control-plane Go statis zero-CGO (`spark
 | :---: | :---: |
 | ![Firewall](docs/screenshots/07-firewall.png) | ![Topology](docs/screenshots/08-topology.png) |
 
-| Snapshots | Backups &amp; DR |
+| Snapshots | Backups & DR |
 | :---: | :---: |
 | ![Snapshots](docs/screenshots/09-snapshots.png) | ![Backups](docs/screenshots/10-backups.png) |
 
-| Monitoring &amp; Grafik | Ceph Monitor |
+| Monitoring & Grafik | Ceph Monitor |
 | :---: | :---: |
 | ![Monitoring](docs/screenshots/11-monitoring.png) | ![Ceph Monitor](docs/screenshots/12-ceph-monitor.png) |
 
@@ -139,7 +139,7 @@ SparkVE-HyperVisor menggabungkan daemon control-plane Go statis zero-CGO (`spark
 
 ### Cluster, Orchestrator & Migrasi
 
-| Cluster &amp; HA | Cluster Ops |
+| Cluster & HA | Cluster Ops |
 | :---: | :---: |
 | ![Cluster](docs/screenshots/15-cluster.png) | ![Cluster Ops](docs/screenshots/16-cluster-ops.png) |
 
@@ -161,9 +161,9 @@ SparkVE-HyperVisor menggabungkan daemon control-plane Go statis zero-CGO (`spark
 
 ### Governance & Sistem
 
-| RBAC &amp; Audit Trail | System &amp; Daemon |
+| RBAC & Audit Trail | System & Daemon |
 | :---: | :---: |
-| ![RBAC &amp; Audit](docs/screenshots/25-rbac-audit.png) | ![System &amp; Daemon](docs/screenshots/26-settings.png) |
+| ![RBAC & Audit](docs/screenshots/25-rbac-audit.png) | ![System & Daemon](docs/screenshots/26-settings.png) |
 
 </details>
 
@@ -174,10 +174,10 @@ SparkVE-HyperVisor menggabungkan daemon control-plane Go statis zero-CGO (`spark
 | Area | Aktif Hari Ini (`v0.15.1`) | Catatan / Celah Jujur |
 | --- | --- | --- |
 | **Compute & Guest** | RPC pure-Go `go-libvirt`, lifecycle QEMU/KVM, Cloud-Init NoCloud, boot splash BMP SeaBIOS, guard Windows (`A`-`H`) & profil workload (`A`-`L`), cek XML VFIO/IOMMU | Migrasi TLS live & `migrate-rbd` mengembalikan `503`; uji ISO Windows berlisensi + DiskSpd belum selesai |
-| **Konsol & Terminal** | WebSocket PTY `@xterm/xterm 6.0.0` (`creack/pty`, `SuperAdmin`), `42` snippet bawaan (CRUD `localStorage` + impor/ekspor JSON), tab Serial/VNC/SPICE, unduh `.vv` | Relay guest mengembalikan `503 CONSOLE_UNAVAILABLE` sebelum `SPARKVE_{SERIAL,VNC,SPICE}_TARGET` diset |
-| **Storage** | Direktori lokal, OpenZFS `2.4.5`, Ceph-RBD (`ceph.stats` & `ceph.rbd` lewat `sparkved-helper`), probe SMART lewat `sparkved-helper`, validasi NFS/iSCSI/NVMe-oF | Bug upstream Debian 13 `ceph-mgr 18.2.7` PyO3 `HEALTH_WARN`; upgrade bertahap `18.2 -> 20.2 -> 21.2` belum dijalankan |
-| **Auth & Keamanan** | Login default instalasi baru `admin@sparkve.local` / `sparkve-admin`, PBKDF2-SHA256 `600k`, **CAPTCHA PNG Go Bold miring 6 karakter** (`18` karakter, kunci `10x/15m`), MFA TOTP RFC 6238 (`SPARKVE_SECRETS_KEY`), RBAC/ScopeRule/ABAC, AppArmor `enforce`, mTLS ECDSA P-256, audit hash-chain + SIEM RFC 5424 | MFA mengembalikan `503 MFA_UNAVAILABLE` sebelum `SPARKVE_SECRETS_KEY` diset; pen-test pihak ketiga belum selesai |
-| **Observability** | `110` metrik non-meta + `2` meta = `112` metrik Prometheus `sparkve_*`, `29` alert rule, `42` entri Grafana, Dual-Plane SLA v2, Linux PSI, telemetri `/proc` | `opsanalytics` mengembalikan `503` untuk `kubernetes`, `proxmox`, `vmware`, dan `migration` sebelum sumber eksternal disambungkan |
+| **Konsol & Terminal** | WebSocket PTY `@xterm/xterm 6.0.0` (`creack/pty`, `SuperAdmin`, AppArmor `pty_shell` + `bash-completion`), `42` snippet bawaan (CRUD `localStorage` + impor/ekspor JSON), tab Serial/VNC/SPICE, unduh `.vv` | Relay guest mengembalikan `503 CONSOLE_UNAVAILABLE` sebelum `SPARKVE_{SERIAL,VNC,SPICE}_TARGET` diset |
+| **Storage** | Direktori lokal, OpenZFS `2.4.5`, Ceph-RBD (`ceph.stats` & `ceph.rbd` lewat `sparkved-helper` + banner Ceph live), probe SMART lewat `sparkved-helper`, validasi NFS/iSCSI/NVMe-oF | Bug upstream Debian 13 `ceph-mgr 18.2.7` PyO3 `HEALTH_WARN`; upgrade bertahap `18.2 -> 20.2 -> 21.2` belum dijalankan |
+| **Auth & Keamanan** | Login default instalasi baru `admin@sparkve.local` / `sparkve-admin`, PBKDF2-SHA256 `600k`, **CAPTCHA PNG 6-warna cerah Go Bold `600x108`** (`18` karakter, kunci `10x/15m`), MFA TOTP RFC 6238 (`SPARKVE_SECRETS_KEY`), RBAC/ScopeRule/ABAC, AppArmor `enforce` (`sparkved`, `pty_shell` menolak `/proc/[0-9]*/environ`, `sparkved-helper`), `DashboardFooter` rata tengah, mTLS ECDSA P-256, audit hash-chain + SIEM RFC 5424 | MFA mengembalikan `503 MFA_UNAVAILABLE` sebelum `SPARKVE_SECRETS_KEY` diset; pen-test pihak ketiga belum selesai |
+| **Observability** | `110` metrik non-meta + `2` meta = `112` metrik Prometheus `sparkve_*`, `29` alert rule, `42` entri Grafana, Dual-Plane SLA v2, Linux PSI, telemetri `/proc`, probe runtime `docker`/`kubernetes` via helper | `opsanalytics` mengembalikan `503` untuk `kubernetes`, `proxmox`, `vmware`, dan `migration` sebelum sumber eksternal disambungkan; `podman`/`vagrant` tetap jujur nonaktif di dalam sandbox daemon |
 | **Paket & ISO** | `.deb` reproduktif (memuat `migrations/*.sql`, drop-in socket, AppArmor `ptrace`), ISO hybrid BIOS/UEFI + `.iso.tar.xz` + `.img` + `.img.xz`, profil firmware `server-slim`, kernel `7.3.11-sparkve-alsyundawy` | `v0.15.1-iso` belum dipublikasikan (`v0.14.3-iso` adalah rilis ISO terbaru) |
 
 ---
@@ -195,7 +195,7 @@ flowchart LR
   SPV -->|Mode cluster jaringan privat| CL["Corosync 3.1.9 + etcd 3.7.5 + Peers"]
 ```
 
-- **Ukuran Codebase:** `296` file `.go` (`122` `*_test.go`, `71` direktori paket), `server.ts` (`2,492` baris, dev harness saja), `src/App.tsx` (`1,268` baris), `docs/openapi.yaml` (`170` path / `196` operasi), `8` file migrasi SQL (`0001`-`0004` + `.down.sql`).
+- **Ukuran Codebase:** `298` file `.go` (`123` `*_test.go`, `71` direktori paket), `88` `src/*.{ts,tsx}` (`54` `src/components/*.tsx`), `server.ts` (`2,492` baris, dev harness saja), `src/App.tsx` (`1,272` baris), `docs/openapi.yaml` (`170` path / `196` operasi), `8` file migrasi SQL (`0001`-`0004` + `.down.sql`).
 
 ---
 

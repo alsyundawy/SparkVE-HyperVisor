@@ -308,6 +308,36 @@ func TestNewHelperExecutorsSecurityGuards(t *testing.T) {
 	if resp.OK || resp.Code != "FORBIDDEN" {
 		t.Fatalf("expected FORBIDDEN for suid mount option, got %+v", resp)
 	}
+	// Comma-joined options must not smuggle suid/dev/exec past nosuid/nodev.
+	resp = srv.dispatch(context.Background(), helperproto.Request{
+		Version: helperproto.ProtocolVersion,
+		ID:      "mnt-suid-comma",
+		Method:  helperproto.MethodStorageMount,
+		Params:  json.RawMessage(`{"kind":"nfs","source":"198.51.100.1:/exp","target":"/mnt/test","options":["nosuid","ro,suid"],"dryRun":true}`),
+	})
+	if resp.OK || resp.Code != "FORBIDDEN" {
+		t.Fatalf("expected FORBIDDEN for comma-joined suid override, got %+v", resp)
+	}
+	// Leading-zero host UID/GID 0 mapping must be blocked.
+	resp = srv.dispatch(context.Background(), helperproto.Request{
+		Version: helperproto.ProtocolVersion,
+		ID:      "lxc-uid0-leading-zero",
+		Method:  helperproto.MethodLXCUsernsExec,
+		Params:  json.RawMessage(`{"name":"ct1","uidMap":"0:00:1","gidMap":"0:100000:65536","command":"/usr/bin/id"}`),
+	})
+	if resp.OK || resp.Code != "FORBIDDEN" {
+		t.Fatalf("expected FORBIDDEN for leading-zero host UID 0, got %+v", resp)
+	}
+	// Live firewall.apply backupPath must stay inside /var/backups/sparkve/.
+	resp = srv.dispatch(context.Background(), helperproto.Request{
+		Version: helperproto.ProtocolVersion,
+		ID:      "fw-bad-bak-dir",
+		Method:  helperproto.MethodFirewallApply,
+		Params:  json.RawMessage(`{"rulesetPath":"/etc/nftables.conf","backupPath":"/etc/shadow","dryRun":false}`),
+	})
+	if resp.OK || resp.Code != "FORBIDDEN" {
+		t.Fatalf("expected FORBIDDEN for firewall backupPath outside /var/backups/sparkve/, got %+v", resp)
+	}
 	resp = srv.dispatch(context.Background(), helperproto.Request{
 		Version: helperproto.ProtocolVersion,
 		ID:      "v2v-no-out",

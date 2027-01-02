@@ -132,7 +132,7 @@ func (store *Store) registerEnterpriseRoutes(mux *http.ServeMux) {
 		}
 		msg := kind + " runtime actions require the orchestrator binary and connected hypervisor"
 		store.mu.Lock()
-		store.recordAuditLocked(p.Actor, p.Role, "orchestrator:action", r.PathValue("id"), "local", "warning", msg)
+		store.recordAuditLocked(p.Actor, p.Role, "orchestrator:action", sanitizeLine(r.PathValue("id")), "local", "warning", msg)
 		store.mu.Unlock()
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": msg, "code": "ORCHESTRATOR_UNAVAILABLE"})
 	}))
@@ -170,7 +170,7 @@ func (store *Store) registerEnterpriseRoutes(mux *http.ServeMux) {
 			writeJSON(w, http.StatusOK, map[string]any{"ok": true, "action": action, "ceph": st})
 		case "scrub", "scrub-pool":
 			pool := strings.TrimSpace(req.Pool)
-			if pool == "" || !validPoolName.MatchString(pool) || strings.Contains(pool, "..") {
+			if pool == "" || !validCephPoolName.MatchString(pool) || strings.Contains(pool, "..") {
 				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "valid 'pool' name required for scrub action"})
 				return
 			}
@@ -759,7 +759,15 @@ func (store *Store) registerEnterpriseRoutes(mux *http.ServeMux) {
 			return
 		}
 		// Perform DNS SSRF checks outside store.mu so slow lookups never stall the control plane.
-		blocked, reason := checkProbeHostBlockedGo(parsed.Hostname(), parsed.Port())
+		port := parsed.Port()
+		if port == "" {
+			if strings.EqualFold(parsed.Scheme, "https") {
+				port = "443"
+			} else if strings.EqualFold(parsed.Scheme, "http") {
+				port = "80"
+			}
+		}
+		blocked, reason := checkProbeHostBlockedGo(parsed.Hostname(), port)
 		now := time.Now().UTC()
 		msg := provider + " connector daemon is not active on this host; metadata persisted safely"
 		errCode := "INTEGRATION_UNAVAILABLE"

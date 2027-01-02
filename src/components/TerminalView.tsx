@@ -208,21 +208,21 @@ export function TerminalView({ apiFetch }: TerminalViewProps) {
   }, []);
 
   useEffect(() => {
-    let active = true;
-    void apiFetch<TerminalStatusResponse>('/api/terminal/status')
+    const ctrl = new AbortController();
+    void apiFetch<TerminalStatusResponse>('/api/terminal/status', { signal: ctrl.signal })
       .then((res) => {
-        if (!active) return;
+        if (ctrl.signal.aborted) return;
         setStatus(res);
         if (!res.interactivePtyAvailable && res.reason) {
           setPtyNotice(res.reason);
         }
       })
       .catch((err) => {
-        if (!active) return;
+        if (ctrl.signal.aborted) return;
         setDiagError(err instanceof Error ? err.message : 'Unable to query terminal status.');
       });
     return () => {
-      active = false;
+      ctrl.abort();
     };
   }, [apiFetch]);
 
@@ -733,11 +733,13 @@ export function TerminalView({ apiFetch }: TerminalViewProps) {
         method: 'POST',
         body: JSON.stringify({ commandId }),
       });
+      if (!mountedRef.current) return;
       setHistory((prev) => [...prev, res]);
     } catch (err) {
+      if (!mountedRef.current) return;
       setDiagError(err instanceof Error ? err.message : 'Diagnostic failed.');
     } finally {
-      setRunningId(null);
+      if (mountedRef.current) setRunningId(null);
     }
   };
 
@@ -1260,7 +1262,7 @@ export function TerminalView({ apiFetch }: TerminalViewProps) {
                               type="button"
                               aria-label={`Insert snippet ${snippet.title}`}
                               onClick={() => sendSnippetToPty(snippet, false)}
-                              className="px-2 py-0.5 text-[10px] font-medium rounded border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                              className="min-h-6 px-2 py-0.5 text-[10px] font-medium rounded border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                             >
                               Insert
                             </button>
@@ -1293,7 +1295,7 @@ export function TerminalView({ apiFetch }: TerminalViewProps) {
                                     sendSnippetToPty(snippet, true);
                                   }
                                 }}
-                                className={`px-2 py-0.5 text-[10px] font-semibold rounded cursor-pointer ${
+                                className={`min-h-6 px-2 py-0.5 text-[10px] font-semibold rounded cursor-pointer ${
                                   snippet.risk === 'mutating'
                                     ? 'bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-500/40 hover:bg-amber-500/30'
                                     : 'bg-emerald-600 text-white hover:bg-emerald-700'
@@ -1310,7 +1312,7 @@ export function TerminalView({ apiFetch }: TerminalViewProps) {
                                 type="button"
                                 onClick={() => openEditSnippetForm(snippet)}
                                 aria-label={`Edit snippet ${snippet.title}`}
-                                className="px-1.5 py-0.5 text-[10px] rounded text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                                className="min-h-6 px-1.5 py-0.5 text-[10px] rounded text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                               >
                                 Edit
                               </button>
@@ -1336,7 +1338,7 @@ export function TerminalView({ apiFetch }: TerminalViewProps) {
                                   type="button"
                                   onClick={() => setConfirmDeleteId(snippet.id)}
                                   aria-label={`Delete snippet ${snippet.title}`}
-                                  className="px-1.5 py-0.5 text-[10px] rounded text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
+                                  className="min-h-6 px-1.5 py-0.5 text-[10px] rounded text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
                                 >
                                   Delete
                                 </button>

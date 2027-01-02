@@ -44,6 +44,7 @@ var (
 	validNetName       = regexp.MustCompile(`^(vmbr|bond|vlan)[0-9]{1,4}(\.[0-9]{1,4})?$`)
 	validNetSlave      = regexp.MustCompile(`^[a-zA-Z0-9._-]{1,15}$`)
 	validPoolName      = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]{1,48}$`)
+	validCephPoolName  = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{1,48}$`)
 	validIPPoolName    = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{2,48}$`)
 	validTemplateName  = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{2,63}$`)
 	validVMHostName    = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9.-]{0,61}$`)

@@ -26,8 +26,9 @@ func firstLineBounded(s string, maxLen int) string {
 		}
 	}
 	out := strings.TrimSpace(clean.String())
-	if len(out) > maxLen {
-		return out[:maxLen] + "..."
+	runes := []rune(out)
+	if len(runes) > maxLen {
+		return string(runes[:maxLen]) + "..."
 	}
 	return out
 }
@@ -109,7 +110,7 @@ func probeOrchestratorSummary(ctx context.Context, kind string) (available bool,
 			}
 			return true, fmt.Sprintf("%s daemon reachable via sparkved-helper (/info)", kind), "sparkved-helper"
 		} else {
-			helperNote = firstLineBounded(err.Error(), 180)
+			helperNote = "sparkved-helper probe unavailable"
 		}
 	}
 

@@ -45,7 +45,18 @@
         - { path: /var/lib/sparkve/nvram, owner: sparkve, group: sparkve, mode: "0750" }
         - { path: /var/lib/sparkve/staging, owner: sparkve, group: sparkve, mode: "0750" }
         - { path: /var/lib/sparkve/backups/vma, owner: sparkve, group: sparkve, mode: "0750" }
+        - { path: /var/log/sparkve, owner: sparkve, group: sparkve, mode: "0750" }
+        - { path: /var/backups/sparkve, owner: root, group: sparkve, mode: "0750" }
+        - { path: /var/backups/sparkve/postgres, owner: sparkve, group: sparkve, mode: "0700" }
+        - { path: /var/backups/sparkve/host-config, owner: root, group: root, mode: "0700" }
+        - { path: /var/backups/sparkve/firewall, owner: root, group: root, mode: "0700" }
         - { path: /usr/share/sparkve-hypervisor/migrations, owner: root, group: root, mode: "0755" }
+
+    - name: Ensure bash-completion is installed for interactive PTY console
+      ansible.builtin.apt:
+        name: bash-completion
+        state: present
+        update_cache: false
 
     - name: Install sparkved, sparkved-helper, and sparkve-cli binaries
       ansible.builtin.copy:
@@ -153,6 +164,12 @@
           # SPARKVE_TRUSTED_PROXIES=127.0.0.1/32
           # SPARKVE_CORS_ORIGIN=https://sparkve.example.com
           # SPARKVE_CLUSTER_PEERS=
+          # SPARKVE_CONSOLE_TARGET=
+          # SPARKVE_SERIAL_TARGET=
+          # SPARKVE_VNC_TARGET=
+          # SPARKVE_SPICE_TARGET=
+          # SPARKVE_REDFISH_ALLOWED_HOSTS=
+          # SPARKVE_BACKUP_DIR=/var/backups/sparkve
           # SPARKVE_DISABLE_VHOST_NET={{ sparkve_disable_vhost_net | lower }}
       notify: Restart sparkved
 

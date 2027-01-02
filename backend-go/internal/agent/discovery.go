@@ -645,6 +645,17 @@ func probeSubsystems(checkedAt string) []SubsystemStatus {
 		vmaReason = "Found external vma at " + vmaBin + " (built-in pure-Go decoder also available)"
 	}
 
+	cephLive := false
+	if rbdBin != "" && !cephConf {
+		cephLive = ProbeCephStatus().Available
+	}
+	cephAvail := rbdBin != "" && (cephConf || cephLive)
+	cephReason := "rbd CLI or /etc/ceph/ceph.conf unavailable"
+	if rbdBin != "" && cephConf {
+		cephReason = "rbd CLI and ceph.conf present"
+	} else if cephLive {
+		cephReason = "rbd CLI present; Ceph cluster reachable via sparkved-helper"
+	}
 	return []SubsystemStatus{
 		{ID: "kvm", Name: "KVM Kernel Acceleration (/dev/kvm)", Category: "hypervisor", Tier: TierCore, Available: kvmOK, Path: condStr(kvmOK, "/dev/kvm"), Reason: condReason(kvmOK, "Hardware virtualization device ready", "/dev/kvm unavailable — requires bare-metal or nested KVM host"), CheckedAt: checkedAt},
 		{ID: "qemu", Name: "QEMU Emulator (qemu-system-x86_64)", Category: "hypervisor", Tier: TierCore, Available: qemuBin != "", Path: qemuBin, Reason: binReason(qemuBin, "qemu-system-x86_64"), CheckedAt: checkedAt},
@@ -653,7 +664,7 @@ func probeSubsystems(checkedAt string) []SubsystemStatus {
 		{ID: "swtpm", Name: "Software TPM 2.0 Emulator (swtpm)", Category: "security", Tier: TierOptional, Available: swtpmBin != "", Path: swtpmBin, Reason: binReason(swtpmBin, "swtpm"), CheckedAt: checkedAt},
 		{ID: "zfs", Name: "OpenZFS Storage (zpool)", Category: "storage", Tier: TierCore, Available: zpoolBin != "", Path: zpoolBin, Reason: binReason(zpoolBin, "zpool"), CheckedAt: checkedAt},
 		{ID: "lvm", Name: "LVM / LVM-thin (lvs)", Category: "storage", Tier: TierCore, Available: lvsBin != "", Path: lvsBin, Reason: binReason(lvsBin, "lvs"), CheckedAt: checkedAt},
-		{ID: "ceph", Name: "Ceph RBD Client", Category: "storage", Tier: TierCluster, Available: rbdBin != "" && cephConf, Path: rbdBin, Reason: condReason(rbdBin != "" && cephConf, "rbd CLI and ceph.conf present", "rbd CLI or /etc/ceph/ceph.conf unavailable"), CheckedAt: checkedAt},
+		{ID: "ceph", Name: "Ceph RBD Client", Category: "storage", Tier: TierCluster, Available: cephAvail, Path: rbdBin, Reason: cephReason, CheckedAt: checkedAt},
 		{ID: "corosync", Name: "Corosync Quorum Ring", Category: "cluster", Tier: TierCluster, Available: corosyncConf && corosyncTool != "", Path: condStr(corosyncConf, "/etc/corosync/corosync.conf"), Reason: condReason(corosyncConf && corosyncTool != "", "Corosync configuration and quorum tool present", "corosync.conf not configured"), CheckedAt: checkedAt},
 		{ID: "ipmi", Name: "IPMI BMC Fencing (/dev/ipmi0)", Category: "cluster", Tier: TierHardware, Available: ipmi, Path: condStr(ipmi, "/dev/ipmi0"), Reason: condReason(ipmi, "IPMI character device available", "/dev/ipmi0 unavailable — requires bare-metal server BMC"), CheckedAt: checkedAt},
 		{ID: "tpm", Name: "Hardware TPM 2.0", Category: "security", Tier: TierHardware, Available: tpm0 || tpmLegacy, Path: tpmPath, Reason: condReason(tpm0 || tpmLegacy, "Hardware TPM device exposed", "No /dev/tpmrm0 or /dev/tpm0 exposed"), CheckedAt: checkedAt},

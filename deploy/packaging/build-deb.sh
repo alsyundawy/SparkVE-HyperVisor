@@ -190,6 +190,10 @@ if [ "${1:-}" = "configure" ]; then
     /var/lib/sparkve/staging \
     /var/lib/sparkve/backups/vma \
     /var/log/sparkve
+  install -d -m 0750 -o root -g sparkve /var/backups/sparkve
+  install -d -m 0700 -o sparkve -g sparkve /var/backups/sparkve/postgres
+  install -d -m 0700 -o root -g root /var/backups/sparkve/host-config
+  install -d -m 0700 -o root -g root /var/backups/sparkve/firewall
 
   # Migrate legacy /etc/sparkve/sparkve.env only when upgrading an older install.
   if [ -f /etc/sparkve/sparkve.env ] && [ ! -L /etc/sparkve/sparkve.env ]; then

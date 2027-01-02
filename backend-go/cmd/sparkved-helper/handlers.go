@@ -34,14 +34,14 @@ const (
 )
 
 var (
-	safeRBDPoolRe  = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{1,48}$`)
-	safeRBDImageRe = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{1,62}$`)
-	safeLXCNameRe  = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{0,62}$`)
-	safeVMAFileRe  = regexp.MustCompile(`(?i)^[a-zA-Z0-9][a-zA-Z0-9._-]{0,180}\.vma(\.(zst|gz|lzo))?$`)
-	safeIDMapRe    = regexp.MustCompile(`^[0-9]{1,10}:[0-9]{1,10}:[0-9]{1,10}$`)
-	safeMountOptRe = regexp.MustCompile(`^[a-zA-Z0-9._=:,/-]{1,64}$`)
-	safeAPTPkgRe   = regexp.MustCompile(`^[a-z0-9][a-z0-9+.-]{0,63}(=[a-zA-Z0-9.+:~-]{1,64})?$`)
-	errBinMissing  = errors.New("required host binary not installed")
+	safeRBDPoolRe       = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{1,48}$`)
+	safeRBDImageRe      = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{1,62}$`)
+	safeLXCNameRe       = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{0,62}$`)
+	safeVMAFileRe       = regexp.MustCompile(`(?i)^[a-zA-Z0-9][a-zA-Z0-9._-]{0,180}\.vma(\.(zst|gz|lzo))?$`)
+	safeIDMapRe         = regexp.MustCompile(`^[0-9]{1,10}:[0-9]{1,10}:[0-9]{1,10}$`)
+	safeMountOptTokenRe = regexp.MustCompile(`^[a-zA-Z0-9._=:/-]{1,64}$`)
+	safeAPTPkgRe        = regexp.MustCompile(`^[a-z0-9][a-z0-9+.-]{0,63}(=[a-zA-Z0-9.+:~-]{1,64})?$`)
+	errBinMissing       = errors.New("required host binary not installed")
 )
 
 type limitedOutput struct {
@@ -717,8 +717,8 @@ func (s *helperServer) handleNetworkApply(ctx context.Context, req helperproto.R
 			"output":     strings.TrimSpace(string(checkOut)),
 		})
 	}
-	backupPath := filepath.Join(netapply.DefaultBackupDir, filepath.Base(cleanConfig)+".bak")
-	if bInfo, bErr := os.Stat(backupPath); bErr != nil || !bInfo.Mode().IsRegular() || bInfo.Size() == 0 {
+	backupPath := filepath.Join(netapply.DefaultBackupDir, netapply.BackupFileName(cleanConfig))
+	if err := verifyStrictRegularNonEmptyFile(backupPath); err != nil {
 		return errResponse(req.ID, "BACKUP_MISSING", "non-empty network backup file is required before arming dead-man rollback")
 	}
 	rbArgs, err := netapply.BuildDeadManRollbackArgs(backupPath, netapply.DefaultDeadManTimeoutSec)
@@ -773,7 +773,10 @@ func (s *helperServer) handleFirewallApply(ctx context.Context, req helperproto.
 		return errResponse(req.ID, "INVALID_ARGUMENT", "backupPath is required for live firewall.apply")
 	}
 	if !p.DryRun {
-		if bInfo, bErr := os.Stat(cleanBackup); bErr != nil || !bInfo.Mode().IsRegular() || bInfo.Size() == 0 {
+		if !strings.HasPrefix(cleanBackup, "/var/backups/sparkve/") {
+			return errResponse(req.ID, "FORBIDDEN", "firewall backupPath must reside under /var/backups/sparkve/")
+		}
+		if err := verifyStrictRegularNonEmptyFile(cleanBackup); err != nil {
 			return errResponse(req.ID, "BACKUP_MISSING", "non-empty firewall backup file is required before arming dead-man rollback")
 		}
 	}
@@ -835,14 +838,55 @@ var (
 		"add-port": true, "del-port": true, "set": true,
 		"list-br": true, "list-ports": true,
 	}
-	allowedLXCUsernsBlockedBins = map[string]bool{
-		"sh": true, "bash": true, "dash": true, "ash": true,
-		"zsh": true, "csh": true, "ksh": true, "fish": true,
-		"python": true, "python3": true, "perl": true, "ruby": true,
-		"node": true, "php": true, "awk": true, "sed": true,
+	allowedLXCUsernsBins = map[string]bool{
+		"/usr/bin/id": true, "/usr/bin/whoami": true, "/usr/bin/hostname": true,
+		"/usr/bin/uname": true, "/usr/bin/ls": true, "/usr/bin/stat": true,
+		"/usr/bin/true": true, "/usr/bin/test": true, "/usr/bin/cat": true,
+		"/bin/ls": true, "/bin/uname": true, "/bin/hostname": true,
+		"/bin/true": true, "/bin/cat": true,
+	}
+	disallowedMountOpts = map[string]bool{
+		"suid": true, "dev": true, "exec": true,
+		"remount": true, "loop": true, "rbind": true, "move": true,
 	}
 	allowedV2VURISchemes = []string{"vpx://", "esx://", "ssh://", "qemu+ssh://", "libvirt://"}
 )
+
+func verifyStrictRegularNonEmptyFile(cleanPath string) error {
+	root, err := os.OpenRoot(filepath.Dir(cleanPath))
+	if err != nil {
+		return err
+	}
+	defer func() { _ = root.Close() }()
+	info, err := root.Lstat(filepath.Base(cleanPath))
+	if err != nil {
+		return err
+	}
+	if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() || info.Size() == 0 {
+		return errors.New("expected non-empty regular non-symlink file")
+	}
+	return nil
+}
+
+func validateNonRootIDMap(spec string) error {
+	if !safeIDMapRe.MatchString(spec) {
+		return errors.New("id map must match ns:host:count")
+	}
+	parts := strings.Split(spec, ":")
+	nsStart, err1 := strconv.ParseUint(parts[0], 10, 32)
+	hostStart, err2 := strconv.ParseUint(parts[1], 10, 32)
+	count, err3 := strconv.ParseUint(parts[2], 10, 32)
+	if err1 != nil || err2 != nil || err3 != nil || count == 0 {
+		return errors.New("id map values must fit uint32 with count > 0")
+	}
+	if hostStart == 0 {
+		return errors.New("mapping host UID/GID 0 in lxc.usernsexec is forbidden")
+	}
+	if nsStart+count > (1<<32) || hostStart+count > (1<<32) {
+		return errors.New("id map range overflows uint32")
+	}
+	return nil
+}
 
 func openStrictRegularFile(cleanPath string, maxBytes int64) ([]byte, os.FileInfo, error) {
 	dir := filepath.Dir(cleanPath)
@@ -1187,22 +1231,24 @@ func (s *helperServer) handleLXCUsernsExec(ctx context.Context, req helperproto.
 	}
 	uidMap := strings.TrimSpace(p.UIDMap)
 	gidMap := strings.TrimSpace(p.GIDMap)
-	if !safeIDMapRe.MatchString(uidMap) || !safeIDMapRe.MatchString(gidMap) {
-		return errResponse(req.ID, "INVALID_ARGUMENT", "uidMap and gidMap must match ns:host:count")
+	if err := validateNonRootIDMap(uidMap); err != nil {
+		if strings.Contains(err.Error(), "forbidden") {
+			return errResponse(req.ID, "FORBIDDEN", err.Error())
+		}
+		return errResponse(req.ID, "INVALID_ARGUMENT", "invalid uidMap: "+err.Error())
 	}
-	// Refuse mapping host UID/GID 0 inside unprivileged user namespaces.
-	if uidParts := strings.Split(uidMap, ":"); len(uidParts) == 3 && uidParts[1] == "0" {
-		return errResponse(req.ID, "FORBIDDEN", "mapping host UID 0 in lxc.usernsexec is forbidden")
-	}
-	if gidParts := strings.Split(gidMap, ":"); len(gidParts) == 3 && gidParts[1] == "0" {
-		return errResponse(req.ID, "FORBIDDEN", "mapping host GID 0 in lxc.usernsexec is forbidden")
+	if err := validateNonRootIDMap(gidMap); err != nil {
+		if strings.Contains(err.Error(), "forbidden") {
+			return errResponse(req.ID, "FORBIDDEN", err.Error())
+		}
+		return errResponse(req.ID, "INVALID_ARGUMENT", "invalid gidMap: "+err.Error())
 	}
 	cleanCmd, err := validateStrictAbsPath(p.Command, "command")
 	if err != nil {
 		return errResponse(req.ID, "INVALID_ARGUMENT", err.Error())
 	}
-	if allowedLXCUsernsBlockedBins[strings.ToLower(filepath.Base(cleanCmd))] {
-		return errResponse(req.ID, "FORBIDDEN", "shell and interpreter binaries are forbidden in lxc.usernsexec")
+	if !allowedLXCUsernsBins[cleanCmd] {
+		return errResponse(req.ID, "FORBIDDEN", "binary is not in the lxc.usernsexec allowlist")
 	}
 	if len(p.Args) > 16 {
 		return errResponse(req.ID, "INVALID_ARGUMENT", "too many args (max 16)")
@@ -1218,6 +1264,9 @@ func (s *helperServer) handleLXCUsernsExec(ctx context.Context, req helperproto.
 	bin, err := resolveFixedBinary("/usr/bin/lxc-usernsexec")
 	if err != nil {
 		return errResponse(req.ID, "BINARY_MISSING", "lxc-usernsexec binary is not installed on this host")
+	}
+	if info, lErr := os.Lstat(cleanCmd); lErr != nil || info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
+		return errResponse(req.ID, "FORBIDDEN", "target command must be a regular non-symlink executable")
 	}
 	if _, err := resolveFixedBinary(cleanCmd); err != nil {
 		return errResponse(req.ID, "BINARY_MISSING", fmt.Sprintf("target command %q is missing or not executable", cleanCmd))
@@ -1398,31 +1447,48 @@ func (s *helperServer) handleStorageMount(ctx context.Context, req helperproto.R
 		return errResponse(req.ID, "INVALID_ARGUMENT", "too many mount options (max 16)")
 	}
 	opts := make([]string, 0, len(p.Options)+3)
-	hasNosuid, hasNodev := false, false
-	for _, opt := range p.Options {
-		if !safeMountOptRe.MatchString(opt) {
-			return errResponse(req.ID, "INVALID_ARGUMENT", fmt.Sprintf("invalid mount option %q", opt))
+	for _, rawOpt := range p.Options {
+		for _, tok := range strings.Split(rawOpt, ",") {
+			opt := strings.TrimSpace(tok)
+			if opt == "" || !safeMountOptTokenRe.MatchString(opt) {
+				return errResponse(req.ID, "INVALID_ARGUMENT", fmt.Sprintf("invalid mount option %q", opt))
+			}
+			lo := strings.ToLower(opt)
+			key := lo
+			if eq := strings.IndexByte(lo, '='); eq >= 0 {
+				key = lo[:eq]
+			}
+			if disallowedMountOpts[lo] || disallowedMountOpts[key] {
+				return errResponse(req.ID, "FORBIDDEN", fmt.Sprintf("unsafe mount option %q forbidden", opt))
+			}
+			if lo == "nosuid" || lo == "nodev" {
+				continue
+			}
+			opts = append(opts, opt)
 		}
-		lo := strings.ToLower(opt)
-		if lo == "suid" || lo == "dev" {
-			return errResponse(req.ID, "FORBIDDEN", fmt.Sprintf("unsafe mount option %q forbidden", opt))
-		}
-		if lo == "nosuid" {
-			hasNosuid = true
-		}
-		if lo == "nodev" {
-			hasNodev = true
-		}
-		opts = append(opts, opt)
 	}
-	if !hasNosuid {
-		opts = append(opts, "nosuid")
-	}
-	if !hasNodev {
-		opts = append(opts, "nodev")
-	}
+	// Always append nosuid,nodev last so earlier tokens cannot override them.
+	opts = append(opts, "nosuid", "nodev")
 	if !p.DryRun && !applyEnabled() {
 		return errResponse(req.ID, "APPLY_DISABLED", "SPARKVE_HELPER_ENABLE_APPLY=1 is required for live storage.mount")
+	}
+	if kind == "bind" {
+		if resolved, rErr := filepath.EvalSymlinks(src); rErr == nil {
+			if !isAllowedMountTarget(resolved) && !strings.HasPrefix(resolved, "/var/lib/lxc/") {
+				return errResponse(req.ID, "FORBIDDEN", "resolved bind mount source escapes allowed roots")
+			}
+			src = resolved
+		} else if !p.DryRun {
+			return errResponse(req.ID, "INVALID_ARGUMENT", "bind mount source could not be resolved")
+		}
+	}
+	if resolvedTarget, rErr := filepath.EvalSymlinks(cleanTarget); rErr == nil {
+		if !isAllowedMountTarget(resolvedTarget) {
+			return errResponse(req.ID, "FORBIDDEN", "resolved mount target escapes allowed roots")
+		}
+		cleanTarget = resolvedTarget
+	} else if !p.DryRun {
+		return errResponse(req.ID, "INVALID_ARGUMENT", "mount target could not be resolved")
 	}
 	mountBin, err := resolveFixedBinary("/usr/bin/mount", "/bin/mount")
 	if err != nil {

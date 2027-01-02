@@ -155,11 +155,16 @@ include <tunables/global>
   # run cleanly without weakening the parent sparkved HTTP daemon profile.
   /{usr/,}bin/bash cx -> pty_shell,
 
+  /usr/share/OVMF/** r,
+  /sys/firmware/efi/ r,
   # Deny sensitive secrets, env files, host credentials & unapproved shells
-  deny /etc/sparkve/sparkved.env rwx,
-  deny /etc/sparkve/sparkve.env rwx,
-  deny /etc/shadow r,
-  deny /root/** rwx,
+  deny /etc/sparkve/sparkved.env mrwklx,
+  deny /etc/sparkve/sparkve.env mrwklx,
+  deny /etc/sparkve/*.env mrwklx,
+  deny /etc/sparkve/kubeconfig mrwklx,
+  deny /etc/shadow mrwklx,
+  deny /etc/gshadow mrwklx,
+  deny /root/** mrwklx,
   deny /usr/bin/dash x,
 
   profile pty_shell flags=(attach_disconnected) {
@@ -215,10 +220,20 @@ include <tunables/global>
     /sparkve-zfs/** rwk,
 
     # Strict kernel-enforced denials matching parent daemon (always override allows)
-    deny /etc/sparkve/sparkved.env rwx,
-    deny /etc/sparkve/sparkve.env rwx,
-    deny /etc/shadow rwx,
-    deny /etc/gshadow rwx,
-    deny /root/** rwx,
+    # Block /proc/<pid>/environ and mem so UID sparkve cannot read sparkved env secrets.
+    deny /proc/[0-9]*/environ r,
+    deny /proc/[0-9]*/mem r,
+    deny /etc/sparkve/sparkved.env mrwklx,
+    deny /etc/sparkve/sparkve.env mrwklx,
+    deny /etc/sparkve/*.env mrwklx,
+    deny /etc/sparkve/kubeconfig mrwklx,
+    deny /etc/ssl/private/** mrwklx,
+    deny /etc/ssh/ssh_host_*_key mrwklx,
+    deny /etc/corosync/authkey mrwklx,
+    deny /etc/wireguard/** mrwklx,
+    deny /etc/ceph/*.keyring mrwklx,
+    deny /etc/shadow mrwklx,
+    deny /etc/gshadow mrwklx,
+    deny /root/** mrwklx,
   }
 }

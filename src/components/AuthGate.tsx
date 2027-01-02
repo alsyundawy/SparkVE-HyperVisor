@@ -595,9 +595,9 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
                         <img
                           src={captchaDataUri}
                           alt="6-char case-sensitive code (ADEHMRT, bfgnpy, 23478)"
-                          width={300}
-                          height={54}
-                          className="w-full h-full object-cover object-center select-none"
+                          width={600}
+                          height={108}
+                          className="w-full h-full object-contain object-center select-none"
                           draggable={false}
                         />
                       ) : (
@@ -663,13 +663,10 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
                         : '6 unique chars · 10x = 15m lock'}
                     </span>
                   </div>
-                  <p className="text-[10px] font-mono text-slate-300 text-center flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 leading-tight">
-                    <span>Case-sensitive</span>
-                    <span className="text-slate-400" aria-hidden="true">·</span>
-                    <span>2 CAPS · 2 lower · 2 digit</span>
-                    <span className="text-slate-400" aria-hidden="true">·</span>
-                    <span className="text-slate-400">ADEHMRT · bfgnpy · 23478</span>
-                  </p>
+                  <div className="text-[10px] font-mono text-slate-300 text-center space-y-0.5 leading-tight">
+                    <p>Case-sensitive · 2 CAPS · 2 lower · 2 digit</p>
+                    <p className="text-slate-400">ADEHMRT · bfgnpy · 23478</p>
+                  </div>
                 </div>
               )}
 
@@ -736,7 +733,7 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
                 aria-expanded={helpPanel === 'forgot'}
                 aria-controls={helpPanel === 'forgot' ? 'auth-help-panel' : undefined}
                 onClick={() => setHelpPanel((p) => (p === 'forgot' ? 'none' : 'forgot'))}
-                className="py-1 text-center border-r border-slate-700/60 hover:text-cyan-200 transition-colors cursor-pointer"
+                className="min-h-7 py-1 text-center border-r border-slate-700/60 hover:text-cyan-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/70 rounded-l transition-colors cursor-pointer"
               >
                 Forgot Password?
               </button>
@@ -745,7 +742,7 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
                 aria-expanded={helpPanel === 'support'}
                 aria-controls={helpPanel === 'support' ? 'auth-help-panel' : undefined}
                 onClick={() => setHelpPanel((p) => (p === 'support' ? 'none' : 'support'))}
-                className="py-1 text-center hover:text-cyan-200 transition-colors cursor-pointer"
+                className="min-h-7 py-1 text-center hover:text-cyan-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/70 rounded-r transition-colors cursor-pointer"
               >
                 Contact IT Support
               </button>

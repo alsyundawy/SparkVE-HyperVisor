@@ -117,7 +117,7 @@ SparkVE-HyperVisor delivers a single static, zero-CGO Go control-plane daemon (`
 | :---: | :---: |
 | ![Instances](docs/screenshots/03-instances.png) | ![Storages](docs/screenshots/04-storage.png) |
 
-| Images &amp; Cloud-Init | Networks &amp; IPAM |
+| Images & Cloud-Init | Networks & IPAM |
 | :---: | :---: |
 | ![Images](docs/screenshots/05-images.png) | ![Networks](docs/screenshots/06-networks.png) |
 
@@ -125,11 +125,11 @@ SparkVE-HyperVisor delivers a single static, zero-CGO Go control-plane daemon (`
 | :---: | :---: |
 | ![Firewall](docs/screenshots/07-firewall.png) | ![Topology](docs/screenshots/08-topology.png) |
 
-| Snapshots | Backups &amp; DR |
+| Snapshots | Backups & DR |
 | :---: | :---: |
 | ![Snapshots](docs/screenshots/09-snapshots.png) | ![Backups](docs/screenshots/10-backups.png) |
 
-| Monitoring &amp; Charts | Ceph Monitor |
+| Monitoring & Charts | Ceph Monitor |
 | :---: | :---: |
 | ![Monitoring](docs/screenshots/11-monitoring.png) | ![Ceph Monitor](docs/screenshots/12-ceph-monitor.png) |
 
@@ -139,7 +139,7 @@ SparkVE-HyperVisor delivers a single static, zero-CGO Go control-plane daemon (`
 
 ### Cluster, Orchestrators & Migrations
 
-| Cluster &amp; HA | Cluster Operations |
+| Cluster & HA | Cluster Operations |
 | :---: | :---: |
 | ![Cluster](docs/screenshots/15-cluster.png) | ![Cluster Ops](docs/screenshots/16-cluster-ops.png) |
 
@@ -161,9 +161,9 @@ SparkVE-HyperVisor delivers a single static, zero-CGO Go control-plane daemon (`
 
 ### Governance & System
 
-| RBAC &amp; Audit Trail | System &amp; Daemon |
+| RBAC & Audit Trail | System & Daemon |
 | :---: | :---: |
-| ![RBAC &amp; Audit](docs/screenshots/25-rbac-audit.png) | ![System &amp; Daemon](docs/screenshots/26-settings.png) |
+| ![RBAC & Audit](docs/screenshots/25-rbac-audit.png) | ![System & Daemon](docs/screenshots/26-settings.png) |
 
 </details>
 
@@ -174,10 +174,10 @@ SparkVE-HyperVisor delivers a single static, zero-CGO Go control-plane daemon (`
 | Area | Implemented Today (`v0.15.1`) | Open / Honest Caveat |
 | --- | --- | --- |
 | **Compute & Guests** | Pure-Go `go-libvirt` RPC, QEMU/KVM lifecycle, Cloud-Init NoCloud, SeaBIOS BMP boot splash, Windows guardrails (`A`-`H`) & workload profiles (`A`-`L`), VFIO/IOMMU XML check | Live TLS migration & `migrate-rbd` return `503`; licensed Windows ISO + DiskSpd benchmarks pending |
-| **Consoles & Terminal** | `@xterm/xterm 6.0.0` PTY WebSocket (`creack/pty`, `SuperAdmin`), `42` built-in snippets (`localStorage` CRUD + JSON import/export), Serial/VNC/SPICE tabs, `.vv` descriptor download | Guest relay returns `503 CONSOLE_UNAVAILABLE` until `SPARKVE_{SERIAL,VNC,SPICE}_TARGET` is set |
-| **Storage** | Local dir, OpenZFS `2.4.5` pools, Ceph-RBD (`ceph.stats` & `ceph.rbd` routed via `sparkved-helper`), SMART probe via `sparkved-helper`, NFS/iSCSI/NVMe-oF validation | Upstream Debian 13 `ceph-mgr 18.2.7` PyO3 `HEALTH_WARN`; staged `18.2 -> 20.2 -> 21.2` pending |
-| **Auth & Security** | Fresh-install default `admin@sparkve.local` / `sparkve-admin`, PBKDF2-SHA256 `600k`, 6-char disjoint **Go Bold tilted PNG CAPTCHA** (`18` chars, `10x/15m` lock), RFC 6238 TOTP MFA (`SPARKVE_SECRETS_KEY`), RBAC/ScopeRule/ABAC, AppArmor `enforce`, ECDSA P-256 mTLS, hash-chained audit + SIEM RFC 5424 | MFA returns `503 MFA_UNAVAILABLE` until `SPARKVE_SECRETS_KEY` is configured; third-party pen-test open |
-| **Observability** | `110` non-meta + `2` meta = `112` Prometheus `sparkve_*` metrics, `29` alert rules, `42` Grafana entries, Dual-Plane SLA v2, Linux PSI, deep `/proc` telemetry | `opsanalytics` returns `503` on `kubernetes`, `proxmox`, `vmware`, and `migration` until external sources are wired |
+| **Consoles & Terminal** | `@xterm/xterm 6.0.0` PTY WebSocket (`creack/pty`, `SuperAdmin`, AppArmor `pty_shell` + `bash-completion`), `42` built-in snippets (`localStorage` CRUD + JSON import/export), Serial/VNC/SPICE tabs, `.vv` descriptor download | Guest relay returns `503 CONSOLE_UNAVAILABLE` until `SPARKVE_{SERIAL,VNC,SPICE}_TARGET` is set |
+| **Storage** | Local dir, OpenZFS `2.4.5` pools, Ceph-RBD (`ceph.stats` & `ceph.rbd` routed via `sparkved-helper` + live Ceph management banner), SMART probe via `sparkved-helper`, NFS/iSCSI/NVMe-oF validation | Upstream Debian 13 `ceph-mgr 18.2.7` PyO3 `HEALTH_WARN`; staged `18.2 -> 20.2 -> 21.2` pending |
+| **Auth & Security** | Fresh-install default `admin@sparkve.local` / `sparkve-admin`, PBKDF2-SHA256 `600k`, 6-char disjoint **bright 6-color Go Bold `600x108` PNG CAPTCHA** (`18` chars, `10x/15m` lock), RFC 6238 TOTP MFA (`SPARKVE_SECRETS_KEY`), RBAC/ScopeRule/ABAC, AppArmor `enforce` (`sparkved`, `pty_shell` denying `/proc/[0-9]*/environ`, `sparkved-helper`), centered `DashboardFooter`, ECDSA P-256 mTLS, hash-chained audit + SIEM RFC 5424 | MFA returns `503 MFA_UNAVAILABLE` until `SPARKVE_SECRETS_KEY` is configured; third-party pen-test open |
+| **Observability** | `110` non-meta + `2` meta = `112` Prometheus `sparkve_*` metrics, `29` alert rules, `42` Grafana entries, Dual-Plane SLA v2, Linux PSI, deep `/proc` telemetry, helper-backed `docker`/`kubernetes` runtime probes | `opsanalytics` returns `503` on `kubernetes`, `proxmox`, `vmware`, and `migration` until external sources are wired; `podman`/`vagrant` stay honestly unavailable under parent sandbox |
 | **Packaging & ISO** | Reproducible `.deb` (ships `migrations/*.sql`, socket drop-ins, AppArmor `ptrace`), hybrid BIOS/UEFI ISO + `.iso.tar.xz` + `.img` + `.img.xz`, `server-slim` firmware profile, custom `7.3.11-sparkve-alsyundawy` kernel | `v0.15.1-iso` not yet published (`v0.14.3-iso` is latest published ISO release) |
 
 ---
@@ -195,7 +195,7 @@ flowchart LR
   SPV -->|Cluster mode private net| CL["Corosync 3.1.9 + etcd 3.7.5 + Peers"]
 ```
 
-- **Codebase Footprint:** `296` `.go` files (`122` `*_test.go`, `71` package dirs), `server.ts` (`2,492`L dev harness only), `src/App.tsx` (`1,268`L), `docs/openapi.yaml` (`170` paths / `196` ops), `8` SQL migration files (`0001`-`0004` + `.down.sql`).
+- **Codebase Footprint:** `298` `.go` files (`123` `*_test.go`, `71` package dirs), `88` `src/*.{ts,tsx}` (`54` `src/components/*.tsx`), `server.ts` (`2,492`L dev harness only), `src/App.tsx` (`1,272`L), `docs/openapi.yaml` (`170` paths / `196` ops), `8` SQL migration files (`0001`-`0004` + `.down.sql`).
 
 ---
 

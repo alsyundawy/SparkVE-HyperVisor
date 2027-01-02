@@ -119,7 +119,7 @@ func isValidSecretRefGo(ref string) bool {
 	if trimmed == "" {
 		return true
 	}
-	if strings.ContainsAny(trimmed, "\r\n\x00") {
+	if hasControlChars(trimmed) {
 		return false
 	}
 	for _, prefix := range []string{"env:", "vault:"} {
@@ -131,7 +131,10 @@ func isValidSecretRefGo(ref string) bool {
 }
 
 func validFirewallRuleGo(rule models.FirewallRule) bool {
-	if len(strings.TrimSpace(rule.Name)) < 2 || len(rule.Name) > 64 || strings.ContainsAny(rule.Name, "\r\n") || strings.ContainsAny(rule.Comment, "\r\n") {
+	if len(strings.TrimSpace(rule.Name)) < 2 || len(rule.Name) > 64 || hasControlChars(rule.Name) || hasControlChars(rule.Comment) {
+		return false
+	}
+	if strings.ContainsAny(rule.Name, ";{}'\"\\") || strings.ContainsAny(rule.Comment, ";{}'\"\\") {
 		return false
 	}
 	if !validFWDirections[rule.Direction] || !validFWProtocols[rule.Protocol] || !validFWActions[rule.Action] {
@@ -233,7 +236,7 @@ func normalizeProbeHost(hostname string) string {
 
 func isDisallowedProbeHostGo(hostname string) bool {
 	h := normalizeProbeHost(hostname)
-	if h == "" || h == "localhost" || strings.HasSuffix(h, ".local") || strings.HasSuffix(h, ".internal") {
+	if h == "" || h == "localhost" || strings.HasSuffix(h, ".localhost") || strings.HasSuffix(h, ".local") || strings.HasSuffix(h, ".internal") {
 		return true
 	}
 	if ip := net.ParseIP(h); ip != nil {

@@ -110,7 +110,7 @@ export function DomainSeriesAreaChart({
           </div>
         ) : (
           <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={chartData} margin={{ top: 4, right: 16, left: -8, bottom: 0 }}>
+            <AreaChart data={chartData} margin={{ top: 4, right: 28, left: -8, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />
               <XAxis
                 dataKey="time"

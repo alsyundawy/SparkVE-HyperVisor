@@ -380,13 +380,21 @@ func (store *Store) registerV130Routes(mux *http.ServeMux) {
 			writeProblem(w, r, http.StatusUnauthorized, "PTY_TICKET_REQUIRED", "Interactive terminal ticket required.")
 			return
 		}
+		if !console.IsPTYEnabled() {
+			writeProblem(w, r, http.StatusServiceUnavailable, "PTY_UNAVAILABLE", "Interactive host PTY is disabled or unsupported on this platform.")
+			return
+		}
+		if !strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
+			writeProblem(w, r, http.StatusBadRequest, "WS_UPGRADE_REQUIRED", "Expected Upgrade: websocket header.")
+			return
+		}
+		if _, err := console.ComputeAcceptKey(r.Header.Get("Sec-WebSocket-Key")); err != nil {
+			writeProblem(w, r, http.StatusBadRequest, "WS_KEY_INVALID", "Invalid Sec-WebSocket-Key header.")
+			return
+		}
 		tk, err := store.ptyTickets.Consume(ticket, "host-pty", time.Now().UTC())
 		if err != nil {
 			writeProblem(w, r, http.StatusUnauthorized, "PTY_TICKET_INVALID", "Invalid or expired interactive terminal ticket.")
-			return
-		}
-		if !console.IsPTYEnabled() {
-			writeProblem(w, r, http.StatusServiceUnavailable, "PTY_UNAVAILABLE", "Interactive host PTY is disabled or unsupported on this platform.")
 			return
 		}
 		store.mu.Lock()

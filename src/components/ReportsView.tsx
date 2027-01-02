@@ -600,7 +600,7 @@ export function ReportsView({ data, dark, apiFetch }: ReportsViewProps) {
               </div>
             ) : (
               <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={cpuMemChartSeries} margin={{ top: 4, right: 16, left: -8, bottom: 0 }}>
+                <AreaChart data={cpuMemChartSeries} margin={{ top: 4, right: 28, left: -8, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />
                   <XAxis dataKey="time" stroke={axisColor} minTickGap={24} tick={{ fontSize: 11, fontFamily: 'JetBrains Mono' }} />
                   <YAxis domain={[0, 100]} stroke={axisColor} tick={{ fontSize: 11, fontFamily: 'JetBrains Mono' }} unit="%" />
@@ -654,7 +654,7 @@ export function ReportsView({ data, dark, apiFetch }: ReportsViewProps) {
               </div>
             ) : (
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={netChartSeries} margin={{ top: 4, right: 16, left: -4, bottom: 0 }}>
+                <BarChart data={netChartSeries} margin={{ top: 4, right: 24, left: -4, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />
                   <XAxis dataKey="time" stroke={axisColor} minTickGap={24} tick={{ fontSize: 11, fontFamily: 'JetBrains Mono' }} />
                   <YAxis stroke={axisColor} tick={{ fontSize: 11, fontFamily: 'JetBrains Mono' }} />
