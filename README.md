@@ -6,6 +6,13 @@
   </a>
 </p>
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="public/sparkve-logo-dark.png" />
+    <img src="public/sparkve-logo.png" width="260" alt="SparkVE-HyperVisor Logo" />
+  </picture>
+</p>
+
 <h1 align="center">SparkVE-HyperVisor</h1>
 
 <p align="center">

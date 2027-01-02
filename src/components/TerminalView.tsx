@@ -851,7 +851,7 @@ export function TerminalView({ apiFetch }: TerminalViewProps) {
               <div className="px-2.5 sm:px-3.5 py-2 bg-gradient-to-r from-slate-900 via-[#0f172a] to-slate-900 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 min-w-0">
                 <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                   <span className="inline-flex items-center gap-1.5 text-[11px] font-mono text-cyan-300 whitespace-nowrap">
-                    <i className="fa-solid fa-bolt text-[10px]" aria-hidden="true" />
+                    <img src="/sparkve-emblem.png" alt="" width={512} height={212} draggable={false} className="h-3.5 w-auto shrink-0 object-contain select-none" />
                     xterm.js 6.0.0
                   </span>
                   {dims && (

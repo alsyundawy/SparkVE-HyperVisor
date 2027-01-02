@@ -3,14 +3,20 @@
 package bootsplash
 
 import (
+	"bytes"
+	_ "embed"
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"image/png"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 )
+
+//go:embed sparkve-emblem.png
+var embeddedEmblemPNG []byte
 
 const (
 	// Width is the SeaBIOS bootsplash BMP width in pixels.
@@ -191,8 +197,17 @@ func GenerateBMP() []byte {
 		}
 	}
 
-	// Geometric lightning emblem centered above title.
-	drawLightningEmblem(setPixel, Width/2, 152)
+	getPixel := func(x, y int) rgb {
+		if x < 0 || x >= Width || y < 0 || y >= Height {
+			return rgb{}
+		}
+		bmpRow := Height - 1 - y
+		off := bmpRow*rowStride + x*3
+		return rgb{r: pixels[off+2], g: pixels[off+1], b: pixels[off]}
+	}
+
+	// Brand emblem centered above title (decoded from transparent PNG).
+	drawEmbeddedEmblem(getPixel, setPixel, Width/2, 152)
 
 	// Main title: SparkVE-HyperVisor (scale 5 -> 535px wide, centered).
 	const title = "SparkVE-HyperVisor"
@@ -322,6 +337,36 @@ func drawRectOutline(set func(int, int, rgb), x, y, w, h int, c rgb) {
 	for j := range h {
 		set(x, y+j, c)
 		set(x+w-1, y+j, c)
+	}
+}
+
+func drawEmbeddedEmblem(get func(int, int) rgb, set func(int, int, rgb), cx, cy int) {
+	img, err := png.Decode(bytes.NewReader(embeddedEmblemPNG))
+	if err != nil {
+		drawLightningEmblem(set, cx, cy)
+		return
+	}
+	b := img.Bounds()
+	iw, ih := b.Dx(), b.Dy()
+	startX := cx - iw/2
+	startY := cy - ih/2
+	for y := range ih {
+		for x := range iw {
+			pr, pg, pb, pa := img.At(b.Min.X+x, b.Min.Y+y).RGBA()
+			a := uint32(pa >> 8)
+			if a == 0 {
+				continue
+			}
+			dst := get(startX+x, startY+y)
+			inv := 255 - a
+			sr := uint32(pr >> 8)
+			sg := uint32(pg >> 8)
+			sb := uint32(pb >> 8)
+			nr := min(255, sr+(uint32(dst.r)*inv)/255)
+			ng := min(255, sg+(uint32(dst.g)*inv)/255)
+			nb := min(255, sb+(uint32(dst.b)*inv)/255)
+			set(startX+x, startY+y, rgb{r: uint8(nr), g: uint8(ng), b: uint8(nb)})
+		}
 	}
 }
 

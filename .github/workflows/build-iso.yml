@@ -98,9 +98,7 @@ jobs:
       include_dkms: ${{ inputs.include_dkms }}
       realtek_sha256: ${{ inputs.realtek_sha256 }}
       sign_mok: ${{ inputs.sign_mok }}
-    secrets:
-      MOK_SIGNING_KEY: ${{ secrets.MOK_SIGNING_KEY }}
-      MOK_SIGNING_CERT: ${{ secrets.MOK_SIGNING_CERT }}
+    secrets: inherit
 
   build-sparkve-deb:
     name: Build SparkVE .deb (${{ matrix.suite }})

@@ -401,12 +401,12 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
 
         {/* Right glassmorphic sign-in card */}
         <section className="lg:col-span-5 min-w-0">
-          <div className="w-full max-w-[424px] mx-auto rounded-2xl border border-indigo-300/22 sparkve-auth-card backdrop-blur-xl px-5 sm:px-7 py-5 sm:py-6 lg:py-[clamp(16px,2.4dvh,24px)]">
+          <div className="w-full max-w-106 mx-auto rounded-2xl border border-indigo-300/22 sparkve-auth-card backdrop-blur-xl px-5 sm:px-7 py-5 sm:py-6 lg:py-[clamp(16px,2.4dvh,24px)]">
             {/* Circular icon crest matching reference */}
             <div className="flex flex-col items-center text-center">
               <div
                 aria-hidden="true"
-                className="w-11 h-11 xl:w-12 xl:h-12 rounded-full border border-indigo-300/35 bg-gradient-to-b from-indigo-500/18 to-blue-500/10 shadow-[0_0_24px_-8px_rgba(99,102,241,0.65)] flex items-center justify-center text-white"
+                className="w-11 h-11 xl:w-12 xl:h-12 rounded-full border border-indigo-300/35 bg-linear-to-b from-indigo-500/18 to-blue-500/10 shadow-[0_0_24px_-8px_rgba(99,102,241,0.65)] flex items-center justify-center text-white"
               >
                 {isSetup ? <ShieldCheck className="w-5 h-5 xl:w-6 xl:h-6" strokeWidth={1.7} /> : <Lock className="w-5 h-5 xl:w-6 xl:h-6" strokeWidth={1.7} />}
               </div>
@@ -430,7 +430,7 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
                 <div
                   role="status"
                   aria-live="polite"
-                  className="px-3 py-2 rounded-lg border border-amber-400/50 bg-amber-950/50 text-xs font-mono text-amber-200 flex items-center gap-2 break-words"
+                  className="px-3 py-2 rounded-lg border border-amber-400/50 bg-amber-950/50 text-xs font-mono text-amber-200 flex items-center gap-2 wrap-break-word"
                 >
                   <Clock className="w-4 h-4 text-amber-400 shrink-0" aria-hidden="true" />
                   <span className="tabular-nums">
@@ -442,19 +442,19 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
               )}
 
               {error && (
-                <div role="alert" className="px-3 py-1.5 rounded-lg border border-rose-500/45 bg-rose-950/45 text-xs text-rose-200 break-words">
+                <div role="alert" className="px-3 py-1.5 rounded-lg border border-rose-500/45 bg-rose-950/45 text-xs text-rose-200 wrap-break-word">
                   {error}
                 </div>
               )}
 
               {isSetup && (
-                <div className="px-3 py-1.5 rounded-lg border border-emerald-400/30 bg-emerald-950/35 text-[11px] text-emerald-200 leading-snug break-words">
+                <div className="px-3 py-1.5 rounded-lg border border-emerald-400/30 bg-emerald-950/35 text-[11px] text-emerald-200 leading-snug wrap-break-word">
                   First-run setup is open because default seeding is disabled (<span className="font-mono">SPARKVE_DEV_DEFAULT_LOGIN=0</span>). Claim your <span className="font-semibold">SuperAdmin</span> account below.
                 </div>
               )}
 
               {status.envPasswordConfigured && !isSetup && (
-                <div className="px-3 py-1.5 rounded-lg border border-indigo-400/28 bg-indigo-950/35 text-[10.5px] text-indigo-200 leading-snug break-words">
+                <div className="px-3 py-1.5 rounded-lg border border-indigo-400/28 bg-indigo-950/35 text-[10.5px] text-indigo-200 leading-snug wrap-break-word">
                   Host credential active in <span className="font-mono">/etc/sparkve/sparkved.env</span>. Sign in as <span className="font-mono">admin@sparkve.local</span>.
                 </div>
               )}
@@ -587,7 +587,7 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
               {!isMfaStep && !isSetup && (
                 <div className="space-y-2">
                   <div className="flex items-center gap-2 min-w-0">
-                    <div className="flex-1 min-w-0 h-[48px] rounded-lg border border-slate-600/60 bg-gradient-to-br from-[#0b1324] to-[#111d35] overflow-hidden flex items-center justify-center">
+                    <div className="flex-1 min-w-0 h-12 rounded-lg border border-slate-600/60 bg-linear-to-br from-[#0b1324] to-[#111d35] overflow-hidden flex items-center justify-center">
                       {captchaDataUri ? (
                         <img
                           src={captchaDataUri}
@@ -598,7 +598,7 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
                           draggable={false}
                         />
                       ) : (
-                        <span className={`text-[11px] font-mono px-3 text-center leading-tight break-words ${captchaError ? 'text-amber-300' : 'text-slate-400'}`}>
+                        <span className={`text-[11px] font-mono px-3 text-center leading-tight wrap-break-word ${captchaError ? 'text-amber-300' : 'text-slate-400'}`}>
                           {captchaLoading ? 'Generating…' : captchaError || 'Challenge unavailable'}
                         </span>
                       )}
@@ -609,7 +609,7 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
                       disabled={captchaLoading}
                       aria-label="Refresh captcha code"
                       title="Reload 6-char CAPTCHA"
-                      className="w-[48px] h-[48px] shrink-0 rounded-lg border border-slate-600/60 bg-[#0b1224] text-slate-200 hover:text-cyan-200 hover:border-cyan-400/55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/50 disabled:opacity-50 flex items-center justify-center transition-colors cursor-pointer"
+                      className="w-12 h-12 shrink-0 rounded-lg border border-slate-600/60 bg-[#0b1224] text-slate-200 hover:text-cyan-200 hover:border-cyan-400/55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/50 disabled:opacity-50 flex items-center justify-center transition-colors cursor-pointer"
                     >
                       <RefreshCw className={`w-4 h-4 ${captchaLoading ? 'motion-safe:animate-spin' : ''}`} aria-hidden="true" />
                     </button>
@@ -648,7 +648,7 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
                             setRememberEmail(checked);
                             if (!checked) saveRememberedEmail('', false);
                           }}
-                          className="peer appearance-none w-4 h-4 rounded border border-slate-500/80 bg-[#080e1d] checked:bg-gradient-to-br checked:from-blue-500 checked:to-indigo-500 checked:border-blue-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/50 cursor-pointer"
+                          className="peer appearance-none w-4 h-4 rounded border border-slate-500/80 bg-[#080e1d] checked:bg-linear-to-br checked:from-blue-500 checked:to-indigo-500 checked:border-blue-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/50 cursor-pointer"
                         />
                         <Check className="pointer-events-none w-3 h-3 text-white absolute opacity-0 peer-checked:opacity-100" strokeWidth={3} aria-hidden="true" />
                       </span>
@@ -671,7 +671,7 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
               <button
                 type="submit"
                 disabled={submitting || isLockedOut || (isMfaStep && mfaExpiresInSec <= 0) || (!isSetup && !isMfaStep && (captchaLoading || !captcha))}
-                className="w-full h-10 px-4 text-sm font-semibold rounded-lg bg-gradient-to-r from-blue-600 via-indigo-600 to-cyan-500 hover:from-blue-500 hover:via-indigo-500 hover:to-cyan-400 text-white shadow-[0_10px_28px_-12px_rgba(37,99,235,0.9)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 disabled:opacity-50 transition-all inline-flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full h-10 px-4 text-sm font-semibold rounded-lg bg-linear-to-r from-blue-600 via-indigo-600 to-cyan-500 hover:from-blue-500 hover:via-indigo-500 hover:to-cyan-400 text-white shadow-[0_10px_28px_-12px_rgba(37,99,235,0.9)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 disabled:opacity-50 transition-all inline-flex items-center justify-center gap-2 cursor-pointer"
               >
                 <span>
                   {isLockedOut

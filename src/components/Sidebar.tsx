@@ -122,13 +122,15 @@ export function Sidebar({
               onClick={() => handleNav('overview')}
               className="flex items-center gap-2.5 text-left focus-visible:outline-2 focus-visible:outline-indigo-600 rounded min-w-0 cursor-pointer"
             >
-              <span
-                className="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-600 via-blue-600 to-cyan-500 flex items-center justify-center text-white shadow-sm shrink-0"
-                aria-hidden="true"
-              >
-                <i className="fa-solid fa-bolt text-sm" />
-              </span>
-              <span className="font-display font-bold text-[15px] leading-tight tracking-tight bg-gradient-to-r from-indigo-700 via-blue-700 to-cyan-600 dark:from-indigo-200 dark:via-sky-200 dark:to-cyan-300 bg-clip-text text-transparent truncate">
+              <img
+                src="/sparkve-emblem.png"
+                alt=""
+                width={512}
+                height={212}
+                draggable={false}
+                className="h-7 w-auto shrink-0 object-contain select-none"
+              />
+              <span className="font-display font-bold text-[14px] leading-tight tracking-tight bg-linear-to-r from-indigo-700 via-blue-700 to-cyan-600 dark:from-indigo-200 dark:via-sky-200 dark:to-cyan-300 bg-clip-text text-transparent truncate">
                 SparkVE-HyperVisor
               </span>
             </button>

@@ -1,4 +1,3 @@
-import { useId } from 'react';
 import { Boxes, Cpu, Database, Hexagon, ShieldCheck } from 'lucide-react';
 import { APP_VERSION_LABEL } from '../../utils/version';
 
@@ -88,25 +87,16 @@ export function SparkVEWaveBackdrop() {
 }
 
 export function SparkVEBrandMark({ compact = false }: { compact?: boolean }) {
-  const rawId = useId();
-  const gradId = `sv-bolt-${rawId.replaceAll(':', '')}`;
   return (
     <div className={`inline-flex items-center ${compact ? 'gap-2.5' : 'gap-3'} min-w-0`}>
-      <span
-        aria-hidden="true"
-        className={`${compact ? 'w-8 h-8' : 'w-9 h-9'} shrink-0 inline-flex items-center justify-center`}
-      >
-        <svg viewBox="0 0 64 64" className="w-full h-full drop-shadow-[0_0_18px_rgba(37,99,235,0.55)]" fill="none">
-          <defs>
-            <linearGradient id={gradId} x1="12" y1="4" x2="52" y2="60" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stopColor="#22d3ee" />
-              <stop offset="52%" stopColor="#3b82f6" />
-              <stop offset="100%" stopColor="#6366f1" />
-            </linearGradient>
-          </defs>
-          <path d="M36.5 4L10 35.5h17.5L22 60l32-34H36L36.5 4Z" fill={`url(#${gradId})`} />
-        </svg>
-      </span>
+      <img
+        src="/sparkve-emblem.png"
+        alt=""
+        width={512}
+        height={212}
+        draggable={false}
+        className={`${compact ? 'h-9' : 'h-11 xl:h-12'} w-auto shrink-0 object-contain select-none drop-shadow-[0_0_16px_rgba(34,211,238,0.35)]`}
+      />
       <span className={`font-display font-bold tracking-tight text-white ${compact ? 'text-xl' : 'text-2xl'}`}>
         SparkVE-HyperVisor
       </span>
@@ -137,7 +127,7 @@ export function AuthShowcase() {
         Bare-metal host orchestration for Debian 13/14 with QEMU/KVM, OpenZFS 2.4, Ceph-RBD, and multi-node quorum HA.
       </p>
 
-      <div aria-hidden="true" className="mt-4 xl:mt-5 h-px w-full max-w-[610px] bg-gradient-to-r from-indigo-400/35 via-blue-400/20 to-transparent" />
+      <div aria-hidden="true" className="mt-4 xl:mt-5 h-px w-full max-w-[610px] bg-linear-to-r from-indigo-400/35 via-blue-400/20 to-transparent" />
 
       <div className="mt-4 xl:mt-5 grid grid-cols-2 gap-3.5 max-w-[610px]">
         {FEATURES.map((feat) => {
