@@ -74,7 +74,9 @@ Download and verify the matching Debian `13` (`trixie`) kernel and OpenZFS packa
 - `linux-headers-7.3.11-sparkve-alsyundawy_7.3.11-trixie1_amd64.deb`
 - `sparkve-openzfs-modules-7.3.11-sparkve-alsyundawy_2.4.5-trixie1_amd64.deb`
 
-Built-in assertions guarantee `VMWARE_PVSCSI`, `VMXNET3`, `KVM_INTEL`/`KVM_AMD`, `NF_TABLES`, `SECURITY_APPARMOR`, `SECURITYFS`, `SECURITY_YAMA`, `SECCOMP_FILTER`, `CFS_BANDWIDTH`, and `BRIDGE_VLAN_FILTERING` are enabled.
+Built-in assertions guarantee `VMWARE_PVSCSI`, `VMXNET3`, `KVM_INTEL`/`KVM_AMD`, `NF_TABLES`, `SECURITY_APPARMOR`, `SECURITYFS`, `SECURITY_YAMA`, `SECCOMP_FILTER`, `CFS_BANDWIDTH`, `BRIDGE_VLAN_FILTERING`, `PARTITION_ADVANCED`, `MSDOS_PARTITION` (MBR), `EFI_PARTITION` (GPT), `EFI`/`EFI_STUB`/`EFIVAR_FS` (UEFI), `BLK_DEV_INITRD`/`RD_ZSTD`, `MICROCODE`, and UEFI/VM display drivers (`FB`, `FB_EFI`, `FB_VESA`, `FRAMEBUFFER_CONSOLE`, `DRM_FBDEV_EMULATION`, `DRM_SIMPLEDRM`, `DRM_VMWGFX`, `DRM_BOCHS`, `DRM_QXL`, `DRM_AST`, `DRM_MGAG200`) are enabled.
+
+> **Host kernel, LXC & microcode:** LXC containers share the host kernel, so a host kernel upgrade requires rebooting the host (restarting its containers with it); containers do not carry or reboot a separate kernel. On bare-metal hosts, install `intel-microcode` / `amd64-microcode` (`non-free-firmware`) so `update-initramfs` embeds CPU microcode, and confirm `root=UUID=...` in `/boot/grub/grub.cfg` matches `/etc/fstab` before rebooting.
 
 ### 3.3 Install Hypervisor, Storage, Cluster & Security Packages
 

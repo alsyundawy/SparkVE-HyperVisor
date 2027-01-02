@@ -390,9 +390,17 @@ jobs:
               ./scripts/config --enable CONFIG_MEMCG_KMEM
               ./scripts/config --enable CONFIG_CFS_BANDWIDTH
               ./scripts/config --enable CONFIG_BRIDGE_VLAN_FILTERING
+              ./scripts/config --enable CONFIG_PARTITION_ADVANCED
+              ./scripts/config --enable CONFIG_MSDOS_PARTITION
+              ./scripts/config --enable CONFIG_EFI_PARTITION
+              ./scripts/config --enable CONFIG_EFI
               ./scripts/config --enable CONFIG_EFI_STUB
               ./scripts/config --enable CONFIG_EFI_MIXED
               ./scripts/config --enable CONFIG_EFIVAR_FS
+              ./scripts/config --enable CONFIG_BLK_DEV_INITRD
+              ./scripts/config --enable CONFIG_RD_GZIP
+              ./scripts/config --enable CONFIG_RD_ZSTD
+              ./scripts/config --enable CONFIG_MICROCODE
               ./scripts/config --enable CONFIG_SERIAL_8250_CONSOLE
               ./scripts/config --enable CONFIG_FB
               ./scripts/config --enable CONFIG_FB_CORE
@@ -442,7 +450,9 @@ jobs:
                 CONFIG_CGROUP_BPF CONFIG_KVM_INTEL CONFIG_KVM_AMD CONFIG_BLK_DEV_RBD CONFIG_OPENVSWITCH \
                 CONFIG_SECURITY_APPARMOR CONFIG_SECURITY_YAMA CONFIG_SECURITYFS CONFIG_SECCOMP_FILTER \
                 CONFIG_CFS_BANDWIDTH CONFIG_BRIDGE_VLAN_FILTERING \
-                CONFIG_EFI_STUB CONFIG_EFIVAR_FS CONFIG_FB CONFIG_FB_EFI CONFIG_FB_VESA \
+                CONFIG_PARTITION_ADVANCED CONFIG_MSDOS_PARTITION CONFIG_EFI_PARTITION \
+                CONFIG_EFI CONFIG_EFI_STUB CONFIG_EFIVAR_FS CONFIG_BLK_DEV_INITRD \
+                CONFIG_RD_ZSTD CONFIG_MICROCODE CONFIG_FB CONFIG_FB_EFI CONFIG_FB_VESA \
                 CONFIG_FRAMEBUFFER_CONSOLE CONFIG_DRM_FBDEV_EMULATION CONFIG_DRM_SIMPLEDRM \
                 CONFIG_DRM_VMWGFX CONFIG_DRM_BOCHS CONFIG_DRM_QXL CONFIG_DRM_AST CONFIG_DRM_MGAG200; do
                 if ! grep -qE "^${req_sym}=(y|m)$" .config; then
