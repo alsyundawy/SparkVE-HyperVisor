@@ -12,6 +12,7 @@
     "node_modules/**",
     "dist/**",
     ".git/**",
-    "SPARKVE_ENTERPRISE_HYPERVISOR.md"
+    "SPARKVE_ENTERPRISE_HYPERVISOR.md",
+    "SPARKVE-HYPERVISOR-20270102.md"
   ]
 }

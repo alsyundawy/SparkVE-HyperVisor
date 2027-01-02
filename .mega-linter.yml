@@ -10,7 +10,7 @@ ADDITIONAL_EXCLUDED_DIRECTORIES:
   - .sparkve-data
   - megalinter-reports
 
-FILTER_REGEX_EXCLUDE: (^node_modules/|^dist/|^package-lock\.json$|^bun\.lock$|^SPARKVE_ENTERPRISE_HYPERVISOR\.md$|\.png$|\.jpg$|\.jpeg$|\.webp$)
+FILTER_REGEX_EXCLUDE: (^node_modules/|^dist/|^package-lock\.json$|^bun\.lock$|^SPARKVE_ENTERPRISE_HYPERVISOR\.md$|^SPARKVE-HYPERVISOR-20270102\.md$|\.png$|\.jpg$|\.jpeg$|\.webp$)
 
 # Disable irrelevant language families to keep manual runs fast and accurate
 DISABLE:
