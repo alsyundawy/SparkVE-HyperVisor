@@ -276,15 +276,10 @@ func hashTokenRaw(raw string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// SeedDevDefaultAdmin creates the pre-v1.0.0 dev-only admin account when no users or env password exist.
-// Strictly disabled when SPARKVE_ENV=production, SPARKVE_DEV_DEFAULT_LOGIN=0, or Version >= 1.0.0.
+// SeedDevDefaultAdmin creates the default SuperAdmin account (admin@sparkve.local / sparkve-admin)
+// on fresh installs when no users or SPARKVE_ADMIN_PASSWORD exist.
+// Operators can disable default seeding by setting SPARKVE_DEV_DEFAULT_LOGIN=0 or supplying SPARKVE_ADMIN_PASSWORD.
 func (s *Store) SeedDevDefaultAdmin() bool {
-	if !strings.HasPrefix(Version, "0.") {
-		return false
-	}
-	if strings.EqualFold(strings.TrimSpace(os.Getenv("SPARKVE_ENV")), "production") {
-		return false
-	}
 	if strings.TrimSpace(os.Getenv("SPARKVE_DEV_DEFAULT_LOGIN")) == "0" {
 		return false
 	}
@@ -305,10 +300,10 @@ func (s *Store) SeedDevDefaultAdmin() bool {
 	if err != nil {
 		return false
 	}
-	s.users = append(s.users, models.StoredUser{
+	defaultUser := models.StoredUser{
 		UserAccount: models.UserAccount{
-			ID:     "dev-superadmin",
-			Name:   "Dev SuperAdmin",
+			ID:     "default-superadmin",
+			Name:   "SuperAdmin",
 			Email:  devEmail,
 			Role:   models.RoleSuperAdmin,
 			Realm:  "sparkve-local",
@@ -318,8 +313,10 @@ func (s *Store) SeedDevDefaultAdmin() bool {
 		PasswordIter:    pbkdf2Iterations,
 		PasswordSaltHex: saltHex,
 		PasswordHashHex: hashHex,
-	})
+	}
+	s.users = append(s.users, defaultUser)
 	s.persistLocked()
+	s.enqueuePGLocked(pgWriteOp{kind: pgOpUpsertUser, user: defaultUser})
 	return true
 }
 

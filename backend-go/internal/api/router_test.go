@@ -855,23 +855,31 @@ func TestV040EnterpriseEndpoints(t *testing.T) {
 
 func TestSeedDevDefaultAdminGuards(t *testing.T) {
 	t.Setenv("SPARKVE_ADMIN_PASSWORD", "")
-	t.Setenv("SPARKVE_DEV_DEFAULT_LOGIN", "")
 	t.Setenv("SPARKVE_ENV", "production")
-	prodStore := NewStore(&hypervisor.UnavailableDriver{Reason: "no kvm"})
-	if prodStore.SeedDevDefaultAdmin() {
-		t.Fatal("dev default admin must never seed in production")
+
+	t.Setenv("SPARKVE_DEV_DEFAULT_LOGIN", "0")
+	disabledStore := NewStore(&hypervisor.UnavailableDriver{Reason: "no kvm"})
+	if disabledStore.SeedDevDefaultAdmin() {
+		t.Fatal("default admin must not seed when SPARKVE_DEV_DEFAULT_LOGIN=0")
 	}
 
-	t.Setenv("SPARKVE_ENV", "development")
-	devStore := NewStore(&hypervisor.UnavailableDriver{Reason: "no kvm"})
-	if !devStore.SeedDevDefaultAdmin() {
-		t.Fatal("expected dev default admin seed in pre-v1.0.0 dev mode")
+	t.Setenv("SPARKVE_DEV_DEFAULT_LOGIN", "")
+	t.Setenv("SPARKVE_ADMIN_PASSWORD", "custom-override-pw-123")
+	envStore := NewStore(&hypervisor.UnavailableDriver{Reason: "no kvm"})
+	if envStore.SeedDevDefaultAdmin() {
+		t.Fatal("default admin must not seed when SPARKVE_ADMIN_PASSWORD is set")
 	}
-	if devStore.SeedDevDefaultAdmin() {
+
+	t.Setenv("SPARKVE_ADMIN_PASSWORD", "")
+	freshStore := NewStore(&hypervisor.UnavailableDriver{Reason: "no kvm"})
+	if !freshStore.SeedDevDefaultAdmin() {
+		t.Fatal("expected default admin seed on fresh install (including production/ISO)")
+	}
+	if freshStore.SeedDevDefaultAdmin() {
 		t.Fatal("expected second seed call to be a no-op when users exist")
 	}
-	if !VerifyPasswordPBKDF2("sparkve-admin", devStore.users[0].PasswordSaltHex, devStore.users[0].PasswordHashHex, devStore.users[0].PasswordIter) {
-		t.Fatal("seeded dev admin password did not verify")
+	if !VerifyPasswordPBKDF2("sparkve-admin", freshStore.users[0].PasswordSaltHex, freshStore.users[0].PasswordHashHex, freshStore.users[0].PasswordIter) {
+		t.Fatal("seeded default admin password did not verify")
 	}
 }
 

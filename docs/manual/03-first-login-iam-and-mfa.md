@@ -6,7 +6,7 @@ Bab ini mengatur bootstrap akun `SuperAdmin` satu kali pada instalasi baru, perl
 
 ## 2. Prasyarat & RBAC
 
-- Instalasi produksi (`deploy/systemd/sparkved.service`) menetapkan `SPARKVE_ENV=production` sehingga akun default khusus dev (`admin@sparkve.local` / `sparkve-admin`) **dinonaktifkan**. Instalasi awal tanpa user di database diklaim melalui halaman **One-Time First-Run Setup** (`/api/auth/setup`, minimal 10 karakter), atau login sebagai `admin@sparkve.local` bila `SPARKVE_ADMIN_PASSWORD` diisi di `/etc/sparkve/sparkved.env` (`0600 root:root`). Status bootstrap juga dicetak pada `journalctl -u sparkved`.
+- Setiap instalasi baru (ISO, `.deb`, Standalone, atau Cluster) otomatis membuat akun default **`admin@sparkve.local` / `sparkve-admin`** (`RoleSuperAdmin`) saat belum ada user di database dan `SPARKVE_ADMIN_PASSWORD` kosong. Segera ganti password setelah login pertama. Untuk menonaktifkan default seed, isi `SPARKVE_DEV_DEFAULT_LOGIN=0` di `/etc/sparkve/sparkved.env` (`0600 root:root`) agar membuka **One-Time First-Run Setup** (`/api/auth/setup`, minimal 10 karakter), atau isi `SPARKVE_ADMIN_PASSWORD` untuk override. Status bootstrap juga dicetak pada `journalctl -u sparkved`.
 - Database telah menjalankan migrasi `0004_enterprise_iam_and_tasks.sql` (`totp_enrollments`, `webauthn_credentials`, `idp_configs`, `auth_challenges`, `user_groups`, `resource_pools`, `api_tokens.scopes`).
 - Role matriks server-side (`internal/rbac/policy.go`):
 

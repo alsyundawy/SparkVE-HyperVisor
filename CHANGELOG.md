@@ -32,6 +32,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   - Updated `docs/openapi.yaml` to `0.15.0` (`139` unique paths, `164` HTTP operations) adding `/api/instances/{id}/console/virt-viewer`, `280x56` / `120/min` CAPTCHA specs, and `429 CAPTCHA_LOCKED` details.
   - Added `docs/dev/PRR_SCORECARD_v0.15.0.md` (preserving `v0.14.{0,1,2,3}.md` untouched). Deleted all `18` prior GitHub Actions runs (`REMAINING_RUNS=0`).
 
+### Changed
+
+- **Fresh-Install Default SuperAdmin Credentials (`backend-go/internal/api/auth.go`, `cmd/sparkved/main.go`, `server.ts`, `src/components/AuthGate.tsx`, `deploy/installer/install-sparkve-debian13.sh`):** Every fresh install (ISO, `.deb`, Standalone, or Cluster) now automatically seeds `admin@sparkve.local` / `sparkve-admin` (`RoleSuperAdmin`, persisted to PostgreSQL/`state.json`) when zero users exist and `SPARKVE_ADMIN_PASSWORD` is unset. Rotate the password after first sign-in; set `SPARKVE_DEV_DEFAULT_LOGIN=0` to disable default seeding or set `SPARKVE_ADMIN_PASSWORD` to override it.
+
 ### Fixed
 
 - **Deep Audit Remediation (`v0.15.0` Final Audit):**

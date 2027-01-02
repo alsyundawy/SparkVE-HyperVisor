@@ -220,10 +220,9 @@ Seluruh `6` workflow di [`.github/workflows/`](.github/workflows/) memakai actio
 
 ## Login Awal SuperAdmin &amp; Mode Instalasi
 
-- **Deploy Produksi Fresh (`systemd` menetapkan `SPARKVE_ENV=production`):** Akun default khusus dev (`sparkve-admin`) **sengaja dinonaktifkan** demi keamanan (`CWE-798` / `CWE-1188`). Gunakan salah satu jalur bootstrap berikut:
-  1. **One-Time First-Run Setup (default saat `SPARKVE_ADMIN_PASSWORD` kosong):** Buka `https://<HOST>/` lalu buat akun `SuperAdmin` pertama (password minimal `10` karakter; otomatis terkunci setelah dibuat).
-  2. **Bootstrap Environment (headless / otomasi):** Isi `SPARKVE_ADMIN_PASSWORD=<password-kuat>` di `/etc/sparkve/sparkved.env` (`0600 root:root`), restart `sparkved`, lalu login dengan email **`admin@sparkve.local`**. Setelah masuk, buat akun lokal persisten melalui menu **RBAC &amp; Audit**.
-- **Mode Dev / Lokal Pra-`v1.0.0` saja (`SPARKVE_ENV=development` atau `npm run dev`):** `admin@sparkve.local` / `sparkve-admin` (otomatis nonaktif pada `NODE_ENV=production`, `SPARKVE_ENV=production`, `SPARKVE_DEV_DEFAULT_LOGIN=0`, dan mulai `v1.0.0`).
+- **Login Default Instalasi Baru (ISO, `.deb`, Standalone, atau Cluster):** Saat belum ada user di database dan `SPARKVE_ADMIN_PASSWORD` kosong, `sparkved` otomatis membuat akun **`admin@sparkve.local`** / **`sparkve-admin`** (`RoleSuperAdmin`, tersimpan persisten di PostgreSQL/`state.json`). Segera ganti password setelah login pertama melalui menu **RBAC &amp; Audit**.
+  1. **Nonaktifkan Default Seed (One-Time First-Run Setup):** Isi `SPARKVE_DEV_DEFAULT_LOGIN=0` di `/etc/sparkve/sparkved.env` (`0600 root:root`), restart `sparkved`, buka `https://<HOST>/`, lalu buat akun `SuperAdmin` pertama (password minimal `10` karakter; otomatis terkunci setelah dibuat).
+  2. **Override Environment (headless / otomasi):** Isi `SPARKVE_ADMIN_PASSWORD=<password-kuat>` di `/etc/sparkve/sparkved.env` (`0600 root:root`), restart `sparkved`, lalu login dengan email **`admin@sparkve.local`**.
 - **Panduan Instalasi:** [Standalone Single-Node (Debian 13/14)](./docs/DEPLOYMENT_GUIDE.md#0-standalone-single-node-installation-debian-13--14--no-cluster-required) · [Cluster 3-Node](./docs/DEPLOYMENT_GUIDE.md#1-3-node-cluster-topology--dns-plan-greenfield-from-scratch)
 
 ## Dokumentasi Terkait

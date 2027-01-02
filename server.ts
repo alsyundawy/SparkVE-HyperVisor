@@ -2391,25 +2391,19 @@ export function createApp(options?: { stateDir?: string; hmacKey?: string }): ex
   return app;
 }
 
-async function seedDevDefaultAdminIfNeeded(listenHost: string): Promise<void> {
-  const normalizedHost = listenHost.replace(/^\[|\]$/g, '').toLowerCase();
-  const isLoopbackBind = normalizedHost === '127.0.0.1' || normalizedHost === '::1' || normalizedHost === 'localhost';
-  const explicitDevLogin = process.env.SPARKVE_DEV_DEFAULT_LOGIN === '1';
+async function seedDevDefaultAdminIfNeeded(): Promise<void> {
   if (
-    isProduction ||
-    !SPARKVE_VERSION.startsWith('0.') ||
-    process.env.SPARKVE_ENV?.trim().toLowerCase() === 'production' ||
     process.env.SPARKVE_DEV_DEFAULT_LOGIN === '0' ||
-    (!isLoopbackBind && !explicitDevLogin) ||
     envAdminPassword() ||
-    store.state.users.length > 0
+    store.state.users.length > 0 ||
+    store.integrityError !== null
   ) {
     return;
   }
   const hashed = await hashPassword('sparkve-admin');
   store.state.users.push({
-    id: 'dev-superadmin',
-    name: 'Dev SuperAdmin',
+    id: 'default-superadmin',
+    name: 'SuperAdmin',
     email: 'admin@sparkve.local',
     role: 'SuperAdmin',
     realm: 'sparkve-local',
@@ -2420,13 +2414,13 @@ async function seedDevDefaultAdminIfNeeded(listenHost: string): Promise<void> {
     passwordHashHex: hashed.hashHex,
   });
   store.persist();
-  console.log('INFO: dev-only default login enabled (loopback or SPARKVE_DEV_DEFAULT_LOGIN=1; disabled in production)');
+  console.log('WARNING: default SuperAdmin seeded on fresh install: admin@sparkve.local / sparkve-admin (change after login; set SPARKVE_DEV_DEFAULT_LOGIN=0 to disable)');
 }
 
 async function createServer() {
   const app = createApp();
   const listenHost = process.env.SPARKVE_LISTEN_HOST?.trim() || '127.0.0.1';
-  await seedDevDefaultAdminIfNeeded(listenHost);
+  await seedDevDefaultAdminIfNeeded();
 
   if (!isProduction) {
     const { createServer: createViteServer } = await import('vite');

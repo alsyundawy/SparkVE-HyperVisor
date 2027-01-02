@@ -234,10 +234,9 @@ All `6` workflows in [`.github/workflows/`](.github/workflows/) use SHA-pinned a
 
 ## First-Time SuperAdmin Login &amp; Installation Modes
 
-- **Fresh Production Deploy (`systemd` pins `SPARKVE_ENV=production`):** The dev-only default `sparkve-admin` account is **intentionally disabled** (`CWE-798` / `CWE-1188` safety). Use one of the two supported bootstrap paths:
-  1. **One-Time First-Run Setup (default when `SPARKVE_ADMIN_PASSWORD` is unset):** Open `https://<HOST>/` and create the initial `SuperAdmin` account (password `min 10 chars`; locks permanently after creation).
-  2. **Environment Bootstrap (headless / automation):** Set `SPARKVE_ADMIN_PASSWORD=<strong-password>` in `/etc/sparkve/sparkved.env` (`0600 root:root`), restart `sparkved`, and sign in as **`admin@sparkve.local`**. Create persistent local accounts afterward under **RBAC &amp; Audit**.
-- **Pre-`v1.0.0` Dev / Local Mode Only (`SPARKVE_ENV=development` or `npm run dev`):** `admin@sparkve.local` / `sparkve-admin` (disabled automatically under `NODE_ENV=production`, `SPARKVE_ENV=production`, `SPARKVE_DEV_DEFAULT_LOGIN=0`, or starting at `v1.0.0`).
+- **Fresh Install Default Login (ISO, `.deb`, Standalone, or Cluster):** When zero users exist and `SPARKVE_ADMIN_PASSWORD` is unset, `sparkved` automatically seeds **`admin@sparkve.local`** / **`sparkve-admin`** (`RoleSuperAdmin`, persisted to PostgreSQL/`state.json`). Rotate the password immediately after first sign-in under **RBAC &amp; Audit**.
+  1. **Disable Default Seeding (One-Time First-Run Setup):** Set `SPARKVE_DEV_DEFAULT_LOGIN=0` in `/etc/sparkve/sparkved.env` (`0600 root:root`), restart `sparkved`, open `https://<HOST>/`, and create the initial `SuperAdmin` account (password `min 10 chars`; locks permanently after creation).
+  2. **Environment Override (headless / automation):** Set `SPARKVE_ADMIN_PASSWORD=<strong-password>` in `/etc/sparkve/sparkved.env` (`0600 root:root`), restart `sparkved`, and sign in as **`admin@sparkve.local`**.
 - **Deployment Guides:** [Standalone Single-Node Install (Debian 13/14)](./docs/DEPLOYMENT_GUIDE.md#0-standalone-single-node-installation-debian-13--14--no-cluster-required) · [3-Node Cluster Install](./docs/DEPLOYMENT_GUIDE.md#1-3-node-cluster-topology--dns-plan-greenfield-from-scratch)
 
 ## Documentation

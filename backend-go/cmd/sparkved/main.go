@@ -149,14 +149,14 @@ func main() {
 	}
 	registerEnvTokens(store)
 	if store.SeedDevDefaultAdmin() {
-		log.Println("INFO: dev-only default account active: admin@sparkve.local / sparkve-admin (pre-v1.0.0; disabled when SPARKVE_ENV=production)")
+		log.Println("WARNING: default SuperAdmin account seeded on fresh install: admin@sparkve.local / sparkve-admin (change password after first sign-in; set SPARKVE_DEV_DEFAULT_LOGIN=0 or SPARKVE_ADMIN_PASSWORD to override)")
 	} else {
 		userCount, envPwSet := store.AuthBootstrapStatus()
 		switch {
 		case envPwSet:
 			log.Printf("INFO: SuperAdmin env bootstrap active (email: admin@sparkve.local via SPARKVE_ADMIN_PASSWORD in /etc/sparkve/sparkved.env); persistent users=%d", userCount)
 		case userCount == 0:
-			log.Println("INFO: no SuperAdmin users exist yet (dev default admin@sparkve.local/sparkve-admin is disabled when SPARKVE_ENV=production). Complete One-Time First-Run Setup in Web UI (POST /api/auth/setup) or set SPARKVE_ADMIN_PASSWORD in /etc/sparkve/sparkved.env.")
+			log.Println("INFO: no SuperAdmin users exist yet (SPARKVE_DEV_DEFAULT_LOGIN=0 disabled default login). Complete One-Time First-Run Setup in Web UI (POST /api/auth/setup) or set SPARKVE_ADMIN_PASSWORD in /etc/sparkve/sparkved.env.")
 		}
 	}
 

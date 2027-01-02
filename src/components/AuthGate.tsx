@@ -81,7 +81,7 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
     if (isSetup) return '';
     const remembered = readRememberedEmail();
     if (remembered) return remembered;
-    return status.envPasswordConfigured ? 'admin@sparkve.local' : '';
+    return 'admin@sparkve.local';
   });
   const [rememberEmail, setRememberEmail] = useState(() => !isSetup && Boolean(readRememberedEmail()));
   const [password, setPassword] = useState('');
@@ -393,7 +393,7 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
 
               {isSetup && (
                 <div className="px-3 py-1.5 rounded-lg border border-emerald-400/30 bg-emerald-950/35 text-[11px] text-emerald-200 leading-snug break-words">
-                  Production mode disables <span className="font-mono">sparkve-admin</span>. Claim your initial <span className="font-semibold">SuperAdmin</span> account below.
+                  First-run setup is open because default seeding is disabled (<span className="font-mono">SPARKVE_DEV_DEFAULT_LOGIN=0</span>). Claim your <span className="font-semibold">SuperAdmin</span> account below.
                 </div>
               )}
 
@@ -655,7 +655,7 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
                 {helpPanel === 'forgot' ? (
                   <>
                     <p className="leading-relaxed">
-                      Production mode disables <span className="font-mono text-slate-200">sparkve-admin</span>. Read the generated password over SSH:
+                      Default fresh-install login is <span className="font-mono text-slate-200">admin@sparkve.local</span> / <span className="font-mono text-cyan-200">sparkve-admin</span>. Rotate it after sign-in, or inspect an explicit override over SSH:
                     </p>
                     <pre className="rounded-lg bg-[#040812] border border-slate-700/70 px-2.5 py-2 font-mono text-[10px] text-cyan-200 whitespace-pre-wrap break-all select-all">
                       sudo grep &apos;^SPARKVE_ADMIN_PASSWORD=&apos; /etc/sparkve/sparkved.env

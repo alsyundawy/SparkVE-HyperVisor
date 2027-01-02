@@ -60,7 +60,7 @@ flowchart TB
 
 1. **Zero Dummy Data (`ADR-001`):** Unavailable hardware or services fail closed with `HTTP 503`.
 2. **Server-Side Identity Only (`ADR-002`):** `X-SparkVE-Role` is rejected; Bearer tokens stay in React memory and are SHA-256-hashed on the server.
-3. **Pre-`1.0.0` Dev Default Login Policy:** `admin@sparkve.local` / `sparkve-admin` activates only pre-`v1.0.0` when zero users exist, `SPARKVE_ADMIN_PASSWORD` is unset, `SPARKVE_DEV_DEFAULT_LOGIN != "0"`, and neither `NODE_ENV=production` nor `SPARKVE_ENV=production` is set (`sparkved.service` pins `production`).
+3. **Fresh-Install Default Login Policy:** Every fresh install (ISO, `.deb`, Standalone, or Cluster) seeds `admin@sparkve.local` / `sparkve-admin` (`RoleSuperAdmin`) when zero users exist and `SPARKVE_ADMIN_PASSWORD` is unset. Rotate after first sign-in; set `SPARKVE_DEV_DEFAULT_LOGIN=0` to disable default seeding or `SPARKVE_ADMIN_PASSWORD` to override it.
 4. **Split State (`ADR-003`):** PostgreSQL owns durable IAM, inventory, audit chain, and outbox; Corosync/etcd own quorum & leases; `state.json` is dev fallback only when `SPARKVE_DATABASE_URL` is unset.
 5. **Reconciliation (`ADR-007`):** `desired_state` (`PUT /api/cluster/desired-state/{id}`) is decoupled from `observed_state` (`GET /api/cluster/reconcile` stays advisory).
 6. **Separate LXC Subsystem (`ADR-005`):** LXC is never emulated on QEMU.

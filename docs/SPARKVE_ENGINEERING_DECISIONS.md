@@ -10,7 +10,7 @@
 ## ADR-002: Replace `X-SparkVE-Role` with Server-Side Auth + Bearer Tokens
 
 - **Decision:** Delete all client-controlled role headers from TS, Go, and React. Authenticate via server-verified `Authorization: Bearer <token>` held strictly in React memory (never `localStorage`/`sessionStorage`), backed by SHA-256-hashed sessions, scoped API tokens, PBKDF2 (`600k` iter, Go) / `scrypt` (TS), and rate-limited TOTP MFA (`v0.12.1`).
-- **Pre-`1.0.0` Dev Default:** `admin@sparkve.local` / `sparkve-admin` is enabled only pre-`v1.0.0` in non-production when zero users exist and `SPARKVE_ADMIN_PASSWORD` is unset (`sparkved.service` pins `SPARKVE_ENV=production`).
+- **Fresh-Install Default:** `admin@sparkve.local` / `sparkve-admin` (`RoleSuperAdmin`) is seeded on every fresh install when zero users exist and `SPARKVE_ADMIN_PASSWORD` is unset (rotate after first sign-in; disable via `SPARKVE_DEV_DEFAULT_LOGIN=0` or override via `SPARKVE_ADMIN_PASSWORD`).
 
 ## ADR-003: Authoritative State Ownership Split
 

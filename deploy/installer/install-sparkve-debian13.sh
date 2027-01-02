@@ -522,7 +522,7 @@ if [[ -x /usr/local/bin/sparkved ]]; then
 fi
 
 log "SparkVE Debian 13/14 installation completed (mode=${MODE}, offline=${OFFLINE}, dry_run=${DRY_RUN})."
-log "First-Time SuperAdmin Bootstrap (SPARKVE_ENV=production disables dev default sparkve-admin):"
-log "  Option A (default when SPARKVE_ADMIN_PASSWORD is unset): open https://<HOST>/ and complete One-Time First-Run Setup (min 10-char password)."
-log "  Option B (headless/automation): set SPARKVE_ADMIN_PASSWORD=<strong-password> in /etc/sparkve/sparkved.env (0600 root:root), restart sparkved, and sign in as admin@sparkve.local."
+log "Default SuperAdmin login (fresh install): admin@sparkve.local / sparkve-admin (change password after first sign-in)."
+log "  Override password: set SPARKVE_ADMIN_PASSWORD=<strong-password> in /etc/sparkve/sparkved.env (0600 root:root) and restart sparkved."
+log "  Disable default seed: set SPARKVE_DEV_DEFAULT_LOGIN=0 in /etc/sparkve/sparkved.env to use One-Time First-Run Setup."
 log "  Full Standalone & Cluster guide: docs/DEPLOYMENT_GUIDE.md"

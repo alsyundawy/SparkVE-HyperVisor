@@ -85,10 +85,10 @@ The installer installs core packages (`qemu-system-x86`, `libvirt`, `ovmf`, `swt
 
 5. **Nginx + TLS:** copy `deploy/nginx/sparkve.conf`, replace `<SERVER_NAME>` with `sparkve.example.com` (comment out `listen [::]:*` if IPv4-only), run `sudo nginx -t && sudo systemctl reload nginx`, and issue TLS via `sudo certbot --nginx -d sparkve.example.com --redirect`.
 
-6. **First-Time SuperAdmin Login (Important — Production Disables `sparkve-admin`):**
-   - `deploy/systemd/sparkved.service` pins `Environment=SPARKVE_ENV=production`, so the dev-only default `admin@sparkve.local` / `sparkve-admin` is **disabled by design** (`CWE-798` / `CWE-1188`).
-   - **Option A (Interactive Setup — default when `SPARKVE_ADMIN_PASSWORD` is unset):** Open `https://sparkve.example.com/` and complete the **One-Time First-Run Setup** form (name, email, password `min 10 chars`). Setup locks automatically after the first `SuperAdmin` is created.
-   - **Option B (Headless / Automated Deploy):** Set `SPARKVE_ADMIN_PASSWORD=<STRONG_PASSWORD>` in `/etc/sparkve/sparkved.env`, restart `sparkved`, and sign in as `admin@sparkve.local`. Afterwards, create persistent local accounts under **RBAC & Audit**.
+6. **First-Time SuperAdmin Login (Default Fresh-Install Credentials):**
+   - When zero users exist and `SPARKVE_ADMIN_PASSWORD` is unset, `sparkved` automatically seeds **`admin@sparkve.local`** / **`sparkve-admin`** (`RoleSuperAdmin`) into PostgreSQL/`state.json` on every fresh install (ISO, `.deb`, Standalone, or Cluster). Rotate the password after first sign-in under **RBAC & Audit**.
+   - **Option A (Disable Default Seed — Interactive Setup):** Set `SPARKVE_DEV_DEFAULT_LOGIN=0` in `/etc/sparkve/sparkved.env`, restart `sparkved`, open `https://sparkve.example.com/`, and complete the **One-Time First-Run Setup** form (name, email, password `min 10 chars`). Setup locks automatically after the first `SuperAdmin` is created.
+   - **Option B (Headless / Override Password):** Set `SPARKVE_ADMIN_PASSWORD=<STRONG_PASSWORD>` in `/etc/sparkve/sparkved.env`, restart `sparkved`, and sign in as `admin@sparkve.local`.
    - **Verify:**
 
      ```bash
