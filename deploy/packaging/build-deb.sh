@@ -159,7 +159,7 @@ Architecture: amd64
 Maintainer: SparkVE-HyperVisor Maintainers <noreply@alsyundawy.com>
 Homepage: https://github.com/alsyundawy/SparkVE-HyperVisor
 Depends: adduser, ca-certificates, apparmor-utils, libvirt-daemon-system, qemu-system-x86, qemu-utils, ovmf, swtpm
-Recommends: nginx, python3-certbot-nginx, logrotate, postgresql-17 | postgresql, zfsutils-linux, zfs-zed, smartmontools, nvme-cli, ipmitool, lvm2, bridge-utils, vlan, jq, nfs-common, dnsmasq, wireguard-tools, chrony, nftables, corosync, etcd, ceph-common
+Recommends: bash-completion, nginx, python3-certbot-nginx, logrotate, postgresql-17 | postgresql, zfsutils-linux, zfs-zed, smartmontools, nvme-cli, ipmitool, lvm2, bridge-utils, vlan, jq, nfs-common, dnsmasq, wireguard-tools, chrony, nftables, corosync, etcd, ceph-common
 Description: SparkVE-HyperVisor single-binary Go control plane and CLI
  Enterprise bare-metal virtualization control plane (sparkved) and
  stdlib-only command-line client (sparkve-cli) for Debian 13 (trixie) and Debian 14 (forky).

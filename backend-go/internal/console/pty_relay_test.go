@@ -117,3 +117,29 @@ func TestBuildMinimalPTYEnvDefaultHome(t *testing.T) {
 		t.Fatalf("expected custom HOME preserved, got %v", envCustom)
 	}
 }
+
+func TestEnsurePTYRCFileLoadsBashCompletion(t *testing.T) {
+	dir := t.TempDir()
+	rcPath, err := ensurePTYRCFile(dir)
+	if err != nil {
+		t.Fatalf("ensurePTYRCFile failed: %v", err)
+	}
+	info, err := os.Stat(rcPath)
+	if err != nil {
+		t.Fatalf("stat rcfile: %v", err)
+	}
+	if info.Mode().Perm() != 0o600 {
+		t.Fatalf("expected 0600 permissions on rcfile, got %o", info.Mode().Perm())
+	}
+	data, err := os.ReadFile(rcPath)
+	if err != nil {
+		t.Fatalf("read rcfile: %v", err)
+	}
+	content := string(data)
+	if !strings.Contains(content, "/usr/share/bash-completion/bash_completion") || !strings.Contains(content, "completion-ignore-case on") {
+		t.Fatalf("expected bash-completion loader in rcfile, got %s", content)
+	}
+	if _, err := ensurePTYRCFile("relative/dir"); err == nil {
+		t.Fatal("expected relative PTY home directory rejection")
+	}
+}

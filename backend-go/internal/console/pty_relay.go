@@ -74,6 +74,38 @@ func ptyHomeDir() string {
 	return home
 }
 
+const ptyBashRC = `# Managed by SparkVE-HyperVisor interactive PTY console
+[[ -f /etc/profile ]] && source /etc/profile
+[[ -f /etc/bash.bashrc ]] && source /etc/bash.bashrc
+[[ -f "$HOME/.bashrc" ]] && source "$HOME/.bashrc"
+if ! shopt -oq posix; then
+  if [[ -f /usr/share/bash-completion/bash_completion ]]; then
+    source /usr/share/bash-completion/bash_completion
+  elif [[ -f /etc/bash_completion ]]; then
+    source /etc/bash_completion
+  fi
+fi
+set -o emacs
+bind 'set completion-ignore-case on' 2>/dev/null || true
+bind 'set show-all-if-ambiguous on' 2>/dev/null || true
+shopt -s histappend checkwinsize cdspell 2>/dev/null || true
+export HISTFILE="$HOME/.bash_history"
+export HISTSIZE=2000
+export HISTFILESIZE=4000
+PS1='\[\e[1;36m\]\u@\h\[\e[0m\]:\[\e[1;34m\]\w\[\e[0m\]\$ '
+`
+
+func ensurePTYRCFile(home string) (string, error) {
+	if home == "" || !filepath.IsAbs(home) || strings.ContainsAny(home, "\r\n\x00") {
+		return "", errors.New("invalid PTY home directory")
+	}
+	rcPath := filepath.Join(home, ".sparkve-pty.bashrc")
+	if err := os.WriteFile(rcPath, []byte(ptyBashRC), 0o600); err != nil {
+		return "", err
+	}
+	return rcPath, nil
+}
+
 func buildMinimalPTYEnv() []string {
 	home := ptyHomeDir()
 	user := strings.TrimSpace(os.Getenv("USER"))
@@ -161,8 +193,15 @@ func ServePTYWebSocket(ctx context.Context, w http.ResponseWriter, r *http.Reque
 	idleCtx, cancelIdle := context.WithCancel(ctx)
 	defer cancelIdle()
 
-	cmd := exec.CommandContext(idleCtx, shell) // #nosec G204 -- shell is strictly allowlisted to /bin/bash or /usr/bin/bash.
-	cmd.Dir = ptyHomeDir()
+	home := ptyHomeDir()
+	args := []string{"-i"}
+	if rcPath, rcErr := ensurePTYRCFile(home); rcErr == nil {
+		args = []string{"--rcfile", rcPath, "-i"}
+	} else {
+		log.Printf("console: unable to write PTY rcfile: %v", rcErr)
+	}
+	cmd := exec.CommandContext(idleCtx, shell, args...) // #nosec G204 -- shell is strictly allowlisted to /bin/bash or /usr/bin/bash.
+	cmd.Dir = home
 	cmd.Env = buildMinimalPTYEnv()
 	ptmx, err := pty.StartWithSize(cmd, &pty.Winsize{
 		Rows: ptyDefaultRows,
