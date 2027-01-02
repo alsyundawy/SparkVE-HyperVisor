@@ -32,6 +32,25 @@ import (
 
 const Version = api.Version
 
+func registerEnvTokens(store *api.Store) {
+	if bootstrapToken := strings.TrimSpace(os.Getenv("SPARKVE_BOOTSTRAP_TOKEN")); bootstrapToken != "" {
+		if len(bootstrapToken) < 16 {
+			log.Printf("WARNING: SPARKVE_BOOTSTRAP_TOKEN ignored because it is shorter than 16 characters")
+		} else {
+			store.RegisterToken(bootstrapToken, "env-bootstrap", models.RoleSuperAdmin)
+		}
+	}
+	if clusterToken := strings.TrimSpace(os.Getenv("SPARKVE_CLUSTER_TOKEN")); clusterToken != "" {
+		if len(clusterToken) < 16 {
+			log.Printf("WARNING: SPARKVE_CLUSTER_TOKEN ignored because it is shorter than 16 characters")
+		} else {
+			// Least-privilege read-only role so peer nodes can serve GET /api/telemetry?local=1
+			// without exposing mutating SuperAdmin permissions on the cluster token.
+			store.RegisterToken(clusterToken, "cluster-peer", models.RoleAuditor)
+		}
+	}
+}
+
 func main() {
 	addr := os.Getenv("SPARKVE_LISTEN_ADDR")
 	if addr == "" {
@@ -128,13 +147,7 @@ func main() {
 	} else {
 		log.Printf("boot splash ready: %s", bootsplash.SplashFilename)
 	}
-	if bootstrapToken := strings.TrimSpace(os.Getenv("SPARKVE_BOOTSTRAP_TOKEN")); bootstrapToken != "" {
-		if len(bootstrapToken) < 16 {
-			log.Printf("WARNING: SPARKVE_BOOTSTRAP_TOKEN ignored because it is shorter than 16 characters")
-		} else {
-			store.RegisterToken(bootstrapToken, "env-bootstrap", models.RoleSuperAdmin)
-		}
-	}
+	registerEnvTokens(store)
 	if store.SeedDevDefaultAdmin() {
 		log.Println("INFO: dev-only default account active (pre-v1.0.0; disabled when SPARKVE_ENV=production)")
 	}

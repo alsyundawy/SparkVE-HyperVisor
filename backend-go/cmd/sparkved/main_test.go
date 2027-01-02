@@ -12,6 +12,9 @@ import (
 	"testing"
 	"testing/fstest"
 	"time"
+
+	"github.com/sparkve/sparkved/internal/api"
+	"github.com/sparkve/sparkved/internal/hypervisor"
 )
 
 func TestBuildRootHandlerReturns404ForUnknownPaths(t *testing.T) {
@@ -148,5 +151,34 @@ func TestResponseControllerUnwrapsForSSEWriteDeadline(t *testing.T) {
 	}
 	if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), ": keepalive") {
 		t.Fatalf("unexpected SSE response: status=%d body=%q", resp.StatusCode, string(body))
+	}
+}
+
+func TestRegisterEnvTokensClusterPeerLeastPrivilege(t *testing.T) {
+	const peerTok = "cluster-peer-secret-token-123456"
+	t.Setenv("SPARKVE_BOOTSTRAP_TOKEN", "")
+	t.Setenv("SPARKVE_CLUSTER_TOKEN", peerTok)
+
+	store := api.NewStore(&hypervisor.UnavailableDriver{Reason: "test"})
+	registerEnvTokens(store)
+	router := api.NewRouter(store)
+
+	// Read-only telemetry succeeds with RoleAuditor.
+	req := httptest.NewRequest(http.MethodGet, "/api/telemetry?local=1", nil)
+	req.Header.Set("Authorization", "Bearer "+peerTok)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/telemetry?local=1 with SPARKVE_CLUSTER_TOKEN: got %d, want 200", rec.Code)
+	}
+
+	// Mutating endpoints must fail closed with 403 Forbidden.
+	mreq := httptest.NewRequest(http.MethodPost, "/api/cluster/locks/force-unlock", strings.NewReader(`{"lockKey":"k"}`))
+	mreq.Header.Set("Authorization", "Bearer "+peerTok)
+	mreq.Header.Set("Content-Type", "application/json")
+	mrec := httptest.NewRecorder()
+	router.ServeHTTP(mrec, mreq)
+	if mrec.Code != http.StatusForbidden {
+		t.Fatalf("POST mutating endpoint with SPARKVE_CLUSTER_TOKEN: got %d, want 403", mrec.Code)
 	}
 }
