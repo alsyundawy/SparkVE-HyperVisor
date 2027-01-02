@@ -319,13 +319,15 @@ Use `/etc/sparkve/sparkved.env` directly (`0600 root:root`; do **not** create le
   SPARKVE_CORS_ORIGIN=https://sparkve.example.com
   SPARKVE_ADMIN_PASSWORD=<CSPRNG_GENERATED_ON_HOST>
   SPARKVE_STATE_HMAC_KEY=<CSPRNG_64_HEX_ON_HOST>
-  SPARKVE_DATABASE_URL=postgres://sparkve:<DB_PASSWORD>@127.0.0.1:5432/sparkve?sslmode=disable
+  SPARKVE_DATABASE_URL=<POSTGRES_DSN_GENERATED_ON_HOST>
   SPARKVE_CLUSTER_PEERS=http://10.200.0.102:8080,http://10.200.0.103:8080
   SPARKVE_CLUSTER_TOKEN=<CSPRNG_64_HEX_SHARED>
   SPARKVE_ETCD_ENDPOINTS=http://10.200.0.101:2379,http://10.200.0.102:2379,http://10.200.0.103:2379
   SPARKVE_CAPTCHA_REQUIRED=1
   SPARKVE_PTY_ENABLED=1
   ```
+
+  *(Set `SPARKVE_DATABASE_URL` on-host to your `pgx/v5`-compatible DSN for `127.0.0.1:5432` database/user `sparkve` with `sslmode=disable` and the locally generated `scram-sha-256` password.)*
 
 - **Workers (`node2`, `node3`):** bind `SPARKVE_LISTEN_ADDR=10.200.0.<102|103>:8080`, keep the shared `SPARKVE_CLUSTER_TOKEN` (automatically registered with least-privilege `RoleAuditor` for peer `GET /api/telemetry?local=1`), `SPARKVE_STATE_DIR`, `SPARKVE_STATE_HMAC_KEY`, and **omit** `SPARKVE_DATABASE_URL` (Primary–Worker pattern).
 - **Helper opt-in (`/etc/sparkve/sparkved-helper.env`, `0600 root:root`):**
