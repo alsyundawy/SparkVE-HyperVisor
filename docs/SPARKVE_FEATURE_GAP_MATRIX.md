@@ -5,7 +5,7 @@
 
 | Subsystem | Feature | Status (`v0.15.0`) | Evidence / Remaining Boundary |
 | --- | --- | --- | --- |
-| Security & IAM | PBKDF2 (`600k` Go) / `scrypt` (TS), Bearer SHA-256, API tokens, no `X-SparkVE-Role`, **6-char case-sensitive SVG CAPTCHA (`10x/15m` lock)** | `VERIFIED` | `auth.go`, `auth.ts`, `internal/captcha/`, `src/server/captcha.ts` (`ADEFHMNRT`+`adefhmnrt`+`34679`, 2+2+2, single-use, `5m` TTL, `429 CAPTCHA_LOCKED`) |
+| Security & IAM | PBKDF2 (`600k` Go) / `scrypt` (TS), Bearer SHA-256, API tokens, no `X-SparkVE-Role`, **6-char unique disjoint SVG CAPTCHA (`10x/15m` lock)** | `VERIFIED` | `auth.go`, `auth.ts`, `internal/captcha/`, `src/server/captcha.ts` (`ADEHMRT`+`bfgnpy`+`23478`, 2+2+2 unique, zero duplicates/lookalikes, single-use, `5m` TTL, `429 CAPTCHA_LOCKED`) |
 | API Middleware & RFC | **Gin `v1.13.0` + plugins**, **RFC 9457 Problem Details**, **RFC 6585 `Retry-After`** | `VERIFIED` | `gzip v1.2.12`, `cors v1.7.13`, `requestid v1.0.12`, `gin.Recovery()`, [`SPARKVE_RFC_COMPLIANCE.md`](./SPARKVE_RFC_COMPLIANCE.md) |
 | Security & IAM | One-time setup lock, bounded login limiter + **`v0.12.1` TOTP rate limit** | `VERIFIED` | `409`/`429`/`503` verified |
 | Security & IAM | Hash-chained audit log + anchor + PG `0003` trigger + RFC 5424 SIEM export | `VERIFIED` | `internal/siem/rfc5424.go`, `GET /api/audit/siem-export` |

@@ -7,30 +7,40 @@ import (
 	"time"
 )
 
-func TestAlphabetIsUnambiguousAndLength23(t *testing.T) {
-	if len(UpperAlphabet) != 9 || len(LowerAlphabet) != 9 || len(DigitAlphabet) != 5 {
+func TestAlphabetIsDisjointAndUnambiguous(t *testing.T) {
+	if len(UpperAlphabet) != 7 || len(LowerAlphabet) != 6 || len(DigitAlphabet) != 5 {
 		t.Fatalf("unexpected sub-alphabet lengths: upper=%d lower=%d digit=%d", len(UpperAlphabet), len(LowerAlphabet), len(DigitAlphabet))
 	}
-	if len(Alphabet) != 23 {
-		t.Fatalf("expected 23-char alphabet, got %d (%q)", len(Alphabet), Alphabet)
+	if len(Alphabet) != 18 {
+		t.Fatalf("expected 18-char alphabet, got %d (%q)", len(Alphabet), Alphabet)
 	}
 	if Alphabet != UpperAlphabet+LowerAlphabet+DigitAlphabet {
 		t.Fatalf("Alphabet must equal UpperAlphabet+LowerAlphabet+DigitAlphabet, got %q", Alphabet)
 	}
-	for _, forbidden := range []rune{'0', 'O', 'o', '1', 'I', 'i', 'l', 'L', '2', 'Z', 'z', '5', 'S', 's', '8', 'B', 'g', 'q'} {
+	for _, forbidden := range []rune{'0', 'O', 'o', '1', 'I', 'i', 'l', 'L', '5', 'S', 's', '6', '9', 'B', 'C', 'c', 'G', 'Q', 'q', 'Z', 'z', 'u', 'v', 'w', 'm'} {
 		if strings.ContainsRune(Alphabet, forbidden) {
 			t.Fatalf("forbidden ambiguous rune %q present in Alphabet %q", forbidden, Alphabet)
 		}
 	}
+	// Uppercase and lowercase MUST be completely disjoint base letters so case pairs can never collide.
 	for i := range len(UpperAlphabet) {
-		u := rune(UpperAlphabet[i])
-		l := rune(LowerAlphabet[i])
-		if strings.ToLower(string(u)) != string(l) {
-			t.Fatalf("expected uppercase/lowercase pair mismatch at %d: %q vs %q", i, u, l)
+		lower := strings.ToLower(string(UpperAlphabet[i]))
+		if strings.Contains(LowerAlphabet, lower) {
+			t.Fatalf("case pair collision between upper %q and lower %q", UpperAlphabet[i], lower)
 		}
-		if glyphVectorPaths[byte(u)] == glyphVectorPaths[byte(l)] {
-			t.Fatalf("uppercase %q and lowercase %q must use distinct vector stroke paths", u, l)
+	}
+	// Every glyph in Alphabet must have a distinct vector path.
+	seenPaths := make(map[string]byte, len(Alphabet))
+	for i := range len(Alphabet) {
+		ch := Alphabet[i]
+		p, ok := glyphVectorPaths[ch]
+		if !ok || p == "" {
+			t.Fatalf("missing vector path for %q", ch)
 		}
+		if prev, dup := seenPaths[p]; dup {
+			t.Fatalf("duplicate vector path between %q and %q", prev, ch)
+		}
+		seenPaths[p] = ch
 	}
 }
 
@@ -66,11 +76,11 @@ func flipCase(code string) string {
 	return b.String()
 }
 
-func TestCreateVerifyCaseSensitiveAndSingleUse(t *testing.T) {
+func TestCreateVerifyUniqueNoDuplicatesCaseSensitiveAndSingleUse(t *testing.T) {
 	s := NewStore(0, 0)
 
-	// Verify 50 generated challenges contain 2 uppercase, 2 lowercase, and 2 digits.
-	for range 50 {
+	// Verify 200 generated challenges: 2U/2L/2D, zero duplicate characters, zero case-insensitive collisions.
+	for range 200 {
 		ch, err := s.Create()
 		if err != nil {
 			t.Fatalf("Create failed: %v", err)
@@ -81,6 +91,14 @@ func TestCreateVerifyCaseSensitiveAndSingleUse(t *testing.T) {
 		u, l, d := countClasses(ans)
 		if len(ans) != CodeLength || u != 2 || l != 2 || d != 2 {
 			t.Fatalf("expected 6-char 2U/2L/2D code, got %q (u=%d l=%d d=%d)", ans, u, l, d)
+		}
+		seen := make(map[string]bool, CodeLength)
+		for i := range len(ans) {
+			norm := strings.ToLower(string(ans[i]))
+			if seen[norm] {
+				t.Fatalf("duplicate or same-letter character %q found in %q", ans[i], ans)
+			}
+			seen[norm] = true
 		}
 	}
 
@@ -151,7 +169,7 @@ func TestVerifyRejectsWrongExpiredAndEmpty(t *testing.T) {
 	s := NewStore(2*time.Minute, 2)
 	s.now = func() time.Time { return now }
 
-	if s.Verify("", "AdEf34") {
+	if s.Verify("", "AbD2f3") {
 		t.Fatal("expected empty ID to fail")
 	}
 
@@ -162,7 +180,6 @@ func TestVerifyRejectsWrongExpiredAndEmpty(t *testing.T) {
 	if s.Verify(ch1.ID, "WRONG") {
 		t.Fatal("expected wrong-length answer to fail")
 	}
-	// Wrong attempt must also consume the challenge.
 	s.mu.Lock()
 	_, stillPresent := s.entries[ch1.ID]
 	s.mu.Unlock()

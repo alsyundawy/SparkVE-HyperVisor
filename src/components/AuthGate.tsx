@@ -474,9 +474,14 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
                     <span className="text-[10px] font-mono text-slate-400">
                       {captcha?.expiresAt && !captchaError
                         ? `Exp ${new Date(captcha.expiresAt).toLocaleTimeString()} · 10x = 15m lock`
-                        : '6-char · 10x = 15m lock'}
+                        : '6 unique chars · 10x = 15m lock'}
                     </span>
                   </div>
+                  <p className="text-[10px] font-mono text-center flex flex-wrap items-center justify-center gap-x-3 gap-y-0.5 pt-0.5">
+                    <span className="text-slate-200">White = CAPS</span>
+                    <span className="text-cyan-300">Cyan = lower</span>
+                    <span className="text-amber-300">Amber = digit</span>
+                  </p>
                 </div>
               )}
 

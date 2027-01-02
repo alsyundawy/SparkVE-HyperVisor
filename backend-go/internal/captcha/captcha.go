@@ -1,5 +1,6 @@
 // Package captcha implements a pure-Go, single-use, offline CSPRNG SVG CAPTCHA store
-// with an unambiguous 23-character mixed-case + digits alphabet and constant-time verification.
+// with an 18-character disjoint, non-similar mixed-case + digits alphabet, zero duplicate
+// characters per challenge, crisp high-contrast vector glyphs, and constant-time verification.
 package captcha
 
 import (
@@ -8,27 +9,25 @@ import (
 	"encoding/hex"
 	"fmt"
 	"math/big"
-	"regexp"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
 )
 
 const (
-	// UpperAlphabet contains 9 unambiguous uppercase letters whose glyphs differ distinctly from lowercase.
-	UpperAlphabet = "ADEFHMNRT"
+	// UpperAlphabet contains 7 bold, unambiguous uppercase letters (zero shared base letters with LowerAlphabet).
+	UpperAlphabet = "ADEHMRT"
 
-	// LowerAlphabet contains 9 unambiguous lowercase letters whose glyphs differ distinctly from uppercase.
-	LowerAlphabet = "adefhmnrt"
+	// LowerAlphabet contains 6 distinct lowercase letters (zero shared base letters with UpperAlphabet).
+	LowerAlphabet = "bfgnpy"
 
-	// DigitAlphabet contains 5 unambiguous digits.
-	DigitAlphabet = "34679"
+	// DigitAlphabet contains 5 unmistakable digits (zero 0/O, 1/I/l, 5/S, 6/b/G, 9/g/q confusion).
+	DigitAlphabet = "23478"
 
-	// Alphabet combines all 23 unambiguous characters (zero 0/O/o, 1/I/i/l/L, 2/Z/z, 5/S/s, 8/B, g/q confusion).
+	// Alphabet combines all 18 disjoint, non-similar characters.
 	Alphabet = UpperAlphabet + LowerAlphabet + DigitAlphabet
 
-	// CodeLength is the number of characters generated for each CAPTCHA challenge.
+	// CodeLength is the number of unique characters generated for each CAPTCHA challenge.
 	CodeLength = 6
 
 	// DefaultTTL is the default lifetime of a generated challenge.
@@ -36,53 +35,39 @@ const (
 
 	// DefaultMaxEntries caps the number of active challenges held in memory.
 	DefaultMaxEntries = 4096
+
+	// High-contrast, class-distinct colors (WCAG AAA on #0b1324 dark plate).
+	colorUpper = "#f1f5f9" // crisp white-ice for uppercase
+	colorLower = "#67e8f9" // crisp sky-cyan for lowercase
+	colorDigit = "#fcd34d" // crisp warm amber for digits
 )
 
 var (
-	glyphCoordRe = regexp.MustCompile(`-?[0-9]+(?:\.[0-9]+)?`)
-	alphabetLen  = big.NewInt(int64(len(Alphabet)))
-	glyphColors  = []string{
-		"#38bdf8",
-		"#34d399",
-		"#fbbf24",
-		"#f472b6",
-		"#a78bfa",
-		"#fb7185",
-		"#60a5fa",
-		"#4ade80",
-	}
-	curveColors = []string{
-		"#38bdf8",
-		"#a78bfa",
-		"#34d399",
-		"#fbbf24",
-	}
-	// Vector stroke paths in a 10x16 coordinate box for all 23 unambiguous Alphabet glyphs.
+	// Vector stroke paths in a 10x17 coordinate box for all 18 disjoint Alphabet glyphs.
 	// Rendering vector <path> strokes eliminates plaintext <text> extraction from SVG XML.
+	// Crossed '7' prevents confusion with 'T' or '1'; descenders (g, p, y) extend cleanly below baseline y=13.
 	glyphVectorPaths = map[byte]string{
-		'A': "M1 15 L5 1 L9 15 M2.6 10.5 L7.4 10.5",
-		'D': "M1.5 1 L1.5 15 L5 15 C9 15 9.5 11.5 9.5 8 C9.5 4.5 9 1 5 1 Z",
-		'E': "M9 1 L1.5 1 L1.5 15 L9 15 M1.5 8 L7.2 8",
-		'F': "M9 1 L1.5 1 L1.5 15 M1.5 8 L7.2 8",
-		'H': "M1.5 1 L1.5 15 M8.5 1 L8.5 15 M1.5 8 L8.5 8",
-		'M': "M1 15 L1 1 L5 9.5 L9 1 L9 15",
-		'N': "M1.5 15 L1.5 1 L8.5 15 L8.5 1",
-		'R': "M1.5 15 L1.5 1 L6 1 C9 1 9 8 6 8 L1.5 8 M5.2 8 L9 15",
-		'T': "M0.8 1 L9.2 1 M5 1 L5 15",
-		'a': "M2.2 7.5 C3.5 5.6 8 5.6 8 8.2 L8 15 M8 10 C4.5 9.5 1.5 10.5 1.8 12.8 C2 15.2 6.5 15.4 8 13.4",
-		'd': "M8.5 1 L8.5 15 M8.5 9 C7.2 6 2 6.2 1.8 10.5 C1.8 14.8 7 15.5 8.5 12.8",
-		'e': "M1.8 10.5 L8.6 10.5 C8.6 6.2 2 6 1.8 10.5 C1.8 15 6.8 15.5 8.4 13.5",
-		'f': "M8.2 2.4 C6.8 0.5 4.2 1.2 4.2 4.5 L4.2 15 M1.8 7.5 L7.2 7.5",
-		'h': "M2 1 L2 15 M2 9.5 C3.2 6.2 8 6.2 8.2 9.8 L8.2 15",
-		'm': "M1 15 L1 7 M1 9.5 C2 6.4 4.8 6.4 5 9.6 L5 15 M5 9.5 C6 6.4 8.8 6.4 9 9.6 L9 15",
-		'n': "M2 15 L2 7 M2 9.6 C3.2 6.4 8 6.4 8.2 9.8 L8.2 15",
-		'r': "M2.4 15 L2.4 7 M2.4 10 C3.6 7 6.2 6.2 8.2 7.2",
-		't': "M4.5 2.5 L4.5 12.6 C4.5 15.2 6.8 15.5 8.6 14 M1.8 6.8 L7.6 6.8",
-		'3': "M1.5 3 C2.5 0.5 8.5 0.5 8.5 4.2 C8.5 7 6 7.8 4.2 7.8 C6.8 7.8 9 9.2 9 12 C9 15.8 2.5 16 1.2 13",
-		'4': "M7.2 15 L7.2 1 L1 10.5 L9.4 10.5",
-		'6': "M8.2 2.2 C6 0.2 1.5 1.5 1.5 8.5 C1.5 14 3.5 15.5 5.5 15.5 C8.5 15.5 9.2 12.5 9 10.2 C8.8 7.5 3.5 6.8 1.5 9",
-		'7': "M1.2 1.2 L9 1.2 L3.8 15",
-		'9': "M8.5 6.5 C8.5 10 2 10 1.5 5.5 C1 1.5 4 0.8 5.5 1 C8.5 1.3 8.8 5 8.5 9 C8.2 13.8 5.5 15.8 2 14.5",
+		// Uppercase (7) — full cap-height y=1..13
+		'A': "M1 13 L5 1 L9 13 M2.6 9.2 L7.4 9.2",
+		'D': "M1.5 1 L1.5 13 L4.8 13 C8.8 13 9.2 10 9.2 7 C9.2 4 8.8 1 4.8 1 Z",
+		'E': "M8.8 1 L1.5 1 L1.5 13 L8.8 13 M1.5 7 L7.2 7",
+		'H': "M1.5 1 L1.5 13 M8.5 1 L8.5 13 M1.5 7 L8.5 7",
+		'M': "M1 13 L1 1 L5 8.5 L9 1 L9 13",
+		'R': "M1.5 13 L1.5 1 L5.8 1 C8.8 1 8.8 7 5.8 7 L1.5 7 M5.2 7 L9 13",
+		'T': "M0.8 1 L9.2 1 M5 1 L5 13",
+		// Lowercase (6) — disjoint base letters, clear x-height / ascender / descender
+		'b': "M2 1 L2 13 M2 8 C3.6 5.2 8.4 5.5 8.4 9.2 C8.4 12.8 3.6 13.6 2 11.4",
+		'f': "M7.8 2.2 C6.2 0.4 4.2 1.2 4.2 4.2 L4.2 13 M1.8 6.4 L7.2 6.4",
+		'g': "M8 6.2 L8 12.8 C8 16.4 3.4 17 1.8 15.2 M8 7.8 C6.4 5.2 1.8 5.6 1.8 9 C1.8 12.2 6.4 12.6 8 10.6",
+		'n': "M1.8 13 L1.8 5.8 M1.8 8.4 C3.4 5.2 8.2 5.4 8.2 8.6 L8.2 13",
+		'p': "M2 5.8 L2 16.5 M2 7.8 C3.6 5.2 8.4 5.6 8.4 9 C8.4 12.4 3.6 12.8 2 10.6",
+		'y': "M1.8 5.8 L5 12 M8.4 5.8 L3.2 16.5",
+		// Digits (5) — unmistakable shapes (zero 0/1/5/6/9)
+		'2': "M1.6 3.8 C2.4 0.8 8.4 0.8 8.4 4 C8.4 7 1.6 10.2 1.4 13 L9 13",
+		'3': "M1.8 2.8 C2.8 0.6 8.2 0.6 8.2 3.8 C8.2 6 6.2 6.8 4.4 6.8 C6.8 6.8 8.6 8 8.6 10.4 C8.6 13.6 2.6 13.8 1.5 11.4",
+		'4': "M7.2 13 L7.2 1 L1.2 9.4 L9.2 9.4",
+		'7': "M1.4 1.2 L9 1.2 L3.8 13 M3.2 7.2 L7.6 7.2",
+		'8': "M5 6.6 C2.2 6.4 2.2 1 5 1 C7.8 1 7.8 6.4 5 6.6 C1.6 6.8 1.6 13 5 13 C8.4 13 8.4 6.8 5 6.6 Z",
 	}
 )
 
@@ -126,7 +111,8 @@ func NewStore(ttl time.Duration, maxEntries int) *Store {
 	}
 }
 
-// Create generates a new 6-character case-sensitive CSPRNG challenge with a colorful inline SVG image.
+// Create generates a new 6-character case-sensitive CSPRNG challenge with unique,
+// non-similar characters rendered as crisp, high-contrast vector glyphs.
 func (s *Store) Create() (Challenge, error) {
 	id, err := randomHex(16)
 	if err != nil {
@@ -225,37 +211,56 @@ func randomHex(nBytes int) (string, error) {
 	return hex.EncodeToString(buf), nil
 }
 
-func pickFrom(alphabet string) (byte, error) {
-	idx, err := rand.Int(rand.Reader, big.NewInt(int64(len(alphabet))))
-	if err != nil {
-		return 0, err
+func pickUniqueFrom(alphabet string, used map[byte]bool, count int) ([]byte, error) {
+	pool := make([]byte, 0, len(alphabet))
+	for i := range len(alphabet) {
+		ch := alphabet[i]
+		lower := ch
+		if ch >= 'A' && ch <= 'Z' {
+			lower = ch + ('a' - 'A')
+		}
+		if !used[lower] && !used[ch] {
+			pool = append(pool, ch)
+		}
 	}
-	return alphabet[idx.Int64()], nil
+	if len(pool) < count {
+		return nil, fmt.Errorf("insufficient unique characters in pool (need %d, have %d)", count, len(pool))
+	}
+	picked := make([]byte, 0, count)
+	for range count {
+		idx, err := rand.Int(rand.Reader, big.NewInt(int64(len(pool))))
+		if err != nil {
+			return nil, err
+		}
+		pos := int(idx.Int64())
+		ch := pool[pos]
+		lower := ch
+		if ch >= 'A' && ch <= 'Z' {
+			lower = ch + ('a' - 'A')
+		}
+		used[ch] = true
+		used[lower] = true
+		picked = append(picked, ch)
+		pool[pos] = pool[len(pool)-1]
+		pool = pool[:len(pool)-1]
+	}
+	return picked, nil
 }
 
 func randomCode(length int) (string, error) {
-	buf := make([]byte, 0, length)
-	classSets := []string{UpperAlphabet, LowerAlphabet, DigitAlphabet}
-	for _, set := range classSets {
-		for range 2 {
-			if len(buf) >= length {
-				break
-			}
-			ch, err := pickFrom(set)
-			if err != nil {
-				return "", err
-			}
-			buf = append(buf, ch)
-		}
+	if length != CodeLength {
+		return "", fmt.Errorf("unsupported captcha code length %d", length)
 	}
-	for len(buf) < length {
-		idx, err := rand.Int(rand.Reader, alphabetLen)
+	used := make(map[byte]bool, length*2)
+	buf := make([]byte, 0, length)
+	for _, set := range []string{UpperAlphabet, LowerAlphabet, DigitAlphabet} {
+		chars, err := pickUniqueFrom(set, used, 2)
 		if err != nil {
 			return "", err
 		}
-		buf = append(buf, Alphabet[idx.Int64()])
+		buf = append(buf, chars...)
 	}
-	// CSPRNG Fisher-Yates shuffle so all character classes appear at unpredictable positions.
+	// CSPRNG Fisher-Yates shuffle so character classes appear at unpredictable positions.
 	for i := len(buf) - 1; i > 0; i-- {
 		jBig, err := rand.Int(rand.Reader, big.NewInt(int64(i+1)))
 		if err != nil {
@@ -279,24 +284,15 @@ func randomRange(lo, hi int) (int, error) {
 	return lo + int(v.Int64()), nil
 }
 
-func jitterPathCoords(d string) (string, error) {
-	var jitterErr error
-	out := glyphCoordRe.ReplaceAllStringFunc(d, func(tok string) string {
-		if jitterErr != nil {
-			return tok
-		}
-		val, err := strconv.ParseFloat(tok, 64)
-		if err != nil {
-			return tok
-		}
-		deltaTenths, rErr := randomRange(-3, 3)
-		if rErr != nil {
-			jitterErr = rErr
-			return tok
-		}
-		return strconv.FormatFloat(val+float64(deltaTenths)/10.0, 'f', 1, 64)
-	})
-	return out, jitterErr
+func glyphColor(ch byte) string {
+	switch {
+	case strings.IndexByte(UpperAlphabet, ch) >= 0:
+		return colorUpper
+	case strings.IndexByte(LowerAlphabet, ch) >= 0:
+		return colorLower
+	default:
+		return colorDigit
+	}
 }
 
 func renderSVG(code string) (string, error) {
@@ -309,110 +305,76 @@ func renderSVG(code string) (string, error) {
 
 	b.WriteString(`<svg xmlns="http://www.w3.org/2000/svg" width="240" height="64" viewBox="0 0 240 64" role="img" aria-label="CAPTCHA image">`)
 	b.WriteString(`<defs><linearGradient id="sparkve-cap-bg" x1="0" y1="0" x2="1" y2="1">`)
-	b.WriteString(`<stop offset="0%" stop-color="#0b1220"/>`)
-	b.WriteString(`<stop offset="55%" stop-color="#142338"/>`)
-	b.WriteString(`<stop offset="100%" stop-color="#1e293b"/>`)
+	b.WriteString(`<stop offset="0%" stop-color="#0b1324"/>`)
+	b.WriteString(`<stop offset="100%" stop-color="#111d35"/>`)
 	b.WriteString(`</linearGradient></defs>`)
-	b.WriteString(`<rect x="1" y="1" width="238" height="62" rx="8" fill="url(#sparkve-cap-bg)" stroke="#334155" stroke-width="1.5"/>`)
+	b.WriteString(`<rect x="1" y="1" width="238" height="62" rx="8" fill="url(#sparkve-cap-bg)" stroke="#334155" stroke-width="1"/>`)
 
-	// Subtle interference curves to hamper basic OCR without hurting human legibility.
-	for i := range 4 {
-		y1, err := randomRange(10, height-10)
+	// Faint muted gridlines & 2 delicate slate curves behind glyphs for texture without blurring letters.
+	for x := 30; x < width; x += 30 {
+		fmt.Fprintf(&b, `<line x1="%d" y1="4" x2="%d" y2="60" stroke="#475569" stroke-width="0.6" stroke-opacity="0.16"/>`, x, x)
+	}
+	fmt.Fprintf(&b, `<line x1="6" y1="32" x2="234" y2="32" stroke="#475569" stroke-width="0.6" stroke-opacity="0.16"/>`)
+	for range 2 {
+		y1, err := randomRange(16, height-16)
 		if err != nil {
 			return "", err
 		}
-		cy1, err := randomRange(6, height-6)
+		cy1, err := randomRange(10, height-10)
 		if err != nil {
 			return "", err
 		}
-		cy2, err := randomRange(6, height-6)
+		cy2, err := randomRange(10, height-10)
 		if err != nil {
 			return "", err
 		}
-		y2, err := randomRange(10, height-10)
+		y2, err := randomRange(16, height-16)
 		if err != nil {
 			return "", err
 		}
-		cx1, err := randomRange(50, 110)
-		if err != nil {
-			return "", err
-		}
-		cx2, err := randomRange(130, 195)
-		if err != nil {
-			return "", err
-		}
-		color := curveColors[i%len(curveColors)]
 		fmt.Fprintf(
 			&b,
-			`<path d="M 8 %d C %d %d %d %d 232 %d" fill="none" stroke="%s" stroke-width="1.4" stroke-opacity="0.32"/>`,
-			y1, cx1, cy1, cx2, cy2, y2, color,
+			`<path d="M 10 %d C 80 %d 160 %d 230 %d" fill="none" stroke="#64748b" stroke-width="1.0" stroke-opacity="0.28"/>`,
+			y1, cy1, cy2, y2,
 		)
 	}
-
-	// Sparse subtle dots for texture contrast.
-	for i := range 16 {
-		dx, err := randomRange(10, width-10)
+	for range 8 {
+		dx, err := randomRange(14, width-14)
 		if err != nil {
 			return "", err
 		}
-		dy, err := randomRange(8, height-8)
+		dy, err := randomRange(10, height-10)
 		if err != nil {
 			return "", err
 		}
-		r, err := randomRange(1, 2)
-		if err != nil {
-			return "", err
-		}
-		color := glyphColors[i%len(glyphColors)]
-		fmt.Fprintf(&b, `<circle cx="%d" cy="%d" r="%d" fill="%s" fill-opacity="0.22"/>`, dx, dy, r, color)
+		fmt.Fprintf(&b, `<circle cx="%d" cy="%d" r="1.1" fill="#94a3b8" fill-opacity="0.22"/>`, dx, dy)
 	}
 
-	// Crisp rotated vector stroke glyphs (zero plaintext <text> elements in SVG XML).
-	step := 34
-	startX := 35
+	// Crisp, un-jittered geometric vector glyphs (zero <text> elements, subtle tilt <= 6 deg).
+	const (
+		startX = 27
+		step   = 37
+	)
 	for i := range len(code) {
 		ch := code[i]
 		d, ok := glyphVectorPaths[ch]
 		if !ok {
 			return "", fmt.Errorf("missing vector glyph for %q", ch)
 		}
-		jitteredD, err := jitterPathCoords(d)
+		jitterY, err := randomRange(-2, 2)
 		if err != nil {
 			return "", err
 		}
-		x := startX + i*step
-		jitterX, err := randomRange(-2, 2)
+		rot, err := randomRange(-6, 6)
 		if err != nil {
 			return "", err
 		}
-		jitterY, err := randomRange(-3, 3)
-		if err != nil {
-			return "", err
-		}
-		rot, err := randomRange(-15, 15)
-		if err != nil {
-			return "", err
-		}
-		scalePct, err := randomRange(145, 168)
-		if err != nil {
-			return "", err
-		}
-		swTenths, err := randomRange(15, 19)
-		if err != nil {
-			return "", err
-		}
-		colorIdx, err := randomRange(0, len(glyphColors)-1)
-		if err != nil {
-			return "", err
-		}
-		scale := float64(scalePct) / 100.0
-		sw := float64(swTenths) / 10.0
-		gx := x + jitterX
-		gy := 32 + jitterY
+		gx := startX + i*step
+		gy := 31 + jitterY
 		fmt.Fprintf(
 			&b,
-			`<g transform="translate(%d %d) rotate(%d) scale(%.2f) translate(-5 -8)"><path d="%s" fill="none" stroke="%s" stroke-width="%.1f" stroke-linecap="round" stroke-linejoin="round"/></g>`,
-			gx, gy, rot, scale, jitteredD, glyphColors[colorIdx], sw,
+			`<g transform="translate(%d %d) rotate(%d) scale(1.80) translate(-5 -8.5)"><path d="%s" fill="none" stroke="%s" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></g>`,
+			gx, gy, rot, d, glyphColor(ch),
 		)
 	}
 

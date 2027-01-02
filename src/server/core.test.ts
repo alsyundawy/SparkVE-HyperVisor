@@ -279,16 +279,19 @@ test('probeSubsystems exposes all 26 probes with Go discovery tier parity', () =
   }
 });
 
-test('CAPTCHA enforces 6-char mixed-case unambiguous alphabet, zero <text>, case-sensitive verify, and single-use replay protection', () => {
-  assert.equal(CAPTCHA_UPPER, 'ADEFHMNRT');
-  assert.equal(CAPTCHA_LOWER, 'adefhmnrt');
-  assert.equal(CAPTCHA_DIGITS, '34679');
-  assert.equal(CAPTCHA_ALPHABET.length, 23);
+test('CAPTCHA enforces 6-char disjoint unambiguous alphabet, no duplicates, zero <text>, case-sensitive verify, and single-use replay protection', () => {
+  assert.equal(CAPTCHA_UPPER, 'ADEHMRT');
+  assert.equal(CAPTCHA_LOWER, 'bfgnpy');
+  assert.equal(CAPTCHA_DIGITS, '23478');
+  assert.equal(CAPTCHA_ALPHABET.length, 18);
   assert.equal(CAPTCHA_CODE_LENGTH, 6);
 
-  const lookalikes = ['0', 'O', 'o', '1', 'I', 'i', 'l', 'L', '2', 'Z', 'z', '5', 'S', 's', '8', 'B', 'g', 'q'];
+  const lookalikes = ['0', 'O', 'o', '1', 'I', 'i', 'l', 'L', '5', 'S', 's', '6', '9', 'B', 'C', 'c', 'G', 'Q', 'q', 'Z', 'z', 'u', 'v', 'w', 'm'];
   for (const ch of lookalikes) {
     assert.equal(CAPTCHA_ALPHABET.includes(ch), false, `lookalike char present: ${ch}`);
+  }
+  for (const u of CAPTCHA_UPPER) {
+    assert.equal(CAPTCHA_LOWER.includes(u.toLowerCase()), false, `case-pair collision: ${u}`);
   }
 
   const firstPosClasses = new Set<string>();
@@ -298,7 +301,11 @@ test('CAPTCHA enforces 6-char mixed-case unambiguous alphabet, zero <text>, case
     let upper = 0;
     let lower = 0;
     let digit = 0;
+    const seen = new Set<string>();
     for (const ch of code) {
+      const norm = ch.toLowerCase();
+      assert.equal(seen.has(norm), false, `duplicate or same-letter char ${ch} in ${code}`);
+      seen.add(norm);
       if (CAPTCHA_UPPER.includes(ch)) upper++;
       else if (CAPTCHA_LOWER.includes(ch)) lower++;
       else if (CAPTCHA_DIGITS.includes(ch)) digit++;
