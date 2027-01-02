@@ -513,3 +513,9 @@ Empirical measurements from `v0.14.3-iso` (`build-iso.yml` run `53275632897`):
 | **`.iso.tar.xz` / `.img.xz` (`xz -9 -T0`)** | **`1,078,815,092` B (`-4.4%`)** | **`1,408,392,696` B (`-2.4%`)** | Marginal gain because base netinst is pre-compressed |
 
 `build-iso.yml` defaults `firmware_profile` to `server-slim` (omits desktop `amd`/`amdgpu`/`radeon` blobs while retaining NIC/storage/HBA/microcode/`phanfw.bin`), excludes `linux-libc-dev` (and `linux-headers` unless `include_dkms=true`), emits `${SUITE}-iso-size-report.txt` and `${SUITE}-iso-overhead-breakdown.txt`, and writes SparkVE boot profiles to **both** UEFI `boot/grub/grub.cfg` and BIOS `isolinux/txt.cfg`.
+
+---
+
+## 8. Troubleshooting & Post-Install Checks
+
+If PTY WebSocket closes with `code 1006`, Podman reports `cannot clone: Permission denied`, Vagrant reports `Errno::EROFS`, Ceph returns `503`, or systemd units are shadowed, follow [`docs/TROUBLESHOOTING.md`](TROUBLESHOOTING.md) (also covers `podman.socket`, `VAGRANT_HOME=/var/lib/sparkve/vagrant`, `bash-completion`, `NoNewPrivileges=true` + AppArmor `ix`, CAPTCHA `429`, `sparkved-helper` apply guards, and backup timer directories).

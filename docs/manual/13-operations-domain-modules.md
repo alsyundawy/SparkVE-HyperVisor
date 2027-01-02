@@ -62,5 +62,8 @@ curl -fsS -H "Authorization: Bearer ${SPARKVE_TOKEN}" \
 ## 6. Troubleshooting & Rollback
 
 - **Badge `Runtime Unavailable (Optional)`**: runtime host belum terpasang atau tidak dapat diakses `sparkved-helper` (`orch.probe`); tidak berdampak pada VM KVM inti.
+- **Podman `cannot clone: Permission denied`**: aktifkan `sudo systemctl enable --now podman.socket` agar `sparkved-helper` membaca `/run/podman/podman.sock` (`/info` & `/containers/json?all=1`) tanpa melemahkan sandbox `sparkved`.
+- **Vagrant `Errno::EROFS` pada `/usr/share/vagrant-plugins/plugins.json*`**: pastikan `VAGRANT_HOME=/var/lib/sparkve/vagrant` terpasang di `/etc/sparkve/sparkved-helper.env` (`0600 root:root`) dan `orchestrator_probe.go` merutekan probe `vagrant` lewat `sparkved-helper` (`04ba578`+).
 - **Badge `Standalone N/A` pada `cluster`/`cluster-ops`**: normal pada single-node; ikuti Bab 04 bila hendak promosi ke cluster.
 - **Integrasi VMware/Proxmox gagal test koneksi**: periksa URL endpoint, sertifikat TLS CA, dan pastikan secret disimpan di env/vault (bukan hardcoded di database).
+- **Rujukan lengkap semua error live**: lihat [`docs/TROUBLESHOOTING.md`](../TROUBLESHOOTING.md).

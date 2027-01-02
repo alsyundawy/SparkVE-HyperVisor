@@ -67,4 +67,5 @@ sudo ./deploy/tests/live-vm-smoke.sh
 | Event outbox menumpuk | `sparkve-cli outbox` | Perbaiki konektivitas target lalu panggil `POST /api/system/outbox/dispatch` |
 | Recovery DR penuh | Backup `sparkve-pg-backup.sh` + escrow KEK | Pulihkan PG 17 (`--restore-test` lebih dulu), pulihkan `/etc/sparkve/` + CA + `SPARKVE_SECRETS_KEY`, lalu start `sparkved-helper` → `sparkved` |
 
+- **Rujukan error live PTY `1006` / Podman / Vagrant / Docker / Ceph / CAPTCHA / AppArmor**: lihat [`docs/TROUBLESHOOTING.md`](../TROUBLESHOOTING.md).
 - **Rollback insiden**: setiap tindakan DR wajib didahului pengambilan `support-bundle` dan pencatatan waktu/actor pada `sla_incidents` agar audit dan postmortem tetap lengkap.
