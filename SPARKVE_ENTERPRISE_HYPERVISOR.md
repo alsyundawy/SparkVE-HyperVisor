@@ -2600,12 +2600,14 @@ DO NOT SIMULATE INFRASTRUCTURE OPERATIONS.
 DO NOT CLAIM UNVERIFIED FEATURES ARE COMPLETE.
 
 ===============================================================================
-34. IMPLEMENTATION STATUS MATRIX (v0.13.3, 2027-01-02)
+34. IMPLEMENTATION STATUS MATRIX (v0.15.0, 2027-01-02)
 ===============================================================================
 
 Single-source reconciliation mapping every program area in Sections 02–28
 to actual repository packages, API endpoints, deployment artifacts, and
-honest verification status as of `v0.13.3` (`2027-01-02`).
+honest verification status as of `v0.15.0` (`2027-01-02`).
+
+Note: Historical section notes below retain baseline context; see `docs/dev/PRR_SCORECARD_v0.15.0.md` and `CHANGELOG.md` for live `v0.15.0` verification (`18`-char disjoint `280x56` CAPTCHA, `120/min` budget, `10x/15m` lock, two-step TOTP MFA, `42` terminal snippets, `.vv` console descriptors, and `7.3.11-sparkve-alsyundawy` bare-metal kernel).
 
 Architecture note: `sparkve-agent` is compiled directly inside the single
 zero-CGO `sparkved` binary (`backend-go/internal/agent/`), not distributed

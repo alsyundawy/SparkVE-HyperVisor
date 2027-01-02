@@ -866,9 +866,13 @@ func (store *Store) registerEnterpriseRoutes(mux *http.ServeMux) {
 			if err != nil {
 				continue
 			}
+			relPath := entry.Name()
+			if relSub != "" && relSub != "." {
+				relPath = filepath.ToSlash(filepath.Join(relSub, entry.Name()))
+			}
 			files = append(files, map[string]any{
 				"name":         entry.Name(),
-				"relativePath": entry.Name(),
+				"relativePath": relPath,
 				"sizeBytes":    info.Size(),
 				"modifiedAt":   info.ModTime().UTC(),
 			})

@@ -603,7 +603,8 @@ jobs:
                 if [ -n "${expected_zfs_sha}" ]; then
                   echo "${expected_zfs_sha}  ${ZFS_TAR}" | sha256sum -c -
                 else
-                  echo "WARNING: upstream OpenZFS release zfs-${OPENZFS_VERSION} did not publish a SHA-256 digest for ${ZFS_TAR}; proceeding without digest check." >&2
+                  echo "::error::Upstream OpenZFS release zfs-${OPENZFS_VERSION} did not publish a SHA-256 digest for ${ZFS_TAR}; refusing unverified tarball." >&2
+                  exit 1
                 fi
                 tar -xf "${ZFS_TAR}"
                 cd "zfs-${OPENZFS_VERSION}"
@@ -616,7 +617,8 @@ jobs:
                 make DESTDIR="${ZFS_STAGE}" install
                 tar -C "/out/debs" -cJf "/out/debs/sparkve-openzfs-${OPENZFS_VERSION}-k${KREL}-${SUITE}-amd64.tar.xz" "openzfs-modules-${KREL}"
 
-                # Package signed spl.ko / zfs.ko into a proper APT-installable .deb for ISO & host installs.
+                # Package compiled spl.ko / zfs.ko into a proper APT-installable .deb for ISO & host installs.
+                # Note: SIGN_MOK emits a standalone vmlinuz-*.efi.signed image; in-tree module signing is configured only if signing key exists.
                 ZFS_DEB_STAGE="/out/work/zfs-deb"
                 mkdir -p "${ZFS_DEB_STAGE}/DEBIAN" "${ZFS_DEB_STAGE}/lib/modules/${KREL}/extra"
                 cp -a "${ZFS_STAGE}/lib/modules/${KREL}/extra/." "${ZFS_DEB_STAGE}/lib/modules/${KREL}/extra/"
@@ -630,7 +632,7 @@ jobs:
                   "Depends: linux-image-${KREL}" \
                   "Provides: zfs-modules" \
                   "Description: OpenZFS ${OPENZFS_VERSION} kernel modules (spl.ko, zfs.ko) for ${KREL}" \
-                  " Natively compiled and signed against ${KREL} on Debian ${SUITE}." \
+                  " Natively compiled against ${KREL} on Debian ${SUITE}." \
                   > "${ZFS_DEB_STAGE}/DEBIAN/control"
                 printf "%s\n" \
                   "#!/bin/sh" \
@@ -676,9 +678,10 @@ jobs:
                   drv_stage="/out/work/${drv}-deb"
                   mkdir -p "${drv_stage}/DEBIAN" "${drv_stage}/lib/modules/${KREL}/updates/${drv}"
                   cp "/out/work/${src_dir}/${drv}.ko" "${drv_stage}/lib/modules/${KREL}/updates/${drv}/"
+                  deb_ver="${tag#v}"
                   printf "%s\n" \
                     "Package: sparkve-${drv}-modules-${KREL}" \
-                    "Version: ${tag}-${SUITE}1" \
+                    "Version: ${deb_ver}-${SUITE}1" \
                     "Section: kernel" \
                     "Priority: optional" \
                     "Architecture: amd64" \

@@ -20,7 +20,7 @@ Bab ini dipakai saat provisioning host bare-metal baru Debian 13 (`trixie`, defa
    - `Cluster Node Mode (3+ Nodes, 7.3 LTS)` (`sparkve.mode=cluster`)
    - `Safe Mode (Stock Signed Debian Kernel / Secure Boot)` (`sparkve.kernel=stock`)
    - `Rescue Shell / Hardware & NIC Firmware Diagnostic`
-3. Catatan artifact: tahap saat ini di `build-iso.yml` menghasilkan arsip staging pool offline `sparkve-debian-<suite>-offline-pool-amd64.tar.gz`, manifest, CycloneDX SBOM, dan checksum dengan guard batas `2 GiB` (otomatis split `1900M` + `reassemble.sh` di atas `2040109465` byte).
+3. Catatan artifact: `build-iso.yml` menghasilkan hybrid `.iso`, arsip `.iso.tar.xz` (`xz -9 -T0`), raw hybrid `.img` & `.img.xz` (`dd` / BalenaEtcher), `pool/sparkve/*.deb` (kini mengecualikan `linux-libc-dev` dan hanya menyertakan `linux-headers` bila `include_dkms=true`), `iso-size-report.txt`, `iso-overhead-breakdown.txt`, manifest, CycloneDX SBOM, dan checksum SHA-256 dengan hard guard `1.9 GiB` (`2040109465` byte) per aset release GitHub.
 
 ## 4. Langkah CLI (`install-sparkve-debian13.sh`, `build-deb.sh` & Boot Mirror)
 
@@ -52,7 +52,7 @@ sudo efibootmgr --create --disk <DISK2> --part 1 --label "SparkVE Debian 13 (Dis
 
 - Paket `.deb` (`deploy/packaging/build-deb.sh`) memasang binary ke `/usr/local/bin/`, unit systemd ke `/lib/systemd/system/` (**jangan** disalin ke `/etc/systemd/system/` agar tidak menutupi pembaruan paket), profil AppArmor ke `/etc/apparmor.d/`, template Nginx, logrotate, dan `journald-sparkve.conf`.
 - `postinst` membuat user sistem `sparkve`, direktori state `/var/lib/sparkve/{images,iso,cloudinit,nvram,staging}`, memigrasikan `sparkve.env` lama ke `sparkved.env` (`0600 root:root`), serta memuat profil AppArmor.
-- `sparkve-kernel-pin` menahan seri `linux-image-7.3.*-zabbly+` (priority `990`) dan memblokir `7.4*` non-LTS (priority `-1`).
+- `sparkve-kernel-pin` menahan seri `linux-image-7.3.*-zabbly+` dan `linux-image-7.3.*-sparkve-alsyundawy` (priority `990`) dan memblokir `7.4*` non-LTS (priority `-1`).
 - `/etc/sparkve/esp-sync.conf` hanya menyinkronkan isi filesystem ESP (`MIN_ESP_MIB=1024`); entri NVRAM tetap harus dibuat dengan `efibootmgr`.
 
 ## 6. Troubleshooting & Rollback

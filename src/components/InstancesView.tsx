@@ -634,6 +634,7 @@ export function InstancesView({
             <button
               key={st}
               type="button"
+              aria-pressed={statusFilter === st}
               onClick={() => setStatusFilter(st)}
               className={`px-2.5 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap ${
                 statusFilter === st

@@ -81,7 +81,7 @@ concurrency:
 
 jobs:
   build-custom-kernel:
-    if: ${{ inputs.kernel_source == 'custom-korg-pve-7.3-lts' }}
+    if: ${{ inputs.kernel_source == 'custom-korg-pve-7.3-lts' || (inputs.kernel_source == 'zabbly-7.3-lts' && inputs.target != 'trixie') }}
     permissions:
       contents: read
     uses: ./.github/workflows/build-kernel.yml
@@ -234,7 +234,7 @@ jobs:
           path: iso-input/deb
 
       - name: Download custom kernel & OpenZFS artifact
-        if: ${{ inputs.kernel_source == 'custom-korg-pve-7.3-lts' }}
+        if: ${{ inputs.kernel_source == 'custom-korg-pve-7.3-lts' || (inputs.kernel_source == 'zabbly-7.3-lts' && matrix.suite == 'forky') }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: sparkve-kernel-${{ matrix.suite }}-7.3-lts-amd64
@@ -336,8 +336,15 @@ jobs:
         run: |
           set -euo pipefail
           cp iso-input/deb/*.deb iso-out/pool/sparkve/
-          if [ "${KERNEL_SOURCE}" = "custom-korg-pve-7.3-lts" ]; then
-            cp iso-input/kernel/*.deb iso-out/pool/sparkve/
+          if [ "${KERNEL_SOURCE}" = "custom-korg-pve-7.3-lts" ] || { [ "${SUITE}" = "forky" ] && [ "${KERNEL_SOURCE}" = "zabbly-7.3-lts" ]; }; then
+            for kdeb in iso-input/kernel/linux-image-*.deb iso-input/kernel/sparkve-openzfs-modules-*.deb iso-input/kernel/sparkve-r8125-modules-*.deb iso-input/kernel/sparkve-r8126-modules-*.deb; do
+              [ -f "${kdeb}" ] && cp "${kdeb}" iso-out/pool/sparkve/
+            done
+            if [ "${INCLUDE_DKMS:-false}" = "true" ]; then
+              for hdeb in iso-input/kernel/linux-headers-*.deb; do
+                [ -f "${hdeb}" ] && cp "${hdeb}" iso-out/pool/sparkve/
+              done
+            fi
           fi
 
           GPG_TMP=""
@@ -382,7 +389,7 @@ jobs:
               apt-get update
               apt-get full-upgrade -y
               apt-get --purge autoremove -y
-              apt-get install -y --no-install-recommends apt-utils ca-certificates curl dpkg gnupg xorriso xz-utils
+              apt-get install -y --no-install-recommends apt-utils ca-certificates curl dpkg gnupg xz-utils
 
               # Optional targeted latest upstream linux-firmware NIC/storage/CPU package under /lib/firmware/updates
               # (takes priority over /lib/firmware in Linux firmware_loader with zero dpkg Conflicts).
@@ -414,7 +421,7 @@ jobs:
                   tigon myricom cavium amd-ucode intel-ucode
                 )
                 if [ "${FIRMWARE_PROFILE:-server-slim}" = "full-amd-gpu" ]; then
-                  fw_subdirs+=(amd)
+                  fw_subdirs+=(amd amdgpu radeon)
                 fi
                 for subdir in "${fw_subdirs[@]}"; do
                   if [ -d "${FW_WORK}/src/${subdir}" ]; then
@@ -425,6 +432,14 @@ jobs:
                 if [ -f "${FW_WORK}/src/phanfw.bin" ]; then
                   cp -a "${FW_WORK}/src/phanfw.bin" "${FW_WORK}/pkg/lib/firmware/updates/phanfw.bin"
                 fi
+                broken_fw="$(find "${FW_WORK}/pkg/lib/firmware/updates" -xtype l -print || true)"
+                if [ -n "${broken_fw}" ]; then
+                  echo "WARNING: removing broken cross-directory firmware symlinks:" >&2
+                  echo "${broken_fw}" >&2
+                  find "${FW_WORK}/pkg/lib/firmware/updates" -xtype l -delete
+                fi
+                echo "--- sparkve-nic-firmware subdir sizes ---" >> /out/meta/fw-sizes.txt
+                du -sh "${FW_WORK}/pkg/lib/firmware/updates"/* 2>/dev/null | sort -hr >> /out/meta/fw-sizes.txt || true
                 printf "%s\n" \
                   "Package: sparkve-nic-firmware" \
                   "Version: ${fw_tag}-${SUITE}1" \
@@ -544,8 +559,8 @@ jobs:
 
           (
             cd "${WORK_DIR}"
-            find . -type f ! -name md5sum.txt ! -path './isolinux/*' -printf '%P\n' \
-              | sort | xargs md5sum > "${BASE_DIR}/md5sum.txt"
+            find . -type f ! -name md5sum.txt ! -path './isolinux/*' -printf '%P\0' \
+              | sort -z | xargs -0 md5sum > "${BASE_DIR}/md5sum.txt"
             mv "${BASE_DIR}/md5sum.txt" md5sum.txt
           )
 
@@ -576,7 +591,7 @@ jobs:
           out_img="iso-publish/sparkve-debian-${SUITE}-v${VERSION}-amd64.img"
           cp --reflink=auto "${out_iso}" "${out_img}"
           fdisk -l "${out_img}" | tee "iso-publish/img-partition-table.txt"
-          if ! grep -qiE 'EFI|FAT|Basic data|Hidden HPFS/NTFS|Linux|Empty' "iso-publish/img-partition-table.txt"; then
+          if ! grep -qiE 'EFI|FAT|Basic data|Hidden HPFS/NTFS|Linux' "iso-publish/img-partition-table.txt"; then
             echo "::error::Raw disk image ${out_img} failed partition table sanity check."
             exit 1
           fi
@@ -585,6 +600,12 @@ jobs:
           echo "Built bootable raw IMG ${out_img}: ${img_bytes} bytes"
           base_iso_bytes="$(stat -c%s "${BASE_DIR}/${base_iso}")"
           work_dir_human="$(du -sh "${WORK_DIR}" | awk '{print $1}')"
+          {
+            echo "=== Base ISO internal du ==="
+            xorriso -indev "${BASE_DIR}/${base_iso}" -du / 2>/dev/null | sort -hr | head -n 20 || true
+            echo "=== Extracted WORK_DIR top-level du ==="
+            du -sh "${WORK_DIR}"/* 2>/dev/null | sort -hr | head -n 20 || true
+          } > iso-publish/iso-overhead-breakdown.txt
 
           # High-compression archive of the ISO (.iso.tar.xz) using multi-threaded LZMA2 preset -9.
           out_iso_arc="iso-publish/sparkve-debian-${SUITE}-v${VERSION}-amd64.iso.tar.xz"
@@ -761,7 +782,7 @@ jobs:
             exit 1
           fi
           mkdir -p rel-pub
-          find rel-in -maxdepth 3 -type f \( -name '*.deb' -o -name '*.tar.xz' -o -name '*.iso' -o -name '*.img' -o -name '*.img.xz' \) -print0 \
+          find rel-in -maxdepth 3 -type f \( -name '*.deb' -o -name '*.tar.xz' -o -name '*.iso' -o -name '*.img' -o -name '*.img.xz' -o -name 'iso-size-report.txt' -o -name 'iso-overhead-breakdown.txt' -o -name 'build-manifest.env' -o -name 'kernel-manifest.env' -o -name '*.cdx.json' \) -print0 \
             | while IFS= read -r -d '' f; do
               base="$(basename "${f}")"
               if [ ! -f "rel-pub/${base}" ]; then
@@ -835,7 +856,16 @@ jobs:
             echo "_Notice: SparkVE-HyperVisor is an independent open-source project. It is not affiliated with, endorsed by, or associated with VMware, Broadcom, Proxmox Server Solutions, or Citrix._"
           } > release-notes.md
 
-          gh release create "${RELEASE_TAG}" --repo "${REPO}" --target main --draft --title "${TITLE}" --notes-file release-notes.md
+          if draft_state="$(gh release view "${RELEASE_TAG}" --repo "${REPO}" --json isDraft --jq '.isDraft' 2>/dev/null)"; then
+            if [ "${draft_state}" = "false" ]; then
+              echo "::error::Release ${RELEASE_TAG} is already published and locked by Immutable Releases. Choose a new tag."
+              exit 1
+            fi
+            echo "Updating existing draft release ${RELEASE_TAG}."
+            gh release edit "${RELEASE_TAG}" --repo "${REPO}" --title "${TITLE}" --notes-file release-notes.md
+          else
+            gh release create "${RELEASE_TAG}" --repo "${REPO}" --target main --draft --title "${TITLE}" --notes-file release-notes.md
+          fi
           gh release upload "${RELEASE_TAG}" --repo "${REPO}" --clobber rel-pub/*
           latest_flag="--latest=false"
           if [ "${MARK_LATEST}" = "true" ]; then

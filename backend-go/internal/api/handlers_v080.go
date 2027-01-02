@@ -53,6 +53,16 @@ func (store *Store) registerV080Routes(mux *http.ServeMux) {
 		if !allowed {
 			return
 		}
+		if store.totpStore.Status(accountKey).Enabled {
+			var req struct {
+				CurrentCode string `json:"currentCode"`
+			}
+			if err := decodeJSON(w, r, 1024, &req); err != nil || !store.totpStore.VerifyActive(accountKey, req.CurrentCode, rlNow) {
+				store.totpLimiter.RecordFailure(rlKey, rlNow)
+				writeProblem(w, r, http.StatusUnauthorized, "CURRENT_MFA_REQUIRED", "Valid current TOTP or recovery code is required to replace active MFA.")
+				return
+			}
+		}
 		store.totpLimiter.RecordFailure(rlKey, rlNow)
 		res, err := store.totpStore.Begin("SparkVE", accountKey)
 		if err != nil {

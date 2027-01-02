@@ -151,6 +151,13 @@ export class LoginRateLimiter {
     }
   }
 
+  public remainingAttempts(key: string, nowMs = Date.now()): number {
+    this.pruneExpired(nowMs);
+    const cutoff = nowMs - this.windowMs;
+    const recent = (this.attempts.get(key) ?? []).filter((ts) => ts > cutoff);
+    return Math.max(0, this.maxAttempts - recent.length);
+  }
+
   public clear(key: string): void {
     this.attempts.delete(key);
   }

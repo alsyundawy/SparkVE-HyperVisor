@@ -72,7 +72,7 @@ export function useEventStream(token: string | null, enabled: boolean): EventStr
           signal: controller.signal,
           cache: 'no-store',
         });
-        if (res.status === 404) {
+        if (res.status === 404 || res.status === 401 || res.status === 403) {
           if (!cancelled) setState((prev) => ({ ...prev, connected: false }));
           return;
         }

@@ -7,6 +7,7 @@ shopt -s inherit_errexit
 IFS=$'\n\t'
 
 DRY_RUN=1
+# Default Umbrella (21.2) is for fresh installs; existing Reef (18.2) clusters require staged cephadm upgrade (18.2 -> 20.2 -> 21.2).
 CEPH_RELEASE="umbrella"
 K8S_MINOR="v1.33"
 COMPONENTS="ceph,docker,podman,vagrant,kubernetes"
@@ -181,6 +182,10 @@ setup_vagrant() {
     return 0
   fi
 
+  if ! timeout 15s curl -fsI "https://apt.releases.hashicorp.com/dists/${CODENAME}/Release" > /dev/null 2>&1; then
+    warn "HashiCorp Vagrant APT repository does not yet publish dists/${CODENAME}/Release; skipping hashicorp.list."
+    return 0
+  fi
   download_key "$key_url" "$key_path" 1
   write_repo_file "$list_path" "$line"
   log "Configured HashiCorp Vagrant repository for ${CODENAME}."

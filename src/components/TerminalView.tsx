@@ -383,6 +383,7 @@ export function TerminalView({ apiFetch }: TerminalViewProps) {
     scheduleFit();
 
     return () => {
+      connectSeqRef.current += 1;
       if (rafId) window.cancelAnimationFrame(rafId);
       observer.disconnect();
       dataSub.dispose();

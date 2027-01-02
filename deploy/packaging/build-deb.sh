@@ -147,6 +147,9 @@ if [ "${1:-}" = "configure" ]; then
   if getent group libvirt > /dev/null 2>&1; then
     usermod -aG libvirt sparkve || true
   fi
+  if getent group kvm > /dev/null 2>&1; then
+    usermod -aG kvm sparkve || true
+  fi
 
   install -d -m 0750 -o root -g sparkve /etc/sparkve
   install -d -m 0750 -o sparkve -g sparkve \

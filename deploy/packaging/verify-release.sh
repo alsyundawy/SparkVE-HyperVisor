@@ -45,6 +45,8 @@ fi
   sha256sum -c SHA256SUMS.txt
 )
 
+COSIGN_IDENTITY_REGEXP="${COSIGN_IDENTITY_REGEXP:-https://github.com/alsyundawy/SparkVE-HyperVisor/.*}"
+COSIGN_OIDC_ISSUER="${COSIGN_OIDC_ISSUER:-https://token.actions.githubusercontent.com}"
 BUNDLE_PATH="${ARTIFACT_DIR}/SHA256SUMS.txt.bundle"
 if [[ "${REQUIRE_SIGNATURE}" -eq 1 ]]; then
   if [[ ! -f "${BUNDLE_PATH}" ]]; then
@@ -55,9 +57,15 @@ if [[ "${REQUIRE_SIGNATURE}" -eq 1 ]]; then
     echo "error: --require-signature set, but cosign is not installed" >&2
     exit 1
   fi
-  cosign verify-blob --bundle "${BUNDLE_PATH}" "${ARTIFACT_DIR}/SHA256SUMS.txt"
+  cosign verify-blob --bundle "${BUNDLE_PATH}" \
+    --certificate-identity-regexp="${COSIGN_IDENTITY_REGEXP}" \
+    --certificate-oidc-issuer="${COSIGN_OIDC_ISSUER}" \
+    "${ARTIFACT_DIR}/SHA256SUMS.txt"
 elif command -v cosign > /dev/null 2>&1 && [[ -f "${BUNDLE_PATH}" ]]; then
-  cosign verify-blob --bundle "${BUNDLE_PATH}" "${ARTIFACT_DIR}/SHA256SUMS.txt"
+  cosign verify-blob --bundle "${BUNDLE_PATH}" \
+    --certificate-identity-regexp="${COSIGN_IDENTITY_REGEXP}" \
+    --certificate-oidc-issuer="${COSIGN_OIDC_ISSUER}" \
+    "${ARTIFACT_DIR}/SHA256SUMS.txt"
 else
   echo "info: cosign bundle not present; SHA-256 verification passed"
 fi

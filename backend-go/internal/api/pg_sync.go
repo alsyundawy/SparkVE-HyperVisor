@@ -507,7 +507,22 @@ func (s *Store) HydrateFromDBStrict(ctx context.Context) error {
 			log.Printf("INFO: hydrated %d encrypted totp_enrollments rows from PostgreSQL", len(totpRecords))
 		}
 	} else if len(totpRecords) > 0 {
-		log.Printf("WARNING: loaded %d totp_enrollments rows from PostgreSQL, but SPARKVE_SECRETS_KEY keyring is not configured; TOTP DB hydration/persistence disabled", len(totpRecords))
+		log.Printf("ERROR: loaded %d totp_enrollments rows from PostgreSQL, but SPARKVE_SECRETS_KEY keyring is not configured; MFA-enrolled accounts will fail closed (503 MFA_UNAVAILABLE) until key is restored", len(totpRecords))
+	}
+
+	// Surface read failures on non-core tables instead of swallowing them silently.
+	for _, tbl := range []struct {
+		name string
+		err  error
+	}{
+		{"networks", nErr}, {"ip_pools", ipErr}, {"images", imgErr}, {"cloud_init_templates", ciErr},
+		{"firewall_rules", fErr}, {"snapshot_policies", spErr}, {"integrations", iErr}, {"migration_plans", mErr},
+		{"orchestrators", oErr}, {"ceph_plans", cErr}, {"backup_jobs", bErr}, {"backup_archives", arcErr},
+		{"desired_vms", dErr}, {"audit_log", aErr},
+	} {
+		if tbl.err != nil {
+			log.Printf("WARNING: PostgreSQL hydration failed for table %s (retaining fallback state): %v", tbl.name, tbl.err)
+		}
 	}
 
 	// Authoritative overwrite: DB state replaces any stale local state.json slice on success.

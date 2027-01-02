@@ -137,30 +137,7 @@ let store = new DurableStore();
 const hostCollector = new HostCollector();
 let loginLimiter = new LoginRateLimiter(12, 60_000, 10_000);
 let captchaFailLimiter = new LoginRateLimiter(CAPTCHA_MAX_FAILURES, CAPTCHA_LOCKOUT_MS, CAPTCHA_MAX_TRACKED_KEYS);
-const captchaFailCounts = new Map<string, number[]>();
 let captchaStore = new CaptchaStore();
-
-function recordCaptchaFailCount(key: string, nowMs = Date.now()): number {
-  const cutoff = nowMs - CAPTCHA_LOCKOUT_MS;
-  for (const [k, list] of captchaFailCounts.entries()) {
-    const kept = list.filter((ts) => ts > cutoff);
-    if (kept.length === 0) captchaFailCounts.delete(k);
-    else if (kept.length !== list.length) captchaFailCounts.set(k, kept);
-  }
-  const existing = (captchaFailCounts.get(key) ?? []).filter((ts) => ts > cutoff);
-  existing.push(nowMs);
-  captchaFailCounts.set(key, existing);
-  while (captchaFailCounts.size > CAPTCHA_MAX_TRACKED_KEYS) {
-    const oldestKey = captchaFailCounts.keys().next().value;
-    if (oldestKey === undefined) break;
-    captchaFailCounts.delete(oldestKey);
-  }
-  return existing.length;
-}
-
-function clearCaptchaFailCount(key: string): void {
-  captchaFailCounts.delete(key);
-}
 let setupInFlight = false;
 const pendingCreateEmails = new Set<string>();
 const dummyPasswordHashPromise = hashPassword('sparkve-timing-dummy-value-never-used');
@@ -192,7 +169,7 @@ const loginSchema = z.object({
   email: z.string().trim().min(2).max(120),
   password: z.string().min(1).max(256),
   captchaId: z.string().trim().max(128).optional(),
-  captchaAnswer: z.string().trim().max(16).optional(),
+  captchaAnswer: z.string().trim().max(128).optional(),
 });
 
 const createUserSchema = z.object({
@@ -555,7 +532,6 @@ export function createApp(options?: { stateDir?: string; hmacKey?: string }): ex
     envSessions.clear();
     loginLimiter = new LoginRateLimiter(12, 60_000, 10_000);
     captchaFailLimiter = new LoginRateLimiter(CAPTCHA_MAX_FAILURES, CAPTCHA_LOCKOUT_MS, CAPTCHA_MAX_TRACKED_KEYS);
-    captchaFailCounts.clear();
     captchaStore = new CaptchaStore();
     setupInFlight = false;
     pendingCreateEmails.clear();
@@ -756,7 +732,17 @@ export function createApp(options?: { stateDir?: string; hmacKey?: string }): ex
     const clientKey = `login:${getClientKey(req)}`;
     const limit = loginLimiter.check(clientKey);
     if (!limit.allowed) {
-      res.status(429).json({ error: `Too many failed sign-in attempts. Retry in ${limit.retryAfterSec}s.` });
+      res.setHeader('Retry-After', String(limit.retryAfterSec));
+      res.status(429).type('application/problem+json').json({
+        type: 'urn:sparkve:problem:rate-limited',
+        title: 'Too Many Requests',
+        status: 429,
+        detail: `Too many failed sign-in attempts. Retry in ${limit.retryAfterSec}s.`,
+        error: `Too many failed sign-in attempts. Retry in ${limit.retryAfterSec}s.`,
+        instance: '/api/auth/login',
+        code: 'RATE_LIMITED',
+        retryAfterSeconds: limit.retryAfterSec,
+      });
       return;
     }
     const parsed = loginSchema.safeParse(req.body);
@@ -775,7 +761,6 @@ export function createApp(options?: { stateDir?: string; hmacKey?: string }): ex
       if (!captchaStore.verify(capId, capAnswer)) {
         const nowMs = Date.now();
         captchaFailLimiter.recordFailure(captchaKey, nowMs);
-        const failCount = recordCaptchaFailCount(captchaKey, nowMs);
         const postCapLimit = captchaFailLimiter.check(captchaKey, nowMs);
         if (!postCapLimit.allowed) {
           const retryAfterSeconds = postCapLimit.retryAfterSec || CAPTCHA_LOCKOUT_RETRY_AFTER_SEC;
@@ -792,13 +777,14 @@ export function createApp(options?: { stateDir?: string; hmacKey?: string }): ex
           });
           return;
         }
-        const attemptsRemaining = Math.max(0, CAPTCHA_MAX_FAILURES - failCount);
+        const attemptsRemaining = captchaFailLimiter.remainingAttempts(captchaKey, nowMs);
+        const detail = `Invalid or expired CAPTCHA challenge. ${attemptsRemaining} attempt(s) remaining before 15-minute lockout.`;
         res.status(400).type('application/problem+json').json({
           type: 'urn:sparkve:problem:invalid-captcha',
           title: 'Bad Request',
           status: 400,
-          detail: 'Invalid or expired CAPTCHA challenge.',
-          error: 'Invalid or expired CAPTCHA challenge.',
+          detail,
+          error: detail,
           instance: '/api/auth/login',
           code: 'INVALID_CAPTCHA',
           attemptsRemaining,
@@ -806,11 +792,14 @@ export function createApp(options?: { stateDir?: string; hmacKey?: string }): ex
         return;
       }
       captchaFailLimiter.clear(captchaKey);
-      clearCaptchaFailCount(captchaKey);
     }
 
     // 1. Check SPARKVE_ADMIN_PASSWORD env override first
     if (envPw && (emailLower === 'admin' || emailLower === 'admin@sparkve.local' || emailLower === 'superadmin') && safeCompareStrings(parsed.data.password, envPw)) {
+      if (store.integrityError !== null) {
+        res.status(503).json({ error: 'State store integrity check failed; sign-in is locked.', code: 'STATE_STORE_LOCKED' });
+        return;
+      }
       loginLimiter.clear(clientKey);
       const tok = generateOpaqueToken('svs');
       const expiresAtMs = Date.now() + SESSION_TTL_MS;
@@ -1206,6 +1195,13 @@ export function createApp(options?: { stateDir?: string; hmacKey?: string }): ex
   app.get('/api/storages/:id/rbd-images', requirePermission('cluster:read'), (_req, res) => {
     res.status(503).json({
       error: 'Ceph RBD CLI/cluster is unavailable on this host. Real RBD image enumeration cannot run.',
+      code: 'CEPH_UNAVAILABLE',
+    });
+  });
+
+  app.post('/api/storages/:id/rbd-images', requirePermission('storage:manage'), (_req, res) => {
+    res.status(503).json({
+      error: 'Ceph RBD CLI/cluster is unavailable on this host. Real RBD image creation cannot run.',
       code: 'CEPH_UNAVAILABLE',
     });
   });

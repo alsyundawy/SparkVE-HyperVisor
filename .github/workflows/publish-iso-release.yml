@@ -14,7 +14,7 @@ on:
         description: 'New tag name for the release (must not already be published)'
         required: true
         type: string
-        default: 'v0.14.3-iso'
+        default: 'v0.15.0-iso'
       release_title:
         description: 'Optional release title (defaults to SparkVE-HyperVisor <tag> Official Release)'
         required: false
@@ -86,7 +86,7 @@ jobs:
           set -euo pipefail
           mkdir -p rel-in rel-pub
           gh run download "${BUILD_RUN_ID}" --repo "${REPO}" -D rel-in
-          find rel-in -maxdepth 3 -type f \( -name '*.deb' -o -name '*.tar.xz' -o -name '*.iso' -o -name '*.img' -o -name '*.img.xz' \) -print0 \
+          find rel-in -maxdepth 3 -type f \( -name '*.deb' -o -name '*.tar.xz' -o -name '*.iso' -o -name '*.img' -o -name '*.img.xz' -o -name 'iso-size-report.txt' -o -name 'iso-overhead-breakdown.txt' -o -name 'build-manifest.env' -o -name 'kernel-manifest.env' -o -name '*.cdx.json' \) -print0 \
             | while IFS= read -r -d '' f; do
               base="$(basename "${f}")"
               if [ ! -f "rel-pub/${base}" ]; then

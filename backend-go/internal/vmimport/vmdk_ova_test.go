@@ -306,6 +306,16 @@ func TestInspectCTStreamDecompression(t *testing.T) {
 		t.Fatal("expected escaping symlink inside gzip stream to fail")
 	}
 
+	escapeHard := buildTar(t, []struct {
+		hdr  *tar.Header
+		body string
+	}{
+		{hdr: &tar.Header{Name: "a/b/c", Linkname: "../secret", Typeflag: tar.TypeLink}},
+	})
+	if _, err := InspectCTStream(ctx, bytes.NewReader(gzipBytes(t, escapeHard)), "gzip"); err == nil {
+		t.Fatal("expected archive-root-escaping hardlink inside gzip stream to fail")
+	}
+
 	if _, err := InspectCTStream(ctx, bytes.NewReader(ctRaw), "unknown"); err == nil {
 		t.Fatal("expected unknown compression to fail")
 	}

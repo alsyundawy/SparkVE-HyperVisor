@@ -190,6 +190,7 @@ export function CephManagementView({
       <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#121922] overflow-hidden">
         <button
           type="button"
+          aria-expanded={bootstrapOpen}
           onClick={() => setBootstrapOpen((o) => !o)}
           className="w-full px-5 py-4 flex items-center justify-between text-left hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer"
         >
@@ -309,6 +310,7 @@ export function CephManagementView({
       <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#121922] overflow-hidden">
         <button
           type="button"
+          aria-expanded={nodeOpsOpen}
           onClick={() => setNodeOpsOpen((o) => !o)}
           className="w-full px-5 py-4 flex items-center justify-between text-left hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer"
         >

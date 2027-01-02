@@ -253,7 +253,7 @@ func inspectCTTarStreamBounded(r io.Reader, maxBytes int64) (CTArchiveInfo, erro
 		info.Entries++
 
 		if hdr.Typeflag == tar.TypeSymlink || hdr.Typeflag == tar.TypeLink {
-			if err := validateTarLinkTarget(cleanName, hdr.Linkname); err != nil {
+			if err := validateTarLinkTarget(cleanName, hdr.Linkname, hdr.Typeflag == tar.TypeLink); err != nil {
 				return CTArchiveInfo{}, fmt.Errorf("unsafe link %q -> %q: %w", cleanName, hdr.Linkname, err)
 			}
 		}
@@ -294,7 +294,7 @@ func BuildExtractCTCommand(archivePath, destDir string) ([]string, error) {
 	return []string{"tar", "--no-same-owner", "--numeric-owner", "-xf", cleanArchive, "-C", cleanDest}, nil
 }
 
-func validateTarLinkTarget(entryName, linkTarget string) error {
+func validateTarLinkTarget(entryName, linkTarget string, isHardlink bool) error {
 	if strings.TrimSpace(linkTarget) == "" {
 		return errors.New("empty link target")
 	}
@@ -304,12 +304,14 @@ func validateTarLinkTarget(entryName, linkTarget string) error {
 	if strings.HasPrefix(linkTarget, "/") {
 		return errors.New("absolute symlink escapes container root")
 	}
-	baseDir := path.Dir(entryName)
 	depth := 0
-	if baseDir != "." && baseDir != "" {
-		for _, seg := range strings.Split(baseDir, "/") {
-			if seg != "" && seg != "." {
-				depth++
+	if !isHardlink {
+		baseDir := path.Dir(entryName)
+		if baseDir != "." && baseDir != "" {
+			for _, seg := range strings.Split(baseDir, "/") {
+				if seg != "" && seg != "." {
+					depth++
+				}
 			}
 		}
 	}

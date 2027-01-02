@@ -95,6 +95,9 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
   const [captchaError, setCaptchaError] = useState('');
   const [lockoutUntilMs, setLockoutUntilMs] = useState<number | null>(null);
   const [lockoutRemainingSec, setLockoutRemainingSec] = useState(0);
+  const [mfaChallengeToken, setMfaChallengeToken] = useState('');
+  const [mfaCode, setMfaCode] = useState('');
+  const [mfaExpiresInSec, setMfaExpiresInSec] = useState(90);
 
   const loadCaptcha = useCallback(async (signal?: AbortSignal) => {
     setCaptchaLoading(true);
@@ -160,14 +163,71 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
   }, [lockoutUntilMs]);
 
   const isLockedOut = !isSetup && lockoutRemainingSec > 0;
+  const isMfaStep = !isSetup && mfaChallengeToken.length > 0;
   const expectedLength = captcha?.length ?? 6;
   const captchaDataUri = captcha
     ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(captcha.svg)}`
     : '';
 
+  const resetMfaStep = () => {
+    setMfaChallengeToken('');
+    setMfaCode('');
+    setError('');
+    setCaptchaAnswer('');
+    void loadCaptcha();
+  };
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError('');
+    if (isMfaStep) {
+      const trimmedCode = mfaCode.trim();
+      if (!trimmedCode) {
+        setError('Enter your 6-digit TOTP code or one-time recovery code.');
+        return;
+      }
+      setSubmitting(true);
+      try {
+        const res = await fetch('/api/auth/login/mfa', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ challengeToken: mfaChallengeToken, code: trimmedCode }),
+        });
+        const body = (await res.json().catch(() => ({}))) as {
+          error?: unknown;
+          detail?: unknown;
+          title?: unknown;
+          code?: unknown;
+          token?: unknown;
+          user?: unknown;
+        };
+        if (!res.ok) {
+          const msg =
+            (typeof body.error === 'string' && body.error) ||
+            (typeof body.detail === 'string' && body.detail) ||
+            (typeof body.title === 'string' && body.title) ||
+            `MFA verification failed (${res.status})`;
+          if (body.code === 'INVALID_MFA_CHALLENGE') {
+            setMfaChallengeToken('');
+            setMfaCode('');
+            void loadCaptcha();
+          }
+          throw new Error(msg);
+        }
+        if (typeof body.token !== 'string' || typeof body.user !== 'object' || body.user === null) {
+          throw new Error('Authentication response is missing session details.');
+        }
+        saveRememberedEmail(email, rememberEmail);
+        setMfaChallengeToken('');
+        setMfaCode('');
+        onAuthenticated(body.token, body.user as AuthUser);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Unable to verify MFA code.');
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
     if (isLockedOut) {
       setError(`Locked: ${formatLockCountdown(lockoutRemainingSec)} remaining after 10 invalid attempts.`);
       return;
@@ -204,6 +264,9 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
         retryAfterSeconds?: unknown;
         retryAfterSec?: unknown;
         attemptsRemaining?: unknown;
+        mfaRequired?: unknown;
+        challengeToken?: unknown;
+        expiresInSec?: unknown;
         token?: unknown;
         user?: unknown;
       };
@@ -239,6 +302,14 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
             ? `${baseMsg} (${body.attemptsRemaining} attempt${body.attemptsRemaining === 1 ? '' : 's'} remaining before 15m lock.)`
             : baseMsg;
         throw new Error(errMsg);
+      }
+      if (!isSetup && body.mfaRequired === true && typeof body.challengeToken === 'string' && body.challengeToken.length > 0) {
+        setMfaChallengeToken(body.challengeToken);
+        setMfaExpiresInSec(typeof body.expiresInSec === 'number' && Number.isFinite(body.expiresInSec) ? Math.max(15, Math.floor(body.expiresInSec)) : 90);
+        setMfaCode('');
+        setPassword('');
+        setError('');
+        return;
       }
       if (typeof body.token !== 'string' || typeof body.user !== 'object' || body.user === null) {
         throw new Error('Authentication response is missing session details.');
@@ -286,12 +357,14 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
                 {isSetup ? <ShieldCheck className="w-5 h-5 xl:w-6 xl:h-6" strokeWidth={1.7} /> : <Lock className="w-5 h-5 xl:w-6 xl:h-6" strokeWidth={1.7} />}
               </div>
               <h2 className="mt-2.5 font-display text-2xl sm:text-[26px] font-bold tracking-tight leading-tight text-white">
-                {isSetup ? 'Initial Admin Setup' : 'Welcome Back'}
+                {isSetup ? 'Initial Admin Setup' : isMfaStep ? 'Two-Factor Verification' : 'Welcome Back'}
               </h2>
               <p className="mt-0.5 text-xs text-slate-300/80 leading-snug">
                 {isSetup
                   ? 'Create the one-time SuperAdmin account for this host.'
-                  : 'Sign in to access your virtualization control plane.'}
+                  : isMfaStep
+                    ? `Enter your 6-digit TOTP or recovery code (expires in ~${mfaExpiresInSec}s).`
+                    : 'Sign in to access your virtualization control plane.'}
               </p>
               <span aria-hidden="true" className="mt-2.5 w-1.5 h-1.5 rounded-full bg-indigo-300/70" />
             </div>
@@ -328,7 +401,40 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
                 </div>
               )}
 
-              {isSetup && (
+              {isMfaStep ? (
+                <div className="space-y-3">
+                  <div>
+                    <label htmlFor="auth-mfa-code" className="block text-xs font-medium text-slate-200 mb-1">
+                      Authenticator or Recovery Code
+                    </label>
+                    <div className="relative">
+                      <ShieldCheck className="pointer-events-none w-4 h-4 text-cyan-400 absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
+                      <input
+                        id="auth-mfa-code"
+                        type="text"
+                        inputMode="text"
+                        autoComplete="one-time-code"
+                        autoFocus
+                        required
+                        maxLength={32}
+                        value={mfaCode}
+                        onChange={(e) => setMfaCode(e.target.value.replaceAll(/\s+/g, '').slice(0, 32))}
+                        placeholder="123456 or recovery code"
+                        className="w-full min-w-0 pl-9 pr-3 py-2 text-sm font-mono tracking-[0.2em] rounded-lg border border-slate-600/60 bg-[#080e1d]/90 text-white placeholder:tracking-normal placeholder:font-sans placeholder:text-xs placeholder:text-slate-400/70 focus:outline-none focus-visible:border-cyan-400/80 focus-visible:ring-2 focus-visible:ring-blue-500/30"
+                      />
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={resetMfaStep}
+                    className="w-full py-1.5 text-xs text-slate-300 hover:text-cyan-200 transition-colors cursor-pointer"
+                  >
+                    Back to password sign-in
+                  </button>
+                </div>
+              ) : null}
+
+              {!isMfaStep && isSetup && (
                 <div>
                   <label htmlFor="auth-name" className="block text-xs font-medium text-slate-200 mb-1">
                     Administrator Name
@@ -349,6 +455,7 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
                 </div>
               )}
 
+              {!isMfaStep && (
               <div>
                 <label htmlFor="auth-email" className="block text-xs font-medium text-slate-200 mb-1">
                   {isSetup ? 'Administrator Email' : 'Email Address'}
@@ -367,7 +474,9 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
                   />
                 </div>
               </div>
+              )}
 
+              {!isMfaStep && (
               <div>
                 <label htmlFor="auth-password" className="block text-xs font-medium text-slate-200 mb-1">
                   Password {isSetup && <span className="text-slate-400">(min 10 chars)</span>}
@@ -394,8 +503,9 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
                   </button>
                 </div>
               </div>
+              )}
 
-              {isSetup && (
+              {!isMfaStep && isSetup && (
                 <div>
                   <label htmlFor="auth-confirm" className="block text-xs font-medium text-slate-200 mb-1">
                     Confirm Password
@@ -416,7 +526,7 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
                 </div>
               )}
 
-              {!isSetup && (
+              {!isMfaStep && !isSetup && (
                 <div className="space-y-2">
                   <div className="flex items-center gap-2 min-w-0">
                     <div className="flex-1 min-w-0 h-[48px] rounded-lg border border-slate-600/60 bg-gradient-to-br from-[#0b1324] to-[#111d35] overflow-hidden flex items-center justify-center">
@@ -502,7 +612,7 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
 
               <button
                 type="submit"
-                disabled={submitting || isLockedOut || (!isSetup && (captchaLoading || !captcha))}
+                disabled={submitting || isLockedOut || (!isSetup && !isMfaStep && (captchaLoading || !captcha))}
                 className="w-full h-10 px-4 text-sm font-semibold rounded-lg bg-gradient-to-r from-blue-600 via-indigo-600 to-cyan-500 hover:from-blue-500 hover:via-indigo-500 hover:to-cyan-400 text-white shadow-[0_10px_28px_-12px_rgba(37,99,235,0.9)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 disabled:opacity-50 transition-all inline-flex items-center justify-center gap-2 cursor-pointer"
               >
                 <span>
@@ -511,10 +621,14 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
                     : submitting
                       ? isSetup
                         ? 'Creating Admin Account…'
-                        : 'Signing In…'
+                        : isMfaStep
+                          ? 'Verifying Code…'
+                          : 'Signing In…'
                       : isSetup
                         ? 'Claim SuperAdmin Account'
-                        : 'Sign In'}
+                        : isMfaStep
+                          ? 'Verify & Sign In'
+                          : 'Sign In'}
                 </span>
                 {!isLockedOut && !submitting && <ArrowRight className="w-4 h-4" aria-hidden="true" />}
               </button>

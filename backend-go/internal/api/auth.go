@@ -293,6 +293,9 @@ func (s *Store) SeedDevDefaultAdmin() bool {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.integrityError != "" {
+		return false
+	}
 	if len(s.users) > 0 {
 		return false
 	}
@@ -1210,8 +1213,24 @@ func (s *Store) registerAuthRoutes(mux *http.ServeMux) {
 			return
 		}
 
+		// Fail closed if state.json failed integrity verification on local login path.
+		s.mu.RLock()
+		storeIntegrityErr := s.integrityError
+		s.mu.RUnlock()
+		if storeIntegrityErr != "" {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "State store integrity check failed; sign-in is locked.", "code": "STATE_STORE_LOCKED"})
+			return
+		}
+
+		// Fail closed when user record declares MFA enabled but encrypted TOTP secret store is unavailable.
+		totpEnabled := s.totpStore.Status(matched.ID).Enabled
+		if matched.MFAEnabled && !totpEnabled {
+			writeProblem(w, r, http.StatusServiceUnavailable, "MFA_UNAVAILABLE", "Account requires TOTP MFA, but encrypted MFA enrollment state is unavailable.")
+			return
+		}
+
 		// Enforce single-use TOTP login challenge when active MFA is enrolled for this user.
-		if s.totpStore.Status(matched.ID).Enabled {
+		if totpEnabled {
 			chTok, chErr := s.authChallenges.issue(matched.ID, now, 90*time.Second)
 			if chErr != nil {
 				writeProblem(w, r, http.StatusServiceUnavailable, "MFA_CHALLENGE_ERROR", "Unable to issue MFA challenge.")
@@ -1310,6 +1329,7 @@ func (s *Store) registerAuthRoutes(mux *http.ServeMux) {
 			return
 		}
 		s.mu.RLock()
+		storeIntegrityErr := s.integrityError
 		var matched *models.StoredUser
 		for i := range s.users {
 			if s.users[i].ID == userID && s.users[i].Status == "active" {
@@ -1319,6 +1339,10 @@ func (s *Store) registerAuthRoutes(mux *http.ServeMux) {
 			}
 		}
 		s.mu.RUnlock()
+		if storeIntegrityErr != "" {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "State store integrity check failed; sign-in is locked.", "code": "STATE_STORE_LOCKED"})
+			return
+		}
 		if matched == nil {
 			writeProblem(w, r, http.StatusUnauthorized, "ACCOUNT_UNAVAILABLE", "User account no longer active.")
 			return
@@ -1543,6 +1567,7 @@ func (s *Store) registerAuthRoutes(mux *http.ServeMux) {
 			return
 		}
 
+		_ = s.totpStore.Disable(id)
 		s.mu.Lock()
 		s.recordAuditLocked(p.Actor, p.Role, "rbac:user-delete", target.Email, host, "success", "Removed local user")
 		s.mu.Unlock()
@@ -1653,6 +1678,9 @@ func (s *Store) registerAuthRoutes(mux *http.ServeMux) {
 			return
 		}
 
+		s.apiTokenTouchMu.Lock()
+		delete(s.apiTokenLastTouch, id)
+		s.apiTokenTouchMu.Unlock()
 		s.mu.Lock()
 		s.recordAuditLocked(p.Actor, p.Role, "rbac:token-revoke", tokName, host, "success", "Revoked API token "+tokPrefix)
 		s.mu.Unlock()

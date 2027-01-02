@@ -434,7 +434,15 @@ func (store *Store) handleSLALiveV2(w http.ResponseWriter, r *http.Request, _ to
 	// Honest fail-closed baseline: probe/incident history persistence is backed by sla_incidents /
 	// metric_rollups_* in PostgreSQL. Until sufficient probes exist, report INSUFFICIENT_DATA.
 	samples, _ := store.tsdb.Query(tsdbWindowForSLA(label))
-	expectedSamples := int(we.Sub(ws).Seconds() / 60.0)
+	// Match RingStore bucket cadence (24h=5m, 7d=30m, 30d+/qtd/ytd=2h) so coverage can reach 100%.
+	bucketSec := 7200.0
+	switch tsdbWindowForSLA(label) {
+	case "24h":
+		bucketSec = 300.0
+	case "7d":
+		bucketSec = 1800.0
+	}
+	expectedSamples := int(we.Sub(ws).Seconds() / bucketSec)
 	if expectedSamples < 1 {
 		expectedSamples = 1
 	}

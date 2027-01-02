@@ -138,7 +138,7 @@ verify_binary() {
   [[ -f "$bin_path" ]] || die "${label} binary not found: ${bin_path}"
   if [[ -f "${bin_path}.sha256" ]]; then
     log "Verifying SHA-256 checksum for ${bin_path}"
-    sha256sum -c "${bin_path}.sha256"
+    (cd -- "$(dirname -- "$bin_path")" && sha256sum -c "$(basename -- "$bin_path").sha256")
   fi
 }
 
@@ -513,7 +513,7 @@ if [[ -f /etc/systemd/journald.conf.d/sparkve.conf ]]; then
   fi
 fi
 run_cmd systemctl enable libvirtd.service
-run_cmd systemctl restart libvirtd.service
+run_cmd systemctl restart libvirtd.socket libvirtd-ro.socket libvirtd.service
 if [[ -x /usr/local/bin/sparkved-helper && -f /lib/systemd/system/sparkved-helper.service ]]; then
   run_cmd systemctl enable --now sparkved-helper.service
 fi

@@ -301,6 +301,7 @@ export default function App() {
 
   const eventStream = useEventStream(token, Boolean(token && authUser));
   const prevEventSeqRef = useRef(0);
+  const sseRefreshTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (token) void loadCluster();
@@ -310,9 +311,20 @@ export default function App() {
     if (!token || eventStream.lastSeq <= prevEventSeqRef.current) return;
     prevEventSeqRef.current = eventStream.lastSeq;
     if (eventStream.lastEvent?.type && eventStream.lastEvent.type !== 'heartbeat') {
-      void loadCluster();
+      if (sseRefreshTimerRef.current !== null) return;
+      sseRefreshTimerRef.current = window.setTimeout(() => {
+        sseRefreshTimerRef.current = null;
+        void loadCluster();
+      }, 300);
     }
   }, [token, eventStream.lastSeq, eventStream.lastEvent, loadCluster]);
+
+  useEffect(() => () => {
+    if (sseRefreshTimerRef.current !== null) {
+      window.clearTimeout(sseRefreshTimerRef.current);
+      sseRefreshTimerRef.current = null;
+    }
+  }, []);
 
   useEffect(() => {
     const onHashChange = () => setSectionState(parseHashSection(window.location.hash, ALL_SECTIONS));
@@ -829,9 +841,9 @@ export default function App() {
                       View all
                     </button>
                   </div>
-                  <div className="space-y-1.5 max-h-64 overflow-y-auto">
+                  <div className="space-y-1.5 max-h-64 overflow-y-auto" role="list" aria-label="Audit log entries">
                     {(data?.auditLog ?? []).slice(0, 6).map((entry) => (
-                      <div key={entry.id} role="menuitem" className="text-[11px] rounded-lg border border-slate-100 dark:border-slate-800 p-2">
+                      <div key={entry.id} role="listitem" className="text-[11px] rounded-lg border border-slate-100 dark:border-slate-800 p-2">
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-mono font-semibold text-slate-800 dark:text-slate-200 truncate">{entry.action}</span>
                           <span className="text-[10px] text-slate-500 dark:text-slate-400 shrink-0 tabular-nums">
@@ -917,6 +929,7 @@ export default function App() {
                   nodes={data.nodes}
                   networks={data.networks}
                   role={role}
+                  authToken={token}
                   apiFetch={apiFetch}
                   onAction={handleVMAction}
                   onUpdateVM={handleUpdateVM}

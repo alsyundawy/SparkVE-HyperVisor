@@ -37,7 +37,7 @@
 
 ## 3. Audit Matrix (`AUDIT-001` → `AUDIT-020`)
 
-| ID | Area | Pre-Audit Class | Current Class (`v0.13.0`) | Current Verified State |
+| ID | Area | Pre-Audit Class | Current Class (`v0.15.0`) | Current Verified State |
 | --- | --- | --- | --- | --- |
 | `AUDIT-001` | Repository structure | A | **A (`VERIFIED`)** | Clean tracked `origin/main`, `4` orphaned root `v6-*.png` deleted, `30` fresh `v0.13.0` PNGs verified |
 | `AUDIT-002` | Implementation inventory | A | **A (`VERIFIED`)** | Shared `internal/executil`, `4` new `v0.13.0` packages (`captcha`, `vmimport`, `bootsplash`, `observability`), `sparkve-cli` (`25` commands reusing `pkg/sparkveclient`) |

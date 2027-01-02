@@ -119,7 +119,15 @@ func isValidSecretRefGo(ref string) bool {
 	if trimmed == "" {
 		return true
 	}
-	return strings.HasPrefix(trimmed, "env:") || strings.HasPrefix(trimmed, "vault:")
+	if strings.ContainsAny(trimmed, "\r\n\x00") {
+		return false
+	}
+	for _, prefix := range []string{"env:", "vault:"} {
+		if after, ok := strings.CutPrefix(trimmed, prefix); ok {
+			return strings.TrimSpace(after) != ""
+		}
+	}
+	return false
 }
 
 func validFirewallRuleGo(rule models.FirewallRule) bool {
@@ -186,14 +194,19 @@ func isDisallowedIPGo(ip net.IP) bool {
 		if v4[0] == 0 {
 			return true
 		}
-		// Block TEST-NET-1 (RFC 5737) and benchmarking space (RFC 2544) from SSRF probes.
-		if (v4[0] == 192 && v4[1] == 0 && v4[2] == 2) || (v4[0] == 198 && (v4[1] == 18 || v4[1] == 19)) {
+		// Block TEST-NET-1/2/3 (RFC 5737) and benchmarking space (RFC 2544) from SSRF probes.
+		if (v4[0] == 192 && v4[1] == 0 && v4[2] == 2) ||
+			(v4[0] == 198 && v4[1] == 51 && v4[2] == 100) ||
+			(v4[0] == 203 && v4[1] == 0 && v4[2] == 113) ||
+			(v4[0] == 198 && (v4[1] == 18 || v4[1] == 19)) {
 			return true
 		}
 	}
 	if v6 := ip.To16(); v6 != nil && ip.To4() == nil {
-		// Block NAT64 well-known prefix 64:ff9b::/96 (can wrap private/loopback IPv4).
-		if v6[0] == 0x00 && v6[1] == 0x64 && v6[2] == 0xff && v6[3] == 0x9b {
+		// Block NAT64 (64:ff9b::/96, 64:ff9b:1::/48), 6to4 (2002::/16), and RFC 3849 docs (2001:db8::/32).
+		if (v6[0] == 0x00 && v6[1] == 0x64 && v6[2] == 0xff && v6[3] == 0x9b) ||
+			(v6[0] == 0x20 && v6[1] == 0x02) ||
+			(v6[0] == 0x20 && v6[1] == 0x01 && v6[2] == 0x0d && v6[3] == 0xb8) {
 			return true
 		}
 	}

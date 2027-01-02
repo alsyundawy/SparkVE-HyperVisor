@@ -1,11 +1,11 @@
 # SparkVE — Release Roadmap (Evidence-Gated Milestones)
 
-**Version:** `0.15.0` *(clean public history `8f24c14` / `v0.14.3-clean`, live head `3fcdaf9`, live greenfield UEFI cluster `node3 → node2 → node1` running `v0.14.3` on custom bare-metal kernel `7.3.11-sparkve-alsyundawy`, companion release [`v0.14.3-iso`](https://github.com/alsyundawy/SparkVE-HyperVisor/releases/tag/v0.14.3-iso) `22` assets)* · **Reference Date:** `2027-01-02`
+**Version:** `0.15.0` *(clean public history `8f24c14` / `v0.14.3-clean`, live greenfield UEFI cluster `node3 → node2 → node1` running `v0.15.0` on custom bare-metal kernel `7.3.11-sparkve-alsyundawy`, companion release [`v0.14.3-iso`](https://github.com/alsyundawy/SparkVE-HyperVisor/releases/tag/v0.14.3-iso) `22` assets)* · **Reference Date:** `2027-01-02`
 **Canonical Root Roadmap:** [`ROADMAP.md`](../ROADMAP.md) · **PRR Scorecard:** [`dev/PRR_SCORECARD_v0.15.0.md`](./dev/PRR_SCORECARD_v0.15.0.md) · **v0.14.0 Phase 1–3 Blueprint (`v5.1`):** [`SPARKVE_V014_PHASE_1_2_3_BLUEPRINT.md`](./SPARKVE_V014_PHASE_1_2_3_BLUEPRINT.md) · **Master Task Plan:** [`SPARKVE-HYPERVISOR-2027-MASTER_TASK_LIST_PLAN.md`](../SPARKVE-HYPERVISOR-2027-MASTER_TASK_LIST_PLAN.md) · **RFC Compliance:** [`SPARKVE_RFC_COMPLIANCE.md`](./SPARKVE_RFC_COMPLIANCE.md)
 
 Milestones advance strictly by passing verifiable acceptance criteria on Linux/VM/bare-metal runners, never by UI completeness or calendar dates.
 
-| Milestone | Scope | Gate Status (`v0.13.3`) | Remaining Requirement |
+| Milestone | Scope | Gate Status (`v0.15.0`) | Remaining Requirement |
 | --- | --- | --- | --- |
 | **0.0 — Secure Control-Plane Base** | Auth, Bearer tokens, RBAC without `X-SparkVE-Role`, SHA-256 audit chain, zero dummy data, `/proc` discovery, PG DDL | **VERIFIED** (superseded) | Maintained continuously |
 | **0.0.1 (`v0.1.1`) — Track 0 Hardening** | `F-01`–`F-10` closed, `bun.lock` canonical, `vite ^8.4.6` / `react ^19.3.1` floors, `server.test.ts`, CI Go checks | **VERIFIED** | Closed |
