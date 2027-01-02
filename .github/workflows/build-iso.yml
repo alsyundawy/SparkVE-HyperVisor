@@ -400,6 +400,9 @@ jobs:
                     cp -a "${FW_WORK}/src/${subdir}" "${FW_WORK}/pkg/lib/firmware/updates/${subdir}"
                   fi
                 done
+                if [ -f "${FW_WORK}/src/phanfw.bin" ]; then
+                  cp -a "${FW_WORK}/src/phanfw.bin" "${FW_WORK}/pkg/lib/firmware/updates/phanfw.bin"
+                fi
                 printf "%s\n" \
                   "Package: sparkve-nic-firmware" \
                   "Version: ${fw_tag}-${SUITE}1" \

@@ -309,9 +309,31 @@ jobs:
               ./scripts/config --module CONFIG_BLK_DEV_NBD
               ./scripts/config --module CONFIG_BLK_DEV_UBLK
               ./scripts/config --module CONFIG_BLK_DEV_NVME
+              ./scripts/config --module CONFIG_VMD
+              ./scripts/config --enable CONFIG_FUSION
+              ./scripts/config --module CONFIG_FUSION_SAS
+              ./scripts/config --module CONFIG_FUSION_SPI
               ./scripts/config --module CONFIG_SCSI_MPT3SAS
               ./scripts/config --module CONFIG_MEGARAID_SAS
               ./scripts/config --module CONFIG_SCSI_HPSA
+              ./scripts/config --module CONFIG_SCSI_SMARTPQI
+              ./scripts/config --module CONFIG_SCSI_ISCI
+              ./scripts/config --module CONFIG_SCSI_AACRAID
+              ./scripts/config --module CONFIG_SCSI_SAS_LIBSAS
+              ./scripts/config --module CONFIG_SCSI_FC_ATTRS
+              ./scripts/config --module CONFIG_SCSI_QLA_FC
+              ./scripts/config --module CONFIG_SCSI_LPFC
+              ./scripts/config --module CONFIG_MD_RAID0
+              ./scripts/config --module CONFIG_MD_RAID1
+              ./scripts/config --module CONFIG_MD_RAID10
+              ./scripts/config --module CONFIG_MD_RAID456
+              ./scripts/config --module CONFIG_DM_RAID
+              ./scripts/config --enable CONFIG_PCI_IOV
+              ./scripts/config --enable CONFIG_FW_LOADER
+              ./scripts/config --enable CONFIG_FW_LOADER_COMPRESS
+              ./scripts/config --enable CONFIG_FW_LOADER_COMPRESS_XZ
+              ./scripts/config --enable CONFIG_FW_LOADER_COMPRESS_ZSTD
+              ./scripts/config --module CONFIG_USB_UAS
               ./scripts/config --module CONFIG_VFIO
               ./scripts/config --module CONFIG_VFIO_PCI
               ./scripts/config --module CONFIG_VFIO_IOMMU_TYPE1
@@ -326,10 +348,24 @@ jobs:
               ./scripts/config --module CONFIG_IGB
               ./scripts/config --module CONFIG_IXGBE
               ./scripts/config --module CONFIG_E1000E
+              ./scripts/config --enable CONFIG_NET_VENDOR_BROADCOM
+              ./scripts/config --enable CONFIG_NET_VENDOR_QLOGIC
+              ./scripts/config --enable CONFIG_NET_VENDOR_EMULEX
+              ./scripts/config --enable CONFIG_NET_VENDOR_MELLANOX
+              ./scripts/config --enable CONFIG_PTP_1588_CLOCK
+              ./scripts/config --module CONFIG_MLX4_EN
               ./scripts/config --module CONFIG_MLX5_CORE
               ./scripts/config --module CONFIG_BNXT
+              ./scripts/config --module CONFIG_BNX2
               ./scripts/config --module CONFIG_BNX2X
-              ./scripts/config --module CONFIG_TG3
+              ./scripts/config --enable CONFIG_BNX2X_SRIOV
+              ./scripts/config --module CONFIG_TIGON3
+              ./scripts/config --enable CONFIG_TIGON3_HWMON
+              ./scripts/config --module CONFIG_QLCNIC
+              ./scripts/config --module CONFIG_NETXEN_NIC
+              ./scripts/config --module CONFIG_BE2NET
+              ./scripts/config --module CONFIG_QED
+              ./scripts/config --module CONFIG_QEDE
               ./scripts/config --module CONFIG_AQTION
               ./scripts/config --module CONFIG_SFC
               ./scripts/config --module CONFIG_R8169
@@ -418,6 +454,37 @@ jobs:
               ./scripts/config --module CONFIG_DRM_QXL
               ./scripts/config --module CONFIG_DRM_AST
               ./scripts/config --module CONFIG_DRM_MGAG200
+              ./scripts/config --module CONFIG_DRM_RADEON
+              ./scripts/config --module CONFIG_DRM_AMDGPU
+              ./scripts/config --module CONFIG_DRM_NOUVEAU
+              ./scripts/config --module CONFIG_IPMI_HANDLER
+              ./scripts/config --module CONFIG_IPMI_DEVICE_INTERFACE
+              ./scripts/config --module CONFIG_IPMI_SI
+              ./scripts/config --module CONFIG_IPMI_SSIF
+              ./scripts/config --module CONFIG_IPMI_WATCHDOG
+              ./scripts/config --module CONFIG_IPMI_POWEROFF
+              ./scripts/config --module CONFIG_ACPI_IPMI
+              ./scripts/config --enable CONFIG_WATCHDOG
+              ./scripts/config --module CONFIG_I6300ESB_WDT
+              ./scripts/config --module CONFIG_ITCO_WDT
+              ./scripts/config --module CONFIG_HP_ILO
+              ./scripts/config --module CONFIG_HP_WATCHDOG
+              ./scripts/config --module CONFIG_DCDBAS
+              ./scripts/config --module CONFIG_DELL_SMBIOS
+              ./scripts/config --module CONFIG_DELL_RBU
+              ./scripts/config --module CONFIG_DELL_WMI
+              ./scripts/config --enable CONFIG_EDAC
+              ./scripts/config --module CONFIG_EDAC_I7CORE
+              ./scripts/config --module CONFIG_EDAC_SBRIDGE
+              ./scripts/config --module CONFIG_EDAC_SKX
+              ./scripts/config --module CONFIG_EDAC_I10NM
+              ./scripts/config --module CONFIG_EDAC_AMD64
+              ./scripts/config --enable CONFIG_HWMON
+              ./scripts/config --module CONFIG_SENSORS_CORETEMP
+              ./scripts/config --module CONFIG_SENSORS_K10TEMP
+              ./scripts/config --module CONFIG_X86_PKG_TEMP_THERMAL
+              ./scripts/config --enable CONFIG_POWERCAP
+              ./scripts/config --module CONFIG_INTEL_RAPL
               ./scripts/config --enable CONFIG_SECCOMP
               ./scripts/config --enable CONFIG_SECCOMP_FILTER
               ./scripts/config --enable CONFIG_SECURITY
@@ -454,7 +521,18 @@ jobs:
                 CONFIG_EFI CONFIG_EFI_STUB CONFIG_EFIVAR_FS CONFIG_BLK_DEV_INITRD \
                 CONFIG_RD_ZSTD CONFIG_MICROCODE CONFIG_FB CONFIG_FB_EFI CONFIG_FB_VESA \
                 CONFIG_FRAMEBUFFER_CONSOLE CONFIG_DRM_FBDEV_EMULATION CONFIG_DRM_SIMPLEDRM \
-                CONFIG_DRM_VMWGFX CONFIG_DRM_BOCHS CONFIG_DRM_QXL CONFIG_DRM_AST CONFIG_DRM_MGAG200; do
+                CONFIG_DRM_VMWGFX CONFIG_DRM_BOCHS CONFIG_DRM_QXL CONFIG_DRM_AST CONFIG_DRM_MGAG200 \
+                CONFIG_DRM_RADEON CONFIG_FUSION CONFIG_FUSION_SAS CONFIG_FUSION_SPI \
+                CONFIG_MEGARAID_SAS CONFIG_SCSI_MPT3SAS CONFIG_SCSI_HPSA CONFIG_SCSI_SMARTPQI \
+                CONFIG_SCSI_ISCI CONFIG_SCSI_AACRAID CONFIG_SCSI_QLA_FC CONFIG_SCSI_LPFC \
+                CONFIG_VMD CONFIG_MD_RAID1 CONFIG_MD_RAID10 CONFIG_PCI_IOV \
+                CONFIG_BNX2 CONFIG_BNX2X CONFIG_BNXT CONFIG_TIGON3 CONFIG_QLCNIC \
+                CONFIG_NETXEN_NIC CONFIG_BE2NET CONFIG_QED CONFIG_QEDE CONFIG_MLX4_EN \
+                CONFIG_IPMI_HANDLER CONFIG_IPMI_DEVICE_INTERFACE CONFIG_IPMI_SI \
+                CONFIG_IPMI_WATCHDOG CONFIG_HP_ILO CONFIG_HP_WATCHDOG CONFIG_DCDBAS \
+                CONFIG_DELL_SMBIOS CONFIG_EDAC_I7CORE CONFIG_EDAC_SBRIDGE CONFIG_EDAC_SKX \
+                CONFIG_EDAC_I10NM CONFIG_EDAC_AMD64 CONFIG_SENSORS_CORETEMP \
+                CONFIG_FW_LOADER_COMPRESS CONFIG_FW_LOADER_COMPRESS_XZ CONFIG_FW_LOADER_COMPRESS_ZSTD; do
                 if ! grep -qE "^${req_sym}=(y|m)$" .config; then
                   echo "CRITICAL: required kernel symbol ${req_sym} is not enabled after olddefconfig" >&2
                   exit 1
